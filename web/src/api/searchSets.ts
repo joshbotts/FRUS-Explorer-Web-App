@@ -6,7 +6,7 @@ import { getJSON } from './client';
 import { formEncode } from './form';
 import type { Coverage, RecordStamp } from './types';
 import { fromVersion, versionToSend } from './recordVersions';
-import { change, recordChanged } from './userData';
+import { ask, change, noteForReader, recordChanged } from './userData';
 import { filterFields, type SearchState } from '../search/searchState';
 
 const segment = encodeURIComponent;
@@ -190,14 +190,14 @@ function savedSearchesChanged(client: QueryClient) {
 
 /** A recall's stamp, from the saved search's own count, which its badge is measured against. */
 export async function recordRun(client: QueryClient, id: string): Promise<SavedSearch> {
-  const saved = (await change<SavedSearch>(client, 'POST', `/api/v1/me/saved-searches/${segment(id)}/run`))!;
+  const saved = (await noteForReader<SavedSearch>(client, `/api/v1/me/saved-searches/${segment(id)}/run`))!;
   void client.invalidateQueries({ queryKey: ['savedSearches'] });
   return saved;
 }
 
 /** "+N since last run" for one saved search: the server counts it, and writes the baseline it may backfill. */
 export async function evaluateFreshness(client: QueryClient, id: string): Promise<SavedSearchFreshness> {
-  return (await change<SavedSearchFreshness>(client, 'POST', `/api/v1/me/saved-searches/${segment(id)}/freshness`))!;
+  return (await ask<SavedSearchFreshness>(client, `/api/v1/me/saved-searches/${segment(id)}/freshness`))!;
 }
 
 export const workingCorporaQuery = queryOptions({
@@ -229,7 +229,7 @@ export async function previewCapture(
   engine: 'keywords' | 'meaning' = 'keywords',
   within?: string,
 ): Promise<CorpusCapturePreview> {
-  return (await change<CorpusCapturePreview>(client, 'POST', '/api/v1/me/working-corpora/capture', {
+  return (await ask<CorpusCapturePreview>(client, '/api/v1/me/working-corpora/capture', {
     search: searchString(state),
     reviewed,
     ...(engine === 'meaning' ? { mode: engine } : {}),
@@ -288,7 +288,7 @@ function timeZone(): string | undefined {
 
 /** What the derivation would make, for the save's question, or the kit's refusal. */
 export async function previewDerivation(client: QueryClient, request: CorpusDerivationRequest): Promise<CorpusDerivation> {
-  return (await change<CorpusDerivation>(client, 'POST', '/api/v1/me/working-corpora/derivation', { ...request, timeZone: timeZone() }))!;
+  return (await ask<CorpusDerivation>(client, '/api/v1/me/working-corpora/derivation', { ...request, timeZone: timeZone() }))!;
 }
 
 /** The corpus made, saved under `name`, or the kit's name where it is empty; the lists are asked again. */

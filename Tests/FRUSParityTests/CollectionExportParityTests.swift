@@ -460,7 +460,9 @@ import Testing
         NoteViewParityTests.expect(try CollectionParityTests.web("collections/exportRules.ts"), holds: [
             "export const exportFormatKey = 'frus.collections.exportFormatById';",
             "const stored = storedFormats()[collectionId.toUpperCase()]; return offered.find((format) => format === stored) ?? offered[0]!;",
-            "window.localStorage.setItem(exportFormatKey, JSON.stringify({ ...storedFormats(), [collectionId.toUpperCase()]: format }));",
+            // Under that key in one's own space, and a key of its own in each team's (S39a), which the app has none of.
+            "const formatsKey = spaceKey(exportFormatKey);",
+            "window.localStorage.setItem(formatsKey, JSON.stringify({ ...storedFormats(), [collectionId.toUpperCase()]: format }));",
         ], file: "exportRules.ts")
         NoteViewParityTests.expect(try CollectionParityTests.web("collections/CollectionExportSheet.tsx"), holds: [
             "const format = chosen !== null && formats.includes(chosen) ? chosen : rememberedFormat(detail.id, formats);",

@@ -11,7 +11,8 @@
 // project's plan, or makes one from the project's engaged documents, and is offered with either.
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getRouteApi, Link, useNavigate } from '@tanstack/react-router';
-import { useEffect, useEffectEvent, useId, useRef, useState } from 'react';
+import { useId, useRef, useState } from 'react';
+import { underWay } from '../api/changes';
 import { errorMessage } from '../api/client';
 import { dismissLead, findingLeads, projectHomeQuery, type ProjectHome, refreshLeads, updateProject } from '../api/research';
 import { meQuery, tagsQuery } from '../api/userData';
@@ -21,9 +22,11 @@ import { announce } from '../shell/announce';
 import { restoreFocus } from '../shell/focus';
 import { useHeadingReady } from '../shell/headingFocus';
 import { HeldButton } from '../shell/HeldButton';
+import { useSentOnLeaving } from '../shell/leaving';
 import { Modal } from '../shell/Modal';
 import { useNotePage } from '../shell/notePage';
 import { changedRecordOf, useVersionRead } from '../shell/recordChanged';
+import { useSpace } from '../shell/space';
 import { useDocumentTitle } from '../shell/useDocumentTitle';
 import { FocusSubjects } from './FocusSubjects';
 import { ProjectReach } from './ProjectReach';
@@ -39,11 +42,13 @@ export function ProjectHomeScreen() {
   const client = useQueryClient();
   const me = useQuery(meQuery);
   const keepsUserData = me.data?.userData === true;
-  // While its leads are found, Project Home is read again every two seconds, as the admin's Jobs pane reads its list.
+  const team = useSpace();
+  // While its leads are found, Project Home is read again every two seconds, as the admin's Jobs pane reads its list; but
+  // not of a team that is gone (S39a).
   const home = useQuery({
     ...projectHomeQuery(projectId),
     enabled: keepsUserData,
-    refetchInterval: (query) => (findingLeads(query.state.data) ? 2000 : false),
+    refetchInterval: (query) => (findingLeads(query.state.data) && !team?.gone ? 2000 : false),
   });
   const project = home.data?.project;
   useDocumentTitle(project?.name ?? copy.projectHome.title);
@@ -187,31 +192,35 @@ function Question({ projectId, question, version }: { projectId: string; questio
   const [stale, setStale] = useState(false);
   const nowReadsId = useId();
   const nowReads = stale && trimmedQuestion(question) !== trimmedQuestion(draft);
+  /** The question last sent, which may be on its way, and the one the last save that succeeded left the project. */
   const saved = useRef(trimmedQuestion(question));
+  const taken = useRef(trimmedQuestion(question));
   const timer = useRef<number | undefined>(undefined);
 
   async function commit(text: string) {
     window.clearTimeout(timer.current);
     const trimmed = trimmedQuestion(text);
     if (trimmed === saved.current) return;
-    const before = saved.current;
     saved.current = trimmed;
     try {
       setFailure(null);
       await updateProject(client, projectId, { researchQuestion: trimmed }, read);
+      taken.current = trimmed;
     } catch (error) {
       // Not saved, so the next commit of the same words tries again.
-      if (saved.current === trimmed) saved.current = before;
+      if (saved.current === trimmed) saved.current = taken.current;
       refused(error);
       const changed = changedRecordOf(error) !== null;
       setStale(changed);
       setFailure(changed ? `${errorMessage(error)} ${copy.recordChanged.keptTyped}` : errorMessage(error));
     }
   }
-  const flush = useEffectEvent(() => {
-    if (!stale) void commit(draft);
-  });
-  useEffect(() => () => flush(), []);
+  useSentOnLeaving(
+    () => {
+      if (!stale) void commit(draft);
+    },
+    () => trimmedQuestion(draft) !== saved.current,
+  );
 
   return (
     <div className="research-question">
@@ -312,7 +321,7 @@ function FocusTagsEditor({
     setFailure(null);
     const { current } = saving;
     current.count += 1;
-    current.last = current.last.then(async () => {
+    const save = async () => {
       const next = [...held.current.filter((each) => each !== id), ...(on ? [id] : [])];
       try {
         await updateProject(client, projectId, { defaultUserTagIds: next }, read.current);
@@ -332,7 +341,10 @@ function FocusTagsEditor({
       current.count -= 1;
       // The switches stand as the server has them, not as they were pressed, once it has answered for every one.
       if (current.count === 0) setIds(held.current);
-    });
+    };
+    // Under way from the press, for the way to another space (S39a).
+    const before = current.last;
+    current.last = underWay(() => before.then(save));
   }
 
   const close = () => body.current?.closest('dialog')?.close();

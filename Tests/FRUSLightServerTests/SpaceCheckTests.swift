@@ -188,6 +188,26 @@ final class Runs: Sendable {
         }
     }
 
+    /// The browser app's half (S39a): from a team's page it asks /api/v1/me for what the census says is the person's own, and
+    /// for that alone, the team's routes for all else; and it names the team in the guard's own header, to every public
+    /// route but those with guards of their own. Its lists are in one file, web/src/api/base.ts, which this reads.
+    @Test func theBrowserAsksForThePersonsOwnWhatTheCensusSaysIs() throws {
+        let file = RepositoryFiles.root.appendingPathComponent("web/src/api/base.ts")
+        let source = try String(contentsOf: file, encoding: .utf8)
+        let list = try #require(source.firstMatch(of: /export const personal = \[\n(?<paths>(?:  '[^']*',\n)+)\];/))
+        let paths = list.output.paths.split(separator: "\n").map { String($0.dropFirst(3).dropLast(2)) }
+        let persons = Set(SpaceCensus.person.map(\.path)), spaces = Set(SpaceCensus.space.map(\.path))
+        #expect(Set(paths) == persons)
+        #expect(paths.count == Set(paths).count && paths == paths.sorted(), "each once, in order")
+        #expect(persons.isDisjoint(with: spaces), "no path is the person's and the space's, whichever the browser asks")
+
+        let header = try #require(source.firstMatch(of: /export const spaceHeader = '(?<name>[^']+)';/))
+        #expect(HTTPFields.Element.Name(String(header.output.name)) == SpaceGuard.header)
+        let headerless = try #require(source.firstMatch(of: /const headerless = \/\^\\\/api\\\/v1\\\/\(\?:(?<roots>[a-z|]+)\)/))
+        let roots = headerless.output.roots.split(separator: "|").map { "/api/v1/" + $0 }
+        #expect(Set(roots) == Set(SpaceHeaderGuard.ownGuards))
+    }
+
     /// A route registered with no line in the census answers nothing, under the guard of a space's routes and under the
     /// header's, and its handler never runs; without the header, a public route reads no space, as before.
     @Test func aRouteTheCensusDoesntNameAnswersNothing() async throws {
@@ -278,10 +298,18 @@ final class Runs: Sendable {
                                      selectedSummaryIds: [], linkedHighlightId: nil, for: "eli", at: CastFixture.now)
     }
 
+    /// An answer no browser keeps (S39a): one that reads a space's records, or refuses to. A browser going back to a page
+    /// hands it what it kept for the same address, which would be another space's, the header telling the two apart, or
+    /// another person's.
+    static func expectUnkept(_ response: TestResponse, _ label: String, sourceLocation: SourceLocation = #_sourceLocation) {
+        #expect(response.headers[values: .cacheControl] == ["no-store"], "\(label): a browser may keep it", sourceLocation: sourceLocation)
+    }
+
     /// What a route a member is let through answers: the route's own answer, never one of the guard's or a fault, and
-    /// nothing of Berlin's or of any member's own, but the asker's own under /api/v1/me (`own`).
+    /// nothing of Berlin's or of any member's own, but the asker's own under /api/v1/me (`own`); and one no browser keeps.
     static func expectAnswered(_ response: TestResponse, _ label: String, own: String? = nil,
                                sourceLocation: SourceLocation = #_sourceLocation) {
+        expectUnkept(response, label, sourceLocation: sourceLocation)
         let body = String(buffer: response.body)
         #expect(response.status != .internalServerError, "\(label): \(body)", sourceLocation: sourceLocation)
         #expect(!guardCodes.contains(problemCode(response) ?? ""), "\(label): \(body)", sourceLocation: sourceLocation)
@@ -316,16 +344,20 @@ final class Runs: Sendable {
                 let label = "\(method.rawValue) \(route.path)"
                 let none = try await fixture.ask(client, nil, method, "/api/v1/spaces/\(cuba)\(path)")
                 #expect(none.status == .forbidden && problemCode(none) == "NOT_SIGNED_IN", "no one: \(label)")
+                Self.expectUnkept(none, "no one: \(label)")
                 let absent = try await fixture.ask(client, "otis", method, "/api/v1/spaces/\(unused)\(path)")
                 #expect(absent.status == .notFound && problemCode(absent) == "SPACE_NOT_FOUND", "no team: \(label)")
+                Self.expectUnkept(absent, "no team: \(label)")
                 let unknown = String(buffer: absent.body).replacingOccurrences(of: unused, with: cuba)
                 for outsider in CastFixture.outsiders {
                     let answer = try await fixture.ask(client, outsider, method, "/api/v1/spaces/\(cuba)\(path)")
                     #expect(answer.status == .notFound && String(buffer: answer.body) == unknown, "\(outsider): \(label)")
+                    Self.expectUnkept(answer, "\(outsider): \(label)")
                 }
                 for member in CastFixture.members where !member.role.held.contains(needed) {
                     let answer = try await fixture.ask(client, member.id, method, "/api/v1/spaces/\(cuba)\(path)")
                     #expect(answer.status == .forbidden && problemCode(answer) == "ROLE_REQUIRED", "\(member.id): \(label)")
+                    Self.expectUnkept(answer, "\(member.id): \(label)")
                 }
             }
             #expect(try fixture.held(cuba) == cubaHeld, "no refusal changed Cuba's")
@@ -355,6 +387,7 @@ final class Runs: Sendable {
                 let path = "/api/v1/me" + Self.filled(route.path, values)
                 let none = try await fixture.ask(client, nil, route.method, path)
                 #expect(none.status == .forbidden && problemCode(none) == "NOT_SIGNED_IN", "no one: \(route.method.rawValue) \(path)")
+                Self.expectUnkept(none, "no one: \(route.method.rawValue) \(path)")
                 Self.expectAnswered(try await fixture.ask(client, "maren", route.method, path), "maren: \(route.method.rawValue) \(path)",
                                     own: "maren")
             }
@@ -399,19 +432,25 @@ final class Runs: Sendable {
             #expect(routes.count > 40)
             for route in routes {
                 let label = "\(route.method.rawValue) \(route.path)"
-                let path = Self.filled(route.path, values) + (route.method == .get && route.path.hasPrefix("/api/v1/search") ? "?keywords=cable" : "")
+                var path = Self.filled(route.path, values)
+                if route.method == .get, route.path.hasPrefix("/api/v1/search") { path += "?keywords=cable" }
                 let none = try await fixture.ask(client, nil, route.method, path, space: cuba)
                 #expect(none.status == .forbidden && problemCode(none) == "NOT_SIGNED_IN", "no one: \(label)")
+                Self.expectUnkept(none, "no one: \(label)")
                 let absent = try await fixture.ask(client, "otis", route.method, path, space: unused)
                 #expect(absent.status == .notFound && problemCode(absent) == "SPACE_NOT_FOUND", "no team: \(label)")
+                Self.expectUnkept(absent, "no team: \(label)")
                 let unknown = String(buffer: absent.body).replacingOccurrences(of: unused, with: cuba)
                 for outsider in CastFixture.outsiders {
                     let answer = try await fixture.ask(client, outsider, route.method, path, space: cuba)
                     #expect(answer.status == .notFound && String(buffer: answer.body) == unknown, "\(outsider): \(label)")
+                    Self.expectUnkept(answer, "\(outsider): \(label)")
                 }
                 for member in CastFixture.members {
                     Self.expectAnswered(try await fixture.ask(client, member.id, route.method, path, space: cuba), "\(member.id): \(label)")
                 }
+                // And in one's own space, at the same address.
+                Self.expectUnkept(try await fixture.ask(client, "eli", route.method, path), "eli's own: \(label)")
             }
         }
     }

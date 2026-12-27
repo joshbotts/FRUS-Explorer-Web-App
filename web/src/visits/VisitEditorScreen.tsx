@@ -42,6 +42,7 @@ import { focusIsLost, handBack, restoreFocus } from '../shell/focus';
 import { useHeadingReady } from '../shell/headingFocus';
 import { HeldButton } from '../shell/HeldButton';
 import { MenuButton, type MenuEntry } from '../shell/MenuButton';
+import { useSentOnLeaving } from '../shell/leaving';
 import { closeAtOnce, Modal } from '../shell/Modal';
 import { useVersionRead } from '../shell/recordChanged';
 import { useDocumentTitle } from '../shell/useDocumentTitle';
@@ -385,14 +386,29 @@ function NameField({
   // name, kept while a draft is typed over it, so that a draft typed over another window's name is refused; then the
   // refusal's.
   const [read, refused] = useVersionRead(plan.version?.number, draft === plan.name);
+  /** The name last sent, and the one refused, which stays in the field: the page left, it is not sent again. */
+  const sent = useRef<string | null>(null);
+  const kept = useRef<string | null>(null);
   function commit() {
     const trimmed = draft.trim();
     if (trimmed === '') {
       setDraft(plan.name);
     } else if (trimmed !== plan.name) {
-      void onRename(draft, read, refused);
+      sent.current = draft;
+      kept.current = null;
+      void onRename(draft, read, (error) => {
+        kept.current = draft;
+        refused(error);
+      });
     }
   }
+  useSentOnLeaving(
+    () => {
+      // Only what was typed: a name stored with a space at its end is no draft.
+      if (draft !== plan.name && draft !== sent.current) commit();
+    },
+    () => kept.current === draft,
+  );
   return (
     <form
       className="visit-name-field"

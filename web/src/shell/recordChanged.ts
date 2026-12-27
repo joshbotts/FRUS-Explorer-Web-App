@@ -6,12 +6,14 @@ import { useState } from 'react';
 import { ApiError, sayChangedRecordsWith } from '../api/client';
 import type { ChangedRecord } from '../api/types';
 import { copy } from '../copy';
+import { readBy } from './tabMemory';
 
 /** The person this browser is signed in as, which `meQuery` notes as it reads them. */
 let signedIn: string | undefined;
 
 export function rememberSignedIn(userId: string) {
   signedIn = userId;
+  readBy(userId);
 }
 
 /** The record a change was refused for, as it now stands, where the refusal was that it had changed. */

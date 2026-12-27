@@ -5,6 +5,7 @@
 // the paste, the reader's edits over it, and when to ask again, as the app's form asks
 // `refreshed(forPaste:mode:parser:)` whenever the paste or the mode changes.
 import { useSyncExternalStore } from 'react';
+import { spaceKey } from '../api/base';
 import type { CitationFields, CitationLookupMode } from '../api/types';
 import type { CitationFormRequest } from '../api/endpoints';
 
@@ -32,7 +33,8 @@ export interface LookupState {
 
 const initial: LookupState = { mode: 'paste', text: '', derivedFrom: '', derived: emptyFields, edits: {}, needsWorkFirst: true };
 
-const storageKey = 'frus.citationLookup';
+/** Where the tab keeps it, each space's by itself (S39a), as each has a page of its own. */
+const storageKey = spaceKey('frus.citationLookup');
 
 /** The state the tab's session kept, when it kept one this build can read. */
 export function restored(): LookupState {

@@ -1013,6 +1013,11 @@ describe('the browser’s ways out of the note editor (S36d)', () => {
       expect(asked()).toBe(false);
       await userEvent.type(body, 'Unsaved');
       expect(asked()).toBe(true);
+      // Nor on a page the browser kept that shows nothing, and is loaded anew for someone else.
+      document.documentElement.classList.add('undrawn');
+      expect(asked()).toBe(false);
+      document.documentElement.classList.remove('undrawn');
+      expect(asked()).toBe(true);
       await userEvent.clear(body);
       expect(asked()).toBe(false);
       await userEvent.type(body, 'Unsaved');

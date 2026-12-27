@@ -495,6 +495,13 @@ enum SpaceCensus {
         servers[Key(method: method == .head ? .get : method, path: endpoint)]
     }
 
+    /// Whether the route the router matched, `endpoint` as it writes it, answers with anyone's records: every one under a
+    /// space's roots, the person's own and a team's, and the public ones that read their reader's own words.
+    static func answersRecords(_ method: HTTPRequest.Method, _ endpoint: String) -> Bool {
+        if [ownRoot, teamRoot].contains(where: { endpoint == $0 || endpoint.hasPrefix($0 + "/") }) { return true }
+        return serverRoute(method, endpoint)?.reads == .readersWords
+    }
+
     private static func index(_ routes: [Route]) -> [Key: Route] {
         Dictionary(routes.map { (Key(method: $0.method, path: $0.path), $0) }, uniquingKeysWith: { first, _ in first })
     }

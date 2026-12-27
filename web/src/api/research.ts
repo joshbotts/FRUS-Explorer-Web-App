@@ -7,8 +7,8 @@ import { queryOptions, type QueryClient } from '@tanstack/react-query';
 import { getJSON } from './client';
 import { storedWeights } from './related';
 import type { Project, ProjectList } from './types';
-import { fromVersion, versionToSend } from './recordVersions';
-import { change, projectsQuery, recordChanged } from './userData';
+import { fromVersion, inTurnOf, versionToSend } from './recordVersions';
+import { change, noteForReader, projectsQuery, recordChanged } from './userData';
 
 const segment = encodeURIComponent;
 
@@ -318,8 +318,11 @@ export async function updateProject(
   version?: number,
 ): Promise<Project> {
   const path = `/api/v1/me/projects/${segment(id)}`;
+  // In the project's turn, so that a save sent while another is on its way names the version that one makes (S39a).
   const project = await projectChange(
-    fromVersion('project', id, version, async (sent) => (await change<Project>(client, 'PATCH', path, fields, sent))!, (made) => made.version?.number),
+    inTurnOf('project', id, () =>
+      fromVersion('project', id, version, async (sent) => (await change<Project>(client, 'PATCH', path, fields, sent))!, (made) => made.version?.number),
+    ),
     client,
   );
   // Project Home's project is the server's answer at once; what follows from it comes when it is read again.
@@ -415,7 +418,7 @@ export async function dismissLead(client: QueryClient, projectId: string, leadId
 
 /** A document the reader opened, which the trail records while Log Research Sessions is on. */
 export async function recordVisit(client: QueryClient, volumeId: string, documentId: string): Promise<void> {
-  await change(client, 'POST', '/api/v1/me/history/documents', { volumeId, documentId });
+  await noteForReader(client, '/api/v1/me/history/documents', { volumeId, documentId });
   trailChanged(client);
 }
 
@@ -432,7 +435,7 @@ export async function recordSearch(
 ): Promise<RecordedSearchRun> {
   // A search by meaning is recorded as one, its list whole under the Meaning route's signature (S27d).
   const body = { search, anchor, ...(engine === 'meaning' ? { mode: engine } : {}), ...(within !== undefined ? { within } : {}) };
-  const run = (await change<RecordedSearchRun>(client, 'POST', '/api/v1/me/history/searches', body))!;
+  const run = (await noteForReader<RecordedSearchRun>(client, '/api/v1/me/history/searches', body))!;
   if (run.outcome === 'inserted' || run.outcome === 'refreshed') trailChanged(client);
   return run;
 }

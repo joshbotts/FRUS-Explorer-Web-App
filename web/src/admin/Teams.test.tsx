@@ -71,6 +71,49 @@ describe('Administration ▸ Teams', () => {
     expect(document.activeElement).toBe(name);
   });
 
+  it('gives an admin the switcher with a team they make their own, by its new name once it has one, and takes it with the team (S39a)', async () => {
+    const members: AdminTeam['members'] = [{ id: 'alice', displayName: 'Alice', role: 'manager' }];
+    let teams: AdminTeam[] = [];
+    const held: ResearchHoldings = { userId: cuba, holdings: [], total: 0 };
+    stubServer({
+      '/readyz': ready,
+      '/api/v1/me': alice,
+      '/api/v1/me/spaces': () => ({ spaces: teams.map(({ id, name }) => ({ id, name, kind: 'team', role: 'manager' })) }),
+      '/api/v1/admin/teams': () => ({ auth: 'header', teams }),
+      'POST /api/v1/admin/teams': () => (teams = [team(cuba, 'Cuba Desk', members)])[0],
+      [`PATCH /api/v1/admin/teams/${cuba}`]: () => (teams = [team(cuba, 'Havana Desk', members)])[0],
+      [`/api/v1/admin/teams/${cuba}/research`]: held,
+      [`DELETE /api/v1/admin/teams/${cuba}`]: () => {
+        teams = [];
+        return held;
+      },
+    });
+    renderAt('/admin/teams');
+    const make = within(await screen.findByRole('region', { name: 'Make a Team' }));
+    const banner = within(screen.getByRole('banner'));
+    const offered = async () => {
+      await userEvent.click(banner.getByRole('button', { name: 'Your Own Space' }));
+      const items = screen.getAllByRole('menuitemradio').map((item) => item.textContent);
+      await userEvent.keyboard('{Escape}');
+      return items;
+    };
+    expect(banner.queryByRole('button', { name: 'Your Own Space' })).toBeNull();
+    await userEvent.type(make.getByLabelText('Name'), 'Cuba Desk');
+    await userEvent.type(make.getByLabelText('First manager'), 'alice');
+    await userEvent.click(make.getByRole('button', { name: 'Make Team' }));
+    await banner.findByRole('button', { name: 'Your Own Space' });
+    expect(await offered()).toEqual(['Your Own Space', 'Cuba DeskManager']);
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Rename Cuba Desk' }));
+    await userEvent.type(within(await screen.findByRole('dialog', { name: 'Rename Cuba Desk' })).getByLabelText('New name'), ' 2{Enter}');
+    await screen.findByText('Renamed Cuba Desk to Havana Desk.');
+    expect(await offered()).toEqual(['Your Own Space', 'Havana DeskManager']);
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Delete Havana Desk' }));
+    await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: /^Delete/ }));
+    await waitFor(() => expect(banner.queryByRole('button', { name: 'Your Own Space' })).toBeNull());
+  });
+
   it('renames a team, the focus back on its Rename button', async () => {
     let teams = [team(cuba, 'Cuba Desk', [{ id: 'alice', displayName: 'Alice', role: 'manager' }])];
     const fetch = stubServer({

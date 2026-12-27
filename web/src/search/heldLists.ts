@@ -1,11 +1,13 @@
 // Search Within These Results' held lists (S27e), kept in the browser's memory for the session, as the app holds a list
-// for its session and saves none (the owner's decision 4): the search a list was found by, as the screen showed it; the
-// rows Checklist Mode hid when it was held, which no layer searches; and the trail's anchor its own search left, which a
-// layer sets aside and leaving gives back (the app's rule 5). The address names a list by its search alone (`within`), so
+// for its session and saves none (the owner's decision 4), and by the tab while the reader is in another space (S39a): the
+// search a list was found by, as the screen showed it; the rows Checklist Mode hid when it was held, which no layer
+// searches; and the trail's anchor its own search left, which a layer sets aside and leaving gives back (the app's
+// rule 5). The address names a list by its search alone (`within`), so
 // that Back to a layer from a document it opened holds the list again, and so do a reload and a link, with no row hidden,
 // as Checklist Mode has none then.
 import type { SearchAnchor } from '../api/research';
 import { formDecode, formEncode } from '../api/form';
+import { keptOverASwitch } from '../shell/tabMemory';
 import { filterFields, type SearchState, validateSearch } from './searchState';
 
 /** A list held this session. */
@@ -23,6 +25,12 @@ export interface HeldList {
 }
 
 const kept = new Map<string, HeldList>();
+const before = keptOverASwitch(
+  'frus.search.heldLists',
+  () => (kept.size > 0 ? [...kept] : undefined),
+  () => kept.clear(),
+) as [string, HeldList][] | null;
+for (const [within, list] of before ?? []) kept.set(within, list);
 
 /** The address's name for a list held from `base`: its search's fields, its order, its engine and a browse's shown name. */
 export function withinOf(base: SearchState): string {

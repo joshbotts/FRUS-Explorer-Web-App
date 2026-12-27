@@ -91,6 +91,14 @@ body {
   min-height: 100vh;
 }
 
+/* A page the browser kept whole, until the server has said who is reading (shell/leaving.ts), its focus and scroll kept. A
+   dialog is drawn over the page, not as a part of it, so it needs the rule as well. */
+.undrawn,
+.undrawn dialog,
+.undrawn dialog::backdrop {
+  opacity: 0 !important;
+}
+
 a {
   color: var(--accent);
 }
@@ -381,6 +389,8 @@ mark {
 
 .error {
   color: var(--error);
+  /* A refusal in a team's space names the team, whose name may be one long word. */
+  overflow-wrap: break-word;
 }
 
 .chip-field {
@@ -5034,6 +5044,19 @@ button.destructive {
   list-style: none;
 }
 
+/* In a team's space, whose settings each list has (S39a). */
+.settings-panes p {
+  margin: 0;
+  padding: 0 0.5rem 0.25rem;
+  overflow-wrap: anywhere;
+  color: var(--text-secondary);
+  font-size: 0.875rem;
+}
+
+.settings-panes ul + p {
+  margin-top: 1rem;
+}
+
 .settings-panes a {
   display: block;
   padding: 0.25rem 0.5rem;
@@ -6788,6 +6811,52 @@ html:has(.corpus-selection) {
   padding: 0.125rem 0;
 }
 
+/* The switcher between one's own space and one's teams' (PLAN's S39a), and a team's page, whose header has the accent's edge,
+   so that the two are told apart at a glance. */
+
+.app-header.in-team {
+  box-shadow: inset 0 0.25rem 0 var(--accent);
+}
+
+.space-switcher {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.space-switcher > .menu-button {
+  max-width: 100%;
+}
+
+/* A long name is kept whole, on as many lines as it needs. */
+.space-switcher > .menu-button > button {
+  max-width: min(24rem, 100%);
+  text-align: left;
+}
+
+.space-name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.team-gone {
+  margin: 0 0 1rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--error);
+  border-radius: 8px;
+  background: var(--surface);
+}
+
+.team-gone p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.team-gone p + p {
+  margin-top: 0.5rem;
+}
+
 /* Projects, the history and the synced preferences (PLAN's S17f). */
 
 .project-picker {
@@ -7471,16 +7540,39 @@ button.primary {
   left: auto;
 }
 
-.menu button[role='menuitem'] {
+.menu [role^='menuitem'] {
   min-height: 2rem;
   border: none;
   background: transparent;
   text-align: left;
 }
 
-.menu button[role='menuitem']:hover,
-.menu button[role='menuitem']:focus {
+/* A menu's link, drawn as its buttons are (PLAN's S39a). */
+.menu a[role^='menuitem'] {
+  display: block;
+  padding: 0.25rem 0.75rem;
+  border-radius: 6px;
+  color: var(--text);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.menu [role^='menuitem']:hover,
+.menu [role^='menuitem']:focus {
   background: var(--surface);
+}
+
+/* A choice of one, the one chosen with its mark, and room for it beside each. */
+.menu a[role='menuitemradio'],
+.menu button[role='menuitemradio'] {
+  position: relative;
+  padding-left: 2rem;
+}
+
+.menu [role='menuitemradio'][aria-checked='true']::before {
+  content: '\2713' / '';
+  position: absolute;
+  left: 0.75rem;
 }
 
 /* An item's second line, under its label (PLAN's S38a). */

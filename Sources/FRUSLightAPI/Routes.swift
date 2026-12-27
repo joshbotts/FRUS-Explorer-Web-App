@@ -30,7 +30,9 @@ func buildRouter(state: ServerState, resources: ServerResources, reader: ReaderS
     // Every GET route answers HEAD too, so HEAD /readyz says what GET says rather than falling to
     // the browser app's fallback.
     let router = Router(context: APIRequestContext.self, options: .autoGenerateHeadEndpoints)
-    // First, so it covers every route, and the paths no route matches.
+    // First, so it covers every route: no browser keeps an answer that holds anyone's records, a refusal's either (S39a).
+    router.add(middleware: RecordAnswers())
+    // Then, so it covers every route too, and the paths no route matches.
     router.add(middleware: ProblemMiddleware(logger: logger))
     // The process is up. It says nothing about the index; /readyz does.
     router.get("/healthz") { _, _ in Health(status: "ok") }

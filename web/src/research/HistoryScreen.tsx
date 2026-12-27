@@ -3,7 +3,8 @@
 // newest first, a page of each, with Show More and "Showing N of M" while the scope holds more; each
 // row deleted at once with Delete, as a history list deletes one; a visit reopened, and a search run
 // again by its words; and, under the documents, the line saying that nothing new is recorded while Log
-// Research Sessions is off. A search's scope under its count is the web's own, as SPEC's History has it.
+// Research Sessions is off. A search's scope under its count is the web's own, as SPEC's History has it. It is the reader's
+// own in every space, which a line says in a team's (S39a).
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { type ReactNode, useId, useRef, useState } from 'react';
@@ -14,6 +15,7 @@ import { copy } from '../copy';
 import { announce, useAnswerSaid } from '../shell/announce';
 import { restoreFocus, useKeptFocus } from '../shell/focus';
 import { useHeadingReady } from '../shell/headingFocus';
+import { useSpace } from '../shell/space';
 import { useNow } from '../shell/useNow';
 import { useDocumentTitle } from '../shell/useDocumentTitle';
 import { exportMatches, isFiltering, searchMatches, showingCount, visitMatches } from './historyRules';
@@ -24,6 +26,7 @@ export function HistoryScreen() {
   const client = useQueryClient();
   const me = useQuery(meQuery);
   const keepsUserData = me.data?.userData === true;
+  const team = useSpace();
   const [scope, setScope] = useState<HistoryScope>('all');
   const [limit, setLimit] = useState(historyPageLimit);
   const [query, setQuery] = useState('');
@@ -218,6 +221,7 @@ export function HistoryScreen() {
       <h1 ref={heading} tabIndex={-1} data-loading={me.isPending ? 'true' : undefined}>
         {copy.history.title}
       </h1>
+      {team && <p className="note">{copy.spaces.ownHistory}</p>}
       {body}
     </div>
   );

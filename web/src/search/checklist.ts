@@ -1,14 +1,16 @@
 // Checklist Mode (PLAN's S17e), kept in the browser's memory for the session, as the Mac keeps it for
-// its launch, never stored: while it is on, the results the reader has reviewed leave the list, the
-// pages and the timeline. A result is reviewed when it is marked, one at a time or a page at a stroke,
-// or opened since the mode came on. The marks belong to the search they were made in, and a new search
-// starts the checklist again; a narrowing of the same search keeps them.
+// its launch, never stored, but by the tab while the reader is in another space (S39a): while it is on,
+// the results the reader has reviewed leave the list, the pages and the timeline. A result is reviewed
+// when it is marked, one at a time or a page at a stroke, or opened since the mode came on. The marks
+// belong to the search they were made in, and a new search starts the checklist again; a narrowing of
+// the same search keeps them.
 //
 // The rules are the app's, mirrored, as a search's state is the browser's: the marks and the last bulk
 // mark's undo (`ReviewedMarks`), what "the same search" is (`ChecklistAnchor`, with the history writer's
 // quotation marks, `FTS5InlineQueryParser.normalizingQuotationMarks`); the strip's words, `ChecklistCopy`'s,
 // are in copy.ts. SearchSetParityTests holds both to the app's source.
 import { useSyncExternalStore } from 'react';
+import { keptOverASwitch } from '../shell/tabMemory';
 import type { SearchState } from './searchState';
 
 /** A result's key in the checklist, as a working corpus keys a document: `volumeId/documentId`. */
@@ -150,6 +152,27 @@ export function hiddenKeys(checklist: Checklist): Set<string> {
 
 let current: Checklist = off;
 const listeners = new Set<() => void>();
+
+/** The checklist as the tab keeps it, its sets as lists. */
+interface KeptChecklist {
+  anchor?: ChecklistAnchor;
+  read: string[];
+  marked: string[];
+  lastBulkBatch: string[];
+}
+
+const before = keptOverASwitch(
+  'frus.search.checklist',
+  (): KeptChecklist | undefined => {
+    const { on, anchor, readSinceEnabled, marks } = current;
+    return on ? { anchor, read: [...readSinceEnabled], marked: [...marks.keys], lastBulkBatch: [...marks.lastBulkBatch] } : undefined;
+  },
+  () => set(off),
+) as KeptChecklist | null;
+if (before) {
+  const marks = { keys: new Set(before.marked), lastBulkBatch: new Set(before.lastBulkBatch) };
+  current = { on: true, anchor: before.anchor, readSinceEnabled: new Set(before.read), marks };
+}
 
 function set(next: Checklist) {
   current = next;

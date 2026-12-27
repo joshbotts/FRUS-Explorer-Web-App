@@ -1,5 +1,6 @@
 import { createMemoryHistory, createRouter } from '@tanstack/react-router';
 import { describe, expect, it } from 'vitest';
+import { spacePath } from './api/base';
 import { parseSearch, routeTree, stringifySearch } from './router';
 
 async function routerAt(href: string, basepath = '/') {
@@ -11,6 +12,25 @@ async function routerAt(href: string, basepath = '/') {
 function searchOf(router: Awaited<ReturnType<typeof routerAt>>): Record<string, unknown> {
   return router.state.matches.at(-1)?.search as Record<string, unknown>;
 }
+
+describe('the router of a team’s space (S39a)', () => {
+  const cuba = 'team-6f1d2c3b-4a59-4687-9a0b-1c2d3e4f5061';
+
+  it('has every page under the team’s path, at the root and under a base path, and its links stay there', async () => {
+    for (const base of ['/', '/frus-explorer/']) {
+      const team = spacePath(cuba, base);
+      const router = await routerAt(`${team}doc/frus1961-63v06/d1?rail=notes`, team);
+      expect(router.state.matches.at(-1)?.routeId).toBe('/doc/$volumeId/$documentId');
+      expect(router.buildLocation({ to: '/search', search: { keywords: 'cuba' } }).href).toBe(`${team}search?keywords=cuba`);
+      await router.navigate({ to: '/settings' });
+      expect(router.history.location.href).toBe(`${team}settings/tags`);
+      // The team's address alone opens the app's first page, as the root does, with its last slash or without.
+      for (const address of [team, team.slice(0, -1)]) {
+        expect((await routerAt(address, team)).history.location.href, address).toBe(`${team}browse`);
+      }
+    }
+  });
+});
 
 describe('the router', () => {
   it('replaces every raw search field with its checked value', async () => {

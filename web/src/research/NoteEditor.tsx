@@ -46,6 +46,7 @@ import { useListOrder } from '../settings/syncedPreferences';
 import { applyOrder } from './listOrder';
 import { announce } from '../shell/announce';
 import { handBack } from '../shell/focus';
+import { undrawn } from '../shell/leaving';
 import { closeAtOnce, Modal } from '../shell/Modal';
 import { useActiveProjectId } from '../shell/ProjectPicker';
 import { changedRecordOf } from '../shell/recordChanged';
@@ -353,7 +354,8 @@ export function NoteEditor({
         }) ?? true
       );
     };
-    const release = history.block({ blockerFn, enableBeforeUnload: () => holding.current && !released.current });
+    // Of a page that shows nothing, whoever is there may not be the one who wrote it, and is asked nothing of it.
+    const release = history.block({ blockerFn, enableBeforeUnload: () => holding.current && !released.current && !undrawn() });
     return () => {
       release();
       // The editor gone, a move it held goes on.

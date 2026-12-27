@@ -9,6 +9,7 @@ import { useEffect, useMemo, useSyncExternalStore } from 'react';
 import type { CitationStyleName } from '../api/types';
 import { pendingPreferenceChanges, preferencesQuery, subscribePendingPreferences, updatePreferences } from '../api/research';
 import { meQuery } from '../api/userData';
+import { useInTeams } from '../shell/standing';
 import { useCitationStyle } from './preferences';
 
 const styles: readonly CitationStyleName[] = ['historyAtState', 'chicago', 'turabian'];
@@ -116,4 +117,18 @@ export function rememberPanelVisible(visible: boolean): void {
 export function useListOrder(): { tagOrder: string[]; projectOrder: string[] } {
   const { preferences } = useSyncedPreferences();
   return { tagOrder: preferences?.tagOrder ?? [], projectOrder: preferences?.projectOrder ?? [] };
+}
+
+/**
+ * The order to save for a list put in order as `next`, over the one `kept`. The reader has one order for the lists of every
+ * space they work in, so for someone in a team what it says of the ids this space's list doesn't hold is kept after it (S39a):
+ * a tag moved among a team's would forget the order of their own.
+ */
+export function useOrderToSave(): (next: readonly string[], kept: readonly string[]) => string[] {
+  const inTeams = useInTeams();
+  return (next, kept) => {
+    if (!inTeams) return [...next];
+    const listed = new Set(next.map((id) => id.toUpperCase()));
+    return [...next, ...kept.filter((id) => !listed.has(id.toUpperCase()))];
+  };
 }

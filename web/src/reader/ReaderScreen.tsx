@@ -52,6 +52,8 @@ function subscribeToWidth(onChange: () => void): () => void {
  * gives the kit's rendering version of its text, which a highlight made in it names.
  */
 async function checkPage(url: string, signal: AbortSignal): Promise<{ renderingVersion: string | null }> {
+  // The frame's own request, which can carry no space (api/base.ts); the page is the document's alone, in any.
+  // eslint-disable-next-line no-restricted-syntax
   const response = await fetch(url, { signal });
   if (!response.ok) throw await ApiError.from(response);
   return { renderingVersion: response.headers.get('X-FRUS-Rendering-Version') };

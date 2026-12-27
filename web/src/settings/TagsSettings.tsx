@@ -18,7 +18,7 @@ import { HeldButton } from '../shell/HeldButton';
 import { useDocumentTitle } from '../shell/useDocumentTitle';
 import { applyOrder, type MoveStep, moving } from '../research/listOrder';
 import { SettingsPanes } from './SettingsPanes';
-import { useListOrder } from './syncedPreferences';
+import { useListOrder, useOrderToSave } from './syncedPreferences';
 import { MergeTagDialog, TagEditor } from './TagEditor';
 
 export function TagsSettingsScreen() {
@@ -38,6 +38,7 @@ export function TagsSettingsScreen() {
   useHeadingReady(!me.isPending);
 
   const { tagOrder } = useListOrder();
+  const orderToSave = useOrderToSave();
   const items = applyOrder(tags.data?.items ?? [], tagOrder, (tag) => tag.id);
 
   function move(tag: UserTag, step: MoveStep, button: HTMLButtonElement) {
@@ -45,7 +46,7 @@ export function TagsSettingsScreen() {
     if (!next) return;
     const list = button.closest('ul');
     setFailure(null);
-    void updatePreferences(client, { tagOrder: next })
+    void updatePreferences(client, { tagOrder: orderToSave(next, tagOrder) })
       .then(() => {
         // The focus stays with the tag's row, on the command it can still take.
         restoreFocus(() => {

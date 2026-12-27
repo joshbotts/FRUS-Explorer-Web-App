@@ -4,7 +4,7 @@
 // the server alone says whether there is one. Signing in or out forgets everything the browser holds
 // of a user, its queries and what the tab keeps, so that no one sees the last person's research.
 import { queryOptions, type QueryClient } from '@tanstack/react-query';
-import { servedPath } from './base';
+import { request } from './base';
 import { ApiError, getJSON } from './client';
 import type { AuthSession, Me } from './types';
 import { meQuery } from './userData';
@@ -19,7 +19,7 @@ export const sessionQuery = queryOptions({
 
 /** Signs in with `name` and `password`; gives the user, or throws the server's refusal as an `ApiError`. */
 export async function signIn(name: string, password: string): Promise<Me> {
-  const response = await fetch(servedPath('/api/v1/auth/sign-in'), {
+  const response = await request('/api/v1/auth/sign-in', {
     method: 'POST',
     headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
     body: JSON.stringify({ name, password }),
@@ -30,18 +30,25 @@ export async function signIn(name: string, password: string): Promise<Me> {
 
 /** Ends this browser's session; the server clears its cookie whether or not it named one. */
 export async function signOut(): Promise<void> {
-  const response = await fetch(servedPath('/api/v1/auth/sign-out'), { method: 'POST', headers: { Accept: 'application/json' } });
+  const response = await request('/api/v1/auth/sign-out', { method: 'POST', headers: { Accept: 'application/json' } });
   if (!response.ok) throw await ApiError.from(response);
 }
 
 /**
  * Forgets what the browser holds of a user: every query but the session, the server's readiness and
- * those `keeping` names, and what the tab keeps for its session, Citation Lookup's form and the search
- * history's last rows.
+ * those `keeping` names, and what the tab keeps for its session.
  */
 function forgetTheUser(client: QueryClient, keeping: string[] = []) {
   const kept = ['authSession', 'readyz', ...keeping];
   client.removeQueries({ predicate: (query) => !kept.includes(String(query.queryKey[0])) });
+  forgetTheTab();
+}
+
+/**
+ * Forgets what the tab keeps for its session: Citation Lookup's form, the search history's last rows, and what a way to
+ * another space left for the way back (S39a).
+ */
+export function forgetTheTab(): void {
   try {
     window.sessionStorage.clear();
   } catch {
@@ -49,8 +56,16 @@ function forgetTheUser(client: QueryClient, keeping: string[] = []) {
   }
 }
 
+let signed = 0;
+
+/** How many times someone has signed in or out on this page. */
+export function signings(): number {
+  return signed;
+}
+
 /** After a sign-in: the user, as the server answered, and the session; nothing of anyone before. */
 export function signedIn(client: QueryClient, me: Me) {
+  signed += 1;
   forgetTheUser(client, ['me']);
   client.setQueryData(meQuery.queryKey, me);
   rememberSignedIn(me.userId);
@@ -59,6 +74,7 @@ export function signedIn(client: QueryClient, me: Me) {
 
 /** After a sign-out: the sign-in page, and nothing of the user who left. */
 export function signedOut(client: QueryClient) {
+  signed += 1;
   client.setQueryData(sessionQuery.queryKey, { auth: 'local', signedIn: false });
   forgetTheUser(client);
 }

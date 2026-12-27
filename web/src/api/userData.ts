@@ -6,6 +6,7 @@
 // asks for a new one and is sent once more. A change to the user's notes, summaries or tags changes
 // what their searches find, so every search the browser holds is asked again.
 import { queryOptions, type QueryClient } from '@tanstack/react-query';
+import { counted } from './changes';
 import { ApiError, getFile, getJSON, sendFile, sendJSON } from './client';
 import { formEncode } from './form';
 import { fromVersion, versionToSend } from './recordVersions';
@@ -97,6 +98,18 @@ export function searchesChanged(client: QueryClient) {
   }
 }
 
+/** Sends what `send` does with the user's token, and once more with a new one if the server no longer knows it. */
+export async function withToken<T>(client: QueryClient, send: (token: string) => Promise<T>): Promise<T> {
+  const me = await client.ensureQueryData(meQuery);
+  try {
+    return await send(me.csrfToken);
+  } catch (error) {
+    if (!(error instanceof ApiError && error.code === 'CSRF_TOKEN_INVALID')) throw error;
+    const fresh = await client.fetchQuery({ ...meQuery, staleTime: 0 });
+    return await send(fresh.csrfToken);
+  }
+}
+
 /**
  * Sends a change with the user's token, and once more with a new one if the server no longer knows it; with `version`,
  * the version of the record the page read, which the server holds the change to (S38d).
@@ -108,14 +121,17 @@ export async function change<T>(
   body?: unknown,
   version?: number,
 ) {
-  const me = await client.ensureQueryData(meQuery);
-  try {
-    return await sendJSON<T>(method, path, me.csrfToken, body, version);
-  } catch (error) {
-    if (!(error instanceof ApiError && error.code === 'CSRF_TOKEN_INVALID')) throw error;
-    const fresh = await client.fetchQuery({ ...meQuery, staleTime: 0 });
-    return await sendJSON<T>(method, path, fresh.csrfToken, body, version);
-  }
+  return counted(() => withToken(client, (token) => sendJSON<T>(method, path, token, body, version)));
+}
+
+/** Sends what the page notes for the reader as they work, as a visit for their trail: a refusal keeps no one on the page (S39a). */
+export async function noteForReader<T>(client: QueryClient, path: string, body?: unknown) {
+  return counted(() => withToken(client, (token) => sendJSON<T>('POST', path, token, body)), false);
+}
+
+/** Sends a question as a change is sent, which changes nothing of the reader's: the way to another space waits for none (S39a). */
+export async function ask<T>(client: QueryClient, path: string, body?: unknown) {
+  return withToken(client, (token) => sendJSON<T>('POST', path, token, body));
 }
 
 /** Whether the server refused a change because its record changed after the page read it (S38d). */
@@ -532,15 +548,8 @@ export const projectsQuery = queryOptions({
  * Sends a Mac JSON export to be imported, as it is, with the user's token, and once more with a new
  * one if the server no longer knows it. Answers the import's status: queued, or already running.
  */
-export async function startImport(client: QueryClient, file: Blob): Promise<ImportStatus> {
-  const me = await client.ensureQueryData(meQuery);
-  try {
-    return await sendFile<ImportStatus>('/api/v1/me/import', me.csrfToken, file, 'application/json');
-  } catch (error) {
-    if (!(error instanceof ApiError && error.code === 'CSRF_TOKEN_INVALID')) throw error;
-    const fresh = await client.fetchQuery({ ...meQuery, staleTime: 0 });
-    return await sendFile<ImportStatus>('/api/v1/me/import', fresh.csrfToken, file, 'application/json');
-  }
+export function startImport(client: QueryClient, file: Blob): Promise<ImportStatus> {
+  return counted(() => withToken(client, (token) => sendFile<ImportStatus>('/api/v1/me/import', token, file, 'application/json')));
 }
 
 /** How often an import still under way is asked after, in milliseconds. */
@@ -551,6 +560,7 @@ export function importStatusQuery(id: string) {
   return queryOptions({
     queryKey: ['import', id],
     queryFn: ({ signal }) => getJSON<ImportStatus>(`/api/v1/me/import/${segment(id)}`, undefined, signal),
+    meta: { followsJob: true },
     staleTime: 0,
     retry: false,
     refetchInterval: (query) => {

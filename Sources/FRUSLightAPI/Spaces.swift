@@ -196,6 +196,30 @@ struct SpaceHeaderGuard: RouterMiddleware {
     }
 }
 
+/// Around every route (PLAN's S39a): no browser keeps an answer that holds anyone's records, their own or a team's, or a
+/// refusal of one (`SpaceCensus.answersRecords`). A browser going back to a page it left hands the page what it kept for
+/// the same address, however old, and asks the server nothing. A public route that reads its reader's own words answers
+/// at one address for every space, which only a header tells apart, so a page of one's own space would be shown a team's
+/// records; and /api/v1/me is one address for everyone, so whoever signed in next at the browser would be shown the last
+/// person's. Chromium and Firefox do both without this.
+struct RecordAnswers: RouterMiddleware {
+    typealias Context = APIRequestContext
+
+    func handle(_ request: Request, context: Context, next: (Request, Context) async throws -> Response) async throws -> Response {
+        guard let path = context.endpointPath, SpaceCensus.answersRecords(request.method, path) else {
+            return try await next(request, context)
+        }
+        var response: Response
+        do {
+            response = try await next(request, context)
+        } catch let refusal as any HTTPResponseError {
+            response = try refusal.response(from: request, context: context)
+        }
+        response.headers[.cacheControl] = "no-store"
+        return response
+    }
+}
+
 /// `GET /api/v1/me/spaces`: the teams the person is a member of, each with their role there, for the switcher (S39a).
 public struct SpaceList: Codable, Equatable, Sendable, ResponseEncodable {
     public struct Space: Codable, Equatable, Sendable {

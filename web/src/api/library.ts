@@ -5,9 +5,10 @@
 // token, as every change does.
 import { queryOptions, type QueryClient } from '@tanstack/react-query';
 import type { AdminJob } from './admin';
-import { servedPath } from './base';
+import { request } from './base';
+import { counted } from './changes';
 import { ApiError, getJSON } from './client';
-import { change, meQuery } from './userData';
+import { change, withToken } from './userData';
 
 /**
  * Where a volume stands: a download waiting or under way first, then one that failed, then its pass under way,
@@ -151,7 +152,7 @@ export const sideloadLimit = 64 * 1_048_576;
  */
 export async function sideloadVolume(client: QueryClient, file: File): Promise<SideloadAnswer> {
   async function send(token: string) {
-    const response = await fetch(servedPath(`/api/v1/admin/library/sideload?file=${encodeURIComponent(file.name)}`), {
+    const response = await request(`/api/v1/admin/library/sideload?file=${encodeURIComponent(file.name)}`, {
       method: 'POST',
       headers: { Accept: 'application/json', 'Content-Type': 'application/xml', 'X-CSRF-Token': token },
       body: file,
@@ -159,14 +160,7 @@ export async function sideloadVolume(client: QueryClient, file: File): Promise<S
     if (!response.ok) throw await ApiError.from(response);
     return (await response.json()) as SideloadAnswer;
   }
-  const me = await client.ensureQueryData(meQuery);
-  let answer: SideloadAnswer;
-  try {
-    answer = await send(me.csrfToken);
-  } catch (error) {
-    if (!(error instanceof ApiError && error.code === 'CSRF_TOKEN_INVALID')) throw error;
-    answer = await send((await client.fetchQuery({ ...meQuery, staleTime: 0 })).csrfToken);
-  }
+  const answer = await counted(() => withToken(client, send));
   await client.refetchQueries({ queryKey: ['admin', 'library'] });
   void client.invalidateQueries({ queryKey: ['admin'] });
   corpusChanged(client);

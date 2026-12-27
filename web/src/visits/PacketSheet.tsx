@@ -6,12 +6,13 @@
 // always with its coverage report, rendered on the server. Save as Text and Save as PDF, the web's saves for the app's
 // two shares, save the text the sheet shows, PDF while the server's PDF service answers.
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useEffectEvent, useId, useRef, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { errorMessage } from '../api/client';
 import { offersPdf, pdfServiceQuery } from '../api/pdf';
 import { editVisit, packetFile, packetQuery, type VisitDeliverables, type VisitPacket, type VisitPlan } from '../api/visits';
 import { copy } from '../copy';
 import { HeldButton } from '../shell/HeldButton';
+import { useSentOnLeaving } from '../shell/leaving';
 import { closeAtOnce, Modal } from '../shell/Modal';
 import { changedRecordOf, useVersionRead } from '../shell/recordChanged';
 import { saveFile } from '../shell/saveFile';
@@ -85,13 +86,15 @@ export function PacketSheet({ plan, onClose }: { plan: VisitPlan; onClose: () =>
 
   // The sheet gone, as the editor's page left within the pause, the text it waited to save is saved all the same, as the
   // app's task applies it.
-  const flush = useEffectEvent(() => {
-    clearTimeout(pending.current);
-    const text = waiting.current;
-    waiting.current = null;
-    if (text !== null && topicIsUncommitted(text, sent.current)) void saveTopic(text).catch(() => {});
-  });
-  useEffect(() => () => flush(), []);
+  useSentOnLeaving(
+    () => {
+      clearTimeout(pending.current);
+      const text = waiting.current;
+      waiting.current = null;
+      if (text !== null && topicIsUncommitted(text, sent.current)) void saveTopic(text).catch(() => {});
+    },
+    () => topicIsUncommitted(draft, sent.current),
+  );
 
   // A re-derived plan can lose the scoped repository, which the server answers with the whole plan.
   if (data && !packet.isPlaceholderData && repository !== null && data.repository == null) setRepository(null);

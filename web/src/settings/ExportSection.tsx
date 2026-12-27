@@ -3,7 +3,8 @@
 // off by default, as the app's switch; and Export as JSON, which fetches the server's file, the Mac's
 // export with the web's one key more, and saves it, saying while it is prepared and, as the app's row
 // does, why it could not be. The counts come from one read of the server's, as the sheet counts from
-// the read that writes its file; the file is written when it is asked for.
+// the read that writes its file; the file is written when it is asked for. A team's (S39a), which its managers export,
+// carries none of what is each member's own, or the server's, so its Contents has no row for it.
 import { useQuery, type UseQueryResult } from '@tanstack/react-query';
 import { useId, useState } from 'react';
 import { errorMessage } from '../api/client';
@@ -12,6 +13,7 @@ import { fetchExport, projectsQuery } from '../api/userData';
 import { copy } from '../copy';
 import { HeldButton } from '../shell/HeldButton';
 import { saveFile } from '../shell/saveFile';
+import { useSpace } from '../shell/space';
 
 const words = copy.dataSettings;
 
@@ -38,6 +40,16 @@ export const contentsRows: { types: [ResearchType, ...ResearchType[]]; label?: s
   { types: ['ExportHistoryEntry'] },
 ];
 
+/** What no team's export carries: each member's history and settings, and the corrections, which are the whole server's. */
+const notATeams = new Set<ResearchType>([
+  'DocumentClassificationOverride',
+  'PersonClusterOverride',
+  'SyncedPreferences',
+  'ReadingHistoryEntry',
+  'SearchHistoryEntry',
+  'ExportHistoryEntry',
+]);
+
 /** How many records of `type` an export carries. */
 export function countOf(contents: ExportContents, type: ResearchType): number {
   return contents.types.find((count) => count.type === type)?.count ?? 0;
@@ -45,6 +57,8 @@ export function countOf(contents: ExportContents, type: ResearchType): number {
 
 export function ExportSection({ contents }: { contents: UseQueryResult<ExportContents> }) {
   const id = useId();
+  const team = useSpace();
+  const rows = team ? contentsRows.filter((row) => !notATeams.has(row.types[0])) : contentsRows;
   const [includeSummaries, setIncludeSummaries] = useState(false);
   // Asked once the server has said it keeps user data, by answering for the export's Contents.
   const projects = useQuery({ ...projectsQuery, enabled: contents.data !== undefined });
@@ -78,7 +92,7 @@ export function ExportSection({ contents }: { contents: UseQueryResult<ExportCon
         ) : (
           <table aria-labelledby={`${id}-contents`}>
             <tbody>
-              {contentsRows.map((row) => (
+              {rows.map((row) => (
                 <tr key={row.types.join()}>
                   <th scope="row">{row.label ?? words.types[row.types[0]]}</th>
                   <td>{row.types.reduce((sum, type) => sum + countOf(contents.data, type), 0).toLocaleString('en-US')}</td>
@@ -94,7 +108,7 @@ export function ExportSection({ contents }: { contents: UseQueryResult<ExportCon
           {words.includeSummaries}
         </label>
       </p>
-      {contents.data && <p className="note">{words.includeSummariesFooter(countOf(contents.data, 'GeneratedSummary'))}</p>}
+      {contents.data && <SummariesNote count={countOf(contents.data, 'GeneratedSummary')} team={team !== null} />}
       <p className="export-json">
         <HeldButton type="button" off={preparing} onClick={() => void exportJSON()}>
           {words.exportJSON}
@@ -106,7 +120,12 @@ export function ExportSection({ contents }: { contents: UseQueryResult<ExportCon
           {words.jsonError(problem)}
         </p>
       )}
-      <p className="note">{words.jsonFooter}</p>
+      <p className="note">{team ? words.teamJSONFooter : words.jsonFooter}</p>
     </>
   );
+}
+
+/** What the switch adds; a team with no summary to add says so of the team. */
+function SummariesNote({ count, team }: { count: number; team: boolean }) {
+  return <p className="note">{team && count === 0 ? words.teamNoSummaries : words.includeSummariesFooter(count)}</p>;
 }

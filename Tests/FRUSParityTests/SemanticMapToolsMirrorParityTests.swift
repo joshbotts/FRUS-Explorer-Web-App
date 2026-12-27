@@ -529,7 +529,9 @@ import Testing
              Self.screen, #"setOwed(value.startsWith(setValue) ? { scope: value, layout: layoutKey } : undefined);"#),
             (Self.view, #"case .volumes, .term, .dates: owesScopeFrame = false"#,
              Self.screen, #"setOwed(value.startsWith(setValue) ? { scope: value, layout: layoutKey } : undefined);"#),
-            (Self.view, #"private func moveCamera(to target: SemanticMapCamera) {"#, Self.screen, #"onMove={() => setOwed(undefined)}"#),
+            (Self.view, #"private func moveCamera(to target: SemanticMapCamera) {"#,
+             Self.screen, #"function dropMapFrame() { setOwed(undefined); setFocus(undefined); }"#),
+            (Self.view, #"private func moveCamera(to target: SemanticMapCamera) {"#, Self.screen, #"onMove={dropMapFrame}"#),
         ])
     }
 

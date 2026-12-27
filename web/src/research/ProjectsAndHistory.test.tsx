@@ -1,7 +1,7 @@
 // Project Home, the History screen, the project picker and the trail's recording (PLAN's S17f), each
 // as the app's view shows it, over a stubbed server.
 import { QueryClient } from '@tanstack/react-query';
-import { cleanup, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { HistoryPage, ProjectHome } from '../api/research';
@@ -287,6 +287,42 @@ describe('Project Home', () => {
     await user.type(question, '!');
     await waitFor(() => expect(sends).toEqual([['4', 'Why grain?'], ['5', 'Why grain?!']]));
     await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+  });
+
+  it('sends a question typed while another is on its way once that one is answered, from the version it made (S39a)', async () => {
+    const at = (number: number) => ({ number, madeBy: null, madeAt: null, changedBy: null, changedAt: null });
+    // Berlin, since the page's own versions of a record outlive a test, and the one before this moved Grain's.
+    const project = { id: berlin, name: 'Berlin', researchQuestion: 'How did the wall go up?' };
+    const sends: unknown[][] = [];
+    const answer: (() => void)[] = [];
+    stubServer({
+      '/readyz': ready,
+      '/api/v1/me': me,
+      '/api/v1/me/projects': projects,
+      '/api/v1/me/preferences': preferences,
+      [`/api/v1/me/projects/${berlin}/home`]: { ...home, project: { ...project, version: at(4) } },
+      [`PATCH /api/v1/me/projects/${berlin}`]: (_: URL, init?: RequestInit) => {
+        const { researchQuestion } = sent(init).body;
+        sends.push([sent(init).version, researchQuestion]);
+        const made = { ...project, researchQuestion, version: at(4 + sends.length) };
+        return new Promise((done) => answer.push(() => done(made)));
+      },
+    });
+    const user = userEvent.setup();
+    renderAt(`/projects/${berlin}`);
+    const question = await screen.findByRole('textbox', { name: 'Research question' });
+    await user.clear(question);
+    await user.type(question, 'Why a wall?');
+    await user.tab();
+    await waitFor(() => expect(sends).toEqual([['4', 'Why a wall?']]));
+    await user.type(question, ' And why then?');
+    await user.tab();
+    await act(() => new Promise<void>((done) => setTimeout(done, 30)));
+    expect(sends).toHaveLength(1);
+    await act(async () => answer[0]!());
+    await waitFor(() => expect(sends).toEqual([['4', 'Why a wall?'], ['5', 'Why a wall? And why then?']]));
+    await act(async () => answer[1]!());
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
   it('says there is no project for one the server holds none of', async () => {

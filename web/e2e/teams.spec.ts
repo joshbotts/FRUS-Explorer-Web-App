@@ -1,55 +1,19 @@
 // The cast (PLAN's S38c), whose names are no one's, as check 14's tests have it. scripts/compose-smoke --e2e runs this
-// spec alone, with FRUS_E2E_TEAMS set, against its server with FRUS_AUTH=local under a path, once it has made maren,
-// eli, vida, otis and nell with frus-teams user add, whose password it gives in FRUS_E2E_PASSWORD, and erin has made
+// spec and spaces.spec.ts alone, with FRUS_E2E_TEAMS set, against its server with FRUS_AUTH=local under a path, once it has
+// made maren, eli, vida, otis and nell with frus-teams user add, whose password it gives in FRUS_E2E_PASSWORD, and erin has made
 // Cuba Desk, which maren manages, and Berlin Desk, which otis manages; nell, an admin, is in no team. Maren gives eli an
 // editor's role in Cuba Desk and vida a viewer's, which the smoke test gave them already. Each signs in at the sign-in
-// page and asks from it, as the browser app will (S39a), with the session's cookie, the page's origin and the token
+// page and asks from it, as the browser app does (S39a), with the session's cookie, the page's origin and the token
 // api/v1/me gives: the teams they are in; a team's records under api/v1/spaces/{id}, each by their role, and someone
 // outside it answered as for a team that doesn't exist; and a search by the team's tag, which names the team in
 // X-FRUS-Space, and finds no such tag without it. The console stays clean.
-import type { APIResponse, Page } from '@playwright/test';
-import { expect, test, textIn } from './fixtures';
+import type { APIResponse } from '@playwright/test';
+import { change, password, signIn, signOut, spaces } from './cast';
+import { expect, test } from './fixtures';
 
-const password = process.env.FRUS_E2E_PASSWORD ?? '';
-const origin = new URL(process.env.FRUS_E2E_BASE_URL ?? 'http://localhost:8080/').origin;
 const unused = 'team-0c9b2a51-6f0e-4c8b-9d7a-3e2f1a0b9c8d';
 
 test.skip(!password, 'needs FRUS_E2E_PASSWORD, as scripts/compose-smoke gives it');
-
-interface Space {
-  id: string;
-  name: string;
-  kind: string;
-  role: string;
-}
-
-/** Signs in as `name` at the sign-in page a page asks for first. */
-async function signIn(page: Page, name: string) {
-  await page.goto('research/notes');
-  await expect(page.getByRole('heading', { level: 1, name: 'Sign In' })).toBeVisible();
-  await page.getByLabel('Name').fill(name);
-  await page.getByLabel('Password').fill(password);
-  await page.getByLabel('Password').press('Enter');
-  await expect(textIn(page.getByRole('banner'), `Signed in as ${name}`)).toBeVisible();
-}
-
-async function signOut(page: Page) {
-  await page.getByRole('button', { name: 'Sign Out' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Sign In' })).toBeVisible();
-}
-
-/** The teams the person signed in at `page` is in, with their role in each. */
-async function spaces(page: Page): Promise<Space[]> {
-  const response = await page.request.get('api/v1/me/spaces');
-  expect(response.status()).toBe(200);
-  return ((await response.json()) as { spaces: Space[] }).spaces;
-}
-
-/** A change from the page: its origin, JSON, and the token api/v1/me gives the person signed in. */
-async function change(page: Page, method: 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string, data: unknown): Promise<APIResponse> {
-  const me = (await (await page.request.get('api/v1/me')).json()) as { csrfToken: string };
-  return page.request.fetch(path, { method, data, headers: { Origin: origin, 'X-CSRF-Token': me.csrfToken } });
-}
 
 async function problem(response: APIResponse): Promise<{ status: number; code: string; body: string }> {
   const body = await response.text();

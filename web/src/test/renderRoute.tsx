@@ -5,6 +5,7 @@ import { createMemoryHistory, createRouter, RouterProvider } from '@tanstack/rea
 import { render } from '@testing-library/react';
 import { vi } from 'vitest';
 import { sessionQuery } from '../api/auth';
+import { pageSpace, spacePath } from '../api/base';
 import type { Choice, Coverage, Readiness } from '../api/types';
 import { parseSearch, routeTree, stringifySearch } from '../router';
 
@@ -86,10 +87,13 @@ export function stubServer(answers: Record<string, Answer>) {
 /**
  * Renders the app at `href`, with nothing cached but the session as a server with no sign-in gives it,
  * so that a screen opens as soon as it did before the shell asked (S20b), unless `askSession` has the
- * shell ask the stubbed server; the router says where the app has gone since.
+ * shell ask the stubbed server; the router says where the app has gone since. A test file whose page stands in a team's
+ * space, as its address says before its imports read it (S39a), has the app there, with `href` under the team's path.
  */
 export function renderAt(href: string, { askSession = false }: { askSession?: boolean } = {}) {
-  const router = createRouter({ routeTree, parseSearch, stringifySearch, history: createMemoryHistory({ initialEntries: [href] }) });
+  const basepath = spacePath(pageSpace);
+  const history = createMemoryHistory({ initialEntries: [basepath + href.replace(/^\//, '')] });
+  const router = createRouter({ routeTree, basepath, parseSearch, stringifySearch, history });
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   if (!askSession) client.setQueryData(sessionQuery.queryKey, signedInWithoutAccounts);
   const rendered = render(
@@ -97,5 +101,5 @@ export function renderAt(href: string, { askSession = false }: { askSession?: bo
       <RouterProvider router={router} />
     </QueryClientProvider>,
   );
-  return { ...rendered, router };
+  return { ...rendered, router, client };
 }

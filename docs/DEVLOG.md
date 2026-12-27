@@ -271,7 +271,122 @@ Not started: `PLAN.md`'s row S39c. The session that does it replaces this line, 
 
 ## Session 39a: the space switcher
 
-Not started: `PLAN.md`'s row S39a. The session that does it replaces this line, keeping the heading (PLAN, How sessions run beside each other).
+26 December 2026 · branch `claude/s39a-space-switcher-5b515a` · [#238](https://github.com/joshbotts/FRUS-Explorer-Web-App/pull/238) · upstream `4313ab3a`, S38a's, unchanged
+
+Phase 6's fourth row of the chain, alone in wave 4, on the owner's word of 26 December, once #236 had merged. There was no upstream pull request, no pin move, no migration and no new route. The worktree was cut from `main` at `9fc3fe25`, #236's merge. The row was not divided. Every user and team it made was made up, on servers of its own.
+
+**What changes for a reader:**
+- **In no team,** nothing they see. Their pages ask the server for one thing more, the list of their teams, which is empty, and not even for that on a server with no sign-in or that keeps no user data. Three older faults are mended for everyone: a visit's or a scope's name still being typed as they go Back or reload is saved, where it could be lost; two saves of a project's question sent close together are both taken, where the second was refused; and Series Maps' map lets go of a chosen set's frame (below).
+- **In a team,** a button in the header says where they are, *Your Own Space* or *Team: Cuba Desk*, and its menu opens the same page in their own space or another team's. Every page works in the team's space as in their own, at an address of its own, `/teams/<id>/…`.
+- **On a shared browser,** the Back button no longer shows whoever signs in next the last person's records (below). It did before this row, with or without teams.
+
+**The design: a page stands in one space for as long as it lives.** The space is read once, from the address the page was loaded at (`pageSpace`, `web/src/api/base.ts`), and another space is another page, which the browser loads. So the router, the cache of answers and everything the page's modules hold are the space's by construction: S38a's two keys, `ownVersions` (S38d), the lists Search Within holds, the checklist, the project chosen and not yet answered, a collection's changes waiting their turn. No key names a space, and none had to change. What it costs is one page load at a switch.
+- **`request()`** in `base.ts` is where every request goes, and `eslint.config.js` refuses a bare `fetch` (`noBareFetch`). `ReaderScreen.tsx`'s check of the reader's page keeps one, with its reason: the page is the corpus's, the same for everyone. The code under `api/` still names `/api/v1/me/…`, so the screens that mirror the app's kept their lines. `servedPath` sends each to `/api/v1/spaces/{id}/…` from a team's page, but for `personal`, the 20 paths of what is the person's own. A path missing from that list is asked of the team, which refuses it, and is never read quietly from one's own.
+- **The public routes** are each told the team in `X-FRUS-Space`, all but `/me`, `/spaces`, `/admin`, `/auth` and `/nara`, which read none. Those that read only the corpus pass it over. So a route that comes to read its reader's words needs nothing here.
+- **`SpaceCheckTests`** reads `base.ts` and holds `personal`, the header's name and the roots without it to the census and the guards.
+- **The router** is `makeRouter(spacePath(pageSpace))`, so each link in a page stays in its space. A way to another space is a plain link or `location.assign`, never a router's.
+
+**A crossing in the browser's own cache,** found by probes of Chromium and Firefox and closed on the server. A browser that goes back to a page answers what the page asks for, until the page has loaded, from what it kept of the same address, however old, and asks the server nothing. A public route has one address for every space, which only the header tells apart. So Back, from a team's Series Maps to one's own, showed the team's tag; and `/api/v1/me` is one address for everyone, so Back after someone else had signed in showed them the last person's tags. `RecordAnswers` (`Sources/FRUSLightAPI/Spaces.swift`), the outermost middleware, now writes `Cache-Control: no-store` on every answer that holds anyone's records, a refusal's among them: each under `/me` and `/spaces/{id}`, and each of a public route the census marks `readersWords`. Many said so already. What it costs, measured, is three answers that a browser kept and asked after by their tag, and now takes whole at each page load: the Timeline's counts, 519 KB, and, where a scope is chosen, its mask of the map, 315 KB, and of the series' graph, 461 KB. The large answers, the map's points and the graph's with its links, 1.9, 1.9 and 1.2 MB, are the corpus's and are kept as before.
+
+**What the browser stores** is kept by space where it is one space's (`spaceKey`): Search's history (`frus.search.trail`), Citation Lookup's form (`frus.citationLookup`), both in the tab's storage, and each collection's last export format (`frus.collections.exportFormatById`). Each keeps its name in one's own space, so nothing a reader had is lost. The rest is how a reader likes a screen, and is for every space.
+
+**The switcher** (`web/src/shell/SpaceSwitcher.tsx`):
+- **It is a `MenuButton`** whose items are links with a check, `menuitemradio`, so that one opens in a new tab as any link does. Under each team's name is the reader's role.
+- **The same page of the other space** (`samePageElsewhere`) leaves out what names a record of this one, since a record's id names nothing there, or, after an import, another record. A record's page gives way to its list, a project's to Research, and a query's value that holds a record's id is left out, with the name of a scope's volumes, which the reader or a teammate gave them.
+- **What was changed is saved first** (`leaving.ts`, `api/changes.ts`). What a field would send after a pause is sent, and every change is waited for, from when it is made, though it waits its turn behind another (`underWay`), with any file being made or drawn and any import or side-load being sent, which would go with the page. After half a second the page says that it is finishing them. It sends what is typed in the meantime too, and waits ten seconds at most, in all.
+- **What isn't saved keeps the page, once:** a change refused or not yet answered, or a field's words that the server refused before the space was chosen, of which each field says whether it holds any (`useSentOnLeaving`). The line that says so goes once that is no longer so, or with the page. Choosing the space again leaves without them, since what can never be saved would keep the page for good. A dialog opened while the page waited keeps it for as long as it is open.
+- **What a page holds for the session alone,** Search's checklist and the lists Search Within holds, the tab keeps over a switch, each space's by itself, and gives to the next page of that space, once (`tabMemory.ts`). So a reload still ends them, and a switch, which no reader sees as one, doesn't. What is kept says whose it is, and goes once someone else is known to be reading.
+- **Back, Forward, a reload and a closed tab** wait for nothing, so what a field still holds is sent as the page goes, with `keepalive`. One thing is still lost that way, as it was before: words typed after a save that is on its way, since they'd have to name the version that save makes, which isn't known yet. Where people sign in, a page the browser kept whole is left undrawn, with any dialog open on it, and one it brings back asks who is reading first: the same person's is drawn as it was and read again, and anyone else's, or no one's, is loaded anew, with nothing of the last person's seen, and what the tab kept of them forgotten. A proxy that signs people in, answering in the server's place once no one is, counts as no one. A server that can't say, or says nothing in five seconds, leaves the page as it was, with what was being written, and is asked again until it does; one that won't, as at an address that isn't its own, is asked no more.
+
+**Where the page stands** (`web/src/shell/standing.ts`, `TeamPages.tsx`): at a team's address nothing is asked of the team, or drawn, until the list of the reader's teams has it. Someone not in it is told so, in the same words for a team that doesn't exist. A team lost while its page is open leaves the page and what was being written on it, under a line that leads to one's own space. The way there is a plain link, which waits for no save, since the team would refuse each. The page asks no more after the team's jobs (`followsJob`) or a project's leads, and once its reader goes on to another it shows the team's no more. One that the browser kept whole, and Back brings again, is as it was left, under the same line.
+
+**The words for whose a thing is** (`whose` in `shell/space.ts`) are the app's in every space, but where they would mislead a member about what goes out. A collection's `.fruscollection` file and a send to Zotero carry every member's notes, so their switch, hint and captions say the team's in a team's space, and the label on a summary or a headnote says *The team's* for *Yours*.
+
+**Settings** in a team's space is two lists: the team's Tags, Projects and Data, under its name, and Yours in Every Space. The reader's order of tags and projects is one preference for every space, so a move in one keeps what it says of the ids that space doesn't hold (`useOrderToSave`). Data is by role: the notes as Markdown for any member, and the JSON export and the import for a manager, the import saying in the server's sentence what it left out.
+
+**Series Maps' frame,** the point left from phase 5: a chosen set's frame, kept as the map's focus, is let go by a move or a change of scope (`dropMapFrame` in `SemanticAnalyticsScreen.tsx`), as the graph's is.
+
+**The choices the plan left to the row,** each for the owner to change:
+- **A switch loads a page,** where the router could have moved within one. It is what makes a crossing impossible in the page, for a load of the app's files, which the browser has.
+- **"Your Own Space", "Team: Cuba Desk", "Choose a Space",** the last at the address of a team the reader isn't in. A long name is shown whole, on as many lines as it needs.
+- **The same page in the other space,** where it could have opened the other space's Browse each time.
+- **What isn't saved keeps the page once,** after ten seconds at most, where it could have asked a question.
+- **A page brought back is drawn after five seconds** with no word of who is reading, where it could have stayed blank until there was. The reader is almost always the same, with something half written on it.
+- **A checklist and the lists Search Within holds** outlive a switch, where they could have ended with the page.
+- **The whole app is under `/teams/<id>/`,** Administration too, though it is the same everywhere, so that no link leaves the space by surprise.
+- **The team's Data,** by role. S39c may move the managers' part to the team's page.
+- **One order of tags and projects for every space.** Where an import left one id in two spaces, the two share a place in it.
+- **A few words changed in a team's space,** and no more: about 45 strings say *My* or *your* of what a space keeps, and most are the app's own. They are S39c's to choose (its hand-over notes list them).
+- **`no-store` on every answer with records,** where a header that varies by the space would have closed the crossing between spaces and left the one between people.
+
+**The tests:**
+- **`web/e2e/spaces.spec.ts`,** with `cast.ts` for the cast and `routes.ts` for the routes, which the accessibility sweep reads too. In a team of its own, Vienna Desk, made and deleted by the spec:
+  - an editor walks all 73 of the app's routes, holding each page's requests, title and links to the team, with axe;
+  - a record whose id an import left in two spaces shows each space its own words, on 13 pages, from one's own to the team's, Back, Forward and through a reload, with nothing of the other space's seen even for a moment. Each page's load event is held until its answers are in, so that every request is one the browser may answer from what it kept. Behind a proxy that takes the header away again, Series Maps, the search and the next test fail;
+  - someone else who signs in at the same browser and goes Back sees none of the last reader's;
+  - two members change one note at once, and neither loses a word;
+  - the switcher by keyboard, what was typed just before a switch and before Back, a checklist kept over a switch, a teammate's link opened after signing in, a team deleted while someone writes, a viewer's refused note, and Nell, in no team.
+- **The smoke test** runs it with `teams.spec.ts` under the path, then alone at the root, on the server with accounts.
+- **Unit tests:** `web/src/shell/SpaceSwitcher.test.tsx`, `TeamSpace.test.tsx`, `space.test.ts`, `leaving.test.tsx`, `leaving.model.test.tsx`, `tabMemory.test.ts`, `MenuButton.test.tsx`, `api/base.test.ts`, `router.test.ts`, `analytics/figures.test.ts`, and additions to the settings', the admin's and Series Maps' tests.
+- **For someone in no team,** a comparison made once: the app of `9fc3fe25` and this one, each on a server of its own, opened at all 73 routes by the same person with the same research. Each page had the same title, header, markup and stored names, and made the same requests with the same headers, but for one more, `GET /api/v1/me/spaces`. (Two servers also differ in what they say of themselves, such as the memory they hold and the order of a JSON answer's fields.)
+- **Each part of the way out, and of the way back in, broken in turn:** 69 breaks, each noticed by the test that holds it.
+- **Firefox and WebKit,** which CI doesn't run: the spaces' tests but for the walk, and the cast's, pass in Firefox. WebKit keeps no secure cookie from `http://localhost`, so no one can sign in there; over TLS a script of the switch, Back, Forward, what was typed just before each, and the next person to sign in found nothing wrong.
+- **At CI's pace:** the 97 tests of the two specs pass with the browser and the server each held to 0.75 CPU.
+- **A drill,** not kept: the whole browser unit suite run as if each test's page stood in a team's space. 1,297 of 1,381 passed. The other 84 fell to what differs by design: a server with no teams, titles that name the team, storage kept by space, and Settings.
+
+**The cold review,** by a fresh subagent given the diff and the brief alone, looked above all for one space's answer shown in another. It found no way for that, nor for a change to be made in another space: not by the cache of answers, the modules, the browser's storage or its cache, an address, another tab, what is on its way, a file, a link or a job. What it did find:
+- **Mended,** a fault of the row's own unless it says otherwise:
+  - behind a proxy that signs people in, Back drew the last person's page, which a probe had found here too;
+  - words that the page said were kept went with it at a switch, if they had been refused before the space was chosen, or if it was chosen again while the page waited. Older: two saves of a project's question sent close together were made from one version, so the second was refused, and a visit's or a scope's name still being typed wasn't sent as the page went;
+  - a team's exports and its sends to Zotero called every member's notes "your notes";
+  - a switch cut off a file being made. It also waited without end for a request never answered, and for searches that change nothing;
+  - the line that a page had stayed for something never went;
+  - an import or a cloud's count of a team that is gone was asked after for ever;
+  - a long name ran out of its box on a narrow screen, and a line had no colour, its token being one that doesn't exist.
+- **A second reading,** by another subagent, of what the first had led to, found faults in that. Mended:
+  - a page brought back stayed blank for as long as the server said nothing, and where there was no network;
+  - a change that waited its turn behind a read wasn't counted yet, so a switch could drop it;
+  - Checklist Mode's marks and the lists Search Within holds went at a switch;
+  - a dialog opened while the page waited went with it, and so did a figure being drawn;
+  - words typed as the page waited a second time were taken for words the server had refused, and a file sent again with a new token for a refusal;
+  - the line that something isn't finished outlasted what it was of, or went while it was there still.
+- **A third reading,** of what the second had led to, found less, and two things that mattered. Mended:
+  - a dialog left open on a page the browser kept was drawn over the undrawn page, so the next person at the browser could read a note being written there. It was so from the first, and no test saw it: a browser draws a dialog over the page, not with it;
+  - the checklist the tab now keeps over a switch would have been the next person's, if the last one's session had ended elsewhere meanwhile;
+  - a page brought back while the server couldn't say who was reading never asked again, and didn't know a proxy's refusal in JSON;
+  - the line that something isn't finished went with the next change taken, though what it was of was still on its way.
+- **A fourth reading,** of what the third had led to, found four rarer things, each tried in a browser or held by a test. Mended:
+  - that line went for a change refused only once the page had stayed for it, and for one refused before another space was chosen;
+  - a note left open on a page brought back had the browser ask its question over the blank page as it was to be loaded anew, and "stay" left it blank for good;
+  - at an address that isn't the server's own, its refusal to say who is reading was taken for a proxy's, so each page brought back was loaded anew, and what was typed in Citation Lookup went. So was a proxy's 404 while the server starts again behind it;
+  - an answer about the last reader, come late, was taken up though someone else had signed in on the page by then.
+- **A fifth reading,** of what the fourth had led to, found three more points about the wait and its line, one of them new. Mended:
+  - the line went, though a refused change was still unsaved, once a dialog was opened and closed after it, or a letter typed and taken out, or a search noted for the reader's trail;
+  - words typed as the page waited for a change already on its way weren't looked at again: a visit's or a scope's name went unsent until the page did, and a project's question kept the page for nothing.
+- **A sixth reading,** of that mending, found one point more. Mended: the line went when a change that had waited its turn behind the refused one was taken, though it had been made before the refusal.
+- **A model, in place of a seventh.** Every reading from the second on had found something in the wait or its line, which turn on the order of things. So `leaving.model.test.tsx` runs the code against an account of its own of what is on its way, held on the page or lost, in 1,500 random orders of changes, refusals, typing, dialogs and choices of a space, and says which one fails. It finds the faults of the fifth and the sixth reading in seconds. The code as it stands agrees with it, over 40,000 orders too, tried once.
+- **Left, both older than the row,** and proposed as a task of their own, since they change signing out for everyone:
+  - What a page's modules hold outlives a sign-out in the same tab, so whoever signs in next on that page finds the last reader's text in Citation Lookup. (Their checklist, and the lists they held, now go.)
+  - A second tab, left open when its reader signs out in the first, still shows their page. A change sent from it, refused for its old token, is sent again as whoever has signed in since.
+
+**The runs,** on the owner's Mac under the heavy lock:
+- **Swift:** every target of `scripts/swift --postgres test`, with PostgreSQL, in three lanes side by side from one build: 7,368 tests in 21 targets, all passing, with the two named skips and the kit's two tests left out. FRUSLightServerTests has 651 in 90 suites, one of them new, where #236 left 650; every other target's count is #236's, FRUSCoreKitTests 4,309, FRUSParityTests 540, SourceNoteKitTests 480, FRUSLightCoreTests 367 and FTS5StoreTests 223 the largest.
+- **The browser app:** typecheck, lint, tests and build, clean: 1,435 tests in 133 files, where #236 had 1,340 in 126.
+- **The image:** `scripts/compose-smoke --e2e` on `frus-teams:s39a`, with check 8 from `frus-teams:s39a-parity`, passing from start to finish: the browser suite at the root, 270 passed and 18 skipped, and under the path through nginx, 150 passed and 138 skipped; the spaces' tests, 97 with the cast's under the path and 96 at the root; and the sign-in through the proxy, the accounts and check 14. The one commit of code after these images adds a unit test alone, and builds the same app, file for file.
+
+**The owner's answer on Session 38d's choices,** given on 20 December: "Let them stand." The choices are in that session's entry.
+
+**For the rows that follow:**
+- **Any row's screen** writes `/api/v1/me/…`, or a public path, and `request()` puts it in the space. A new route of the app has a line in `web/e2e/routes.ts`, which the sweep and the walk read. A new path that is the person's own has a line in `personal` and in the census. What a screen stores in the browser takes `spaceKey` when it is one space's.
+- **`useSpace()`** gives a screen the team, with the reader's role, or null in one's own space; `whose(own, team)` chooses between two wordings.
+- **What a page has under way:** `change` is waited for at a switch, and `ask` is for a `POST` that changes nothing, which isn't. A field that saves as it is typed takes `useSentOnLeaving`, which says whether it holds refused words. A query that follows a job has `meta: { followsJob: true }`. A change that waits its turn, or follows a read, is under way from when it is made if its steps are wrapped in `underWay`. What a module keeps for the session, and a reader would miss after a switch, goes to `keptOverASwitch`.
+- **S39c:** the managers' export and import are on the team's Settings ▸ Data (`DataSettings.tsx`, by `team.role`). No route removes a member yet, so a lost team is tested by its deletion; a removal needs a test of its own, and `useStanding` treats the two alike. `ROLE_REQUIRED`'s sentence names the team by its id, not its name. `cast.ts` makes a team for a spec and deletes it.
+- **S40a:** the list of the reader's teams is `spacesQuery`, asked only where a server can have teams (`useTeamList` in `standing.ts`). A link into a team's space is a plain link to `addressIn(team.id, 'doc/…')`. A request to another space's routes from one's own page has no helper: `request()` sends each to the page's space.
+- **S42a:** Search in a team's space reads the team's saved searches and tags, and the run it records is the reader's own.
+
+**Delivered here:** the code and tests above; this entry; S39a's paragraph in PLAN's Where phase 6's rows stand; SPEC's Shell and navigation, Settings, Teams (The spaces in the browser) and Conventions; and INSTALL's section 6, Teams, and its API section.
+
+**Next:** wave 5: S39c, S40a and S42a, on the owner's word.
 
 ## Session 38g: the app's side, one upstream pull request
 

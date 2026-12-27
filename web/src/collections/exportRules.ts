@@ -5,6 +5,7 @@
 // with PDF from S25a while the server's PDF service answers; from S33e the paper the PDF and the Word
 // file are laid out on (`CollectionPaperSizeMemory`), which this browser keeps where the app's device does; and from
 // S33f the format each collection last exported as (`CollectionExportFormatMemory`), kept in this browser too.
+import { spaceKey } from '../api/base';
 import { exportFormats, paperSizes, previewDocumentCap, type ExportFormat, type PaperSize } from '../api/collections';
 import { copy } from '../copy';
 
@@ -66,10 +67,13 @@ export function storePaperSize(paper: PaperSize | null): void {
  */
 export const exportFormatKey = 'frus.collections.exportFormatById';
 
+/** Each space's own map (S39a), since an import keeps its collections' ids, so that one id can be in two spaces. */
+const formatsKey = spaceKey(exportFormatKey);
+
 /** The map this browser keeps, or none where it keeps nothing readable. */
 function storedFormats(): Record<string, unknown> {
   try {
-    const stored: unknown = JSON.parse(window.localStorage.getItem(exportFormatKey) ?? '{}');
+    const stored: unknown = JSON.parse(window.localStorage.getItem(formatsKey) ?? '{}');
     return typeof stored === 'object' && stored !== null && !Array.isArray(stored) ? (stored as Record<string, unknown>) : {};
   } catch {
     return {};
@@ -92,7 +96,7 @@ export function rememberedFormat(collectionId: string, offered: readonly ExportF
  */
 export function rememberFormat(collectionId: string, format: ExportFormat): void {
   try {
-    window.localStorage.setItem(exportFormatKey, JSON.stringify({ ...storedFormats(), [collectionId.toUpperCase()]: format }));
+    window.localStorage.setItem(formatsKey, JSON.stringify({ ...storedFormats(), [collectionId.toUpperCase()]: format }));
   } catch {
     // A browser that keeps nothing opens the sheet on the grid's first next time.
   }

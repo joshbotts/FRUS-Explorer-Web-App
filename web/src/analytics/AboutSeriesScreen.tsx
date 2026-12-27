@@ -25,6 +25,7 @@ import {
   type SourcingAnswer,
 } from '../api/aboutSeries';
 import type { AnalyticsContext } from '../api/analytics';
+import { counted as waitedFor } from '../api/changes';
 import { ApiError, errorMessage } from '../api/client';
 import { volumeScopesQuery } from '../api/searchSets';
 import { meQuery } from '../api/userData';
@@ -169,9 +170,9 @@ function Dashboard({
   async function figure(chart: SeriesChart, format: 'png' | 'svg') {
     setFailure(undefined);
     try {
-      const [{ renderFigure }, plate] = await Promise.all([import('./VegaChart'), seriesPlate(dashboard, chart.id, ask)]);
+      const [{ renderFigure }, plate] = await waitedFor(() => Promise.all([import('./VegaChart'), seriesPlate(dashboard, chart.id, ask)]));
       const spec = seriesSpec(dashboard, chart, false);
-      saveFile(await renderFigure(figureSpec(spec, plate, seriesLegend(dashboard, chart)), format, plate), `${plate.fileName}.${format}`);
+      saveFile(await waitedFor(() => renderFigure(figureSpec(spec, plate, seriesLegend(dashboard, chart)), format, plate)), `${plate.fileName}.${format}`);
     } catch (error) {
       setFailure(error instanceof ApiError ? errorMessage(error) : corpus.renderError);
     }

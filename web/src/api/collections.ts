@@ -10,10 +10,11 @@
 // Others…, a document's eight given to others of its collection.
 import { queryOptions, type QueryClient } from '@tanstack/react-query';
 import { servedPath } from './base';
+import { counted, underWay } from './changes';
 import { ApiError, getJSON, sendFile, sendForFile } from './client';
 import type { CitationStyleName, NoteRun, RecordStamp, SummaryReading } from './types';
 import { noteOwnVersion, versionToSend } from './recordVersions';
-import { change, meQuery, recordChanged, searchesChanged } from './userData';
+import { change, recordChanged, searchesChanged, withToken } from './userData';
 
 const segment = encodeURIComponent;
 
@@ -777,15 +778,7 @@ export async function exportCollection(
     ...(printsOnPaper(format) && paperSize !== null ? { paperSize } : {}),
   };
   const path = `${base}/${segment(id)}/export`;
-  const me = await client.ensureQueryData(meQuery);
-  let file: { blob: Blob; name: string };
-  try {
-    file = await sendForFile(path, me.csrfToken, body, 'Untitled Collection');
-  } catch (error) {
-    if (!(error instanceof ApiError && error.code === 'CSRF_TOKEN_INVALID')) throw error;
-    const fresh = await client.fetchQuery({ ...meQuery, staleTime: 0 });
-    file = await sendForFile(path, fresh.csrfToken, body, 'Untitled Collection');
-  }
+  const file = await counted(() => withToken(client, (token) => sendForFile(path, token, body, 'Untitled Collection')));
   void client.invalidateQueries({ queryKey: ['history'] });
   return file;
 }
@@ -811,14 +804,15 @@ function collectionChanged(client: QueryClient, detail?: CollectionDetail) {
 /**
  * Each collection's changes, one at a time: a change is sent once the one before it is answered, so
  * the answers come in the order the changes were made, and the newest stands, as the editor's live
- * saves one after another leave the model.
+ * saves one after another leave the model. Each is under way from when it is made, for the way to
+ * another space (S39a).
  */
 const queues = new Map<string, Promise<unknown>>();
 
 function inTurn<T>(id: string, send: () => Promise<T>): Promise<T> {
   const key = keyOf(id);
   const before = queues.get(key) ?? Promise.resolve();
-  const next = before.then(send, send);
+  const next = underWay(() => before.then(send, send));
   const settled = next.then(
     () => undefined,
     () => undefined,
@@ -1029,16 +1023,7 @@ export async function duplicateCollection(client: QueryClient, id: string): Prom
 
 /** Import Collection…: a `.fruscollection` file as it is, which becomes a new collection, with any notes it carries. */
 export async function importCollectionFile(client: QueryClient, file: Blob): Promise<CollectionDetail> {
-  const path = `${base}/import`;
-  const me = await client.ensureQueryData(meQuery);
-  let made: CollectionDetail;
-  try {
-    made = await sendFile<CollectionDetail>(path, me.csrfToken, file, 'application/json');
-  } catch (error) {
-    if (!(error instanceof ApiError && error.code === 'CSRF_TOKEN_INVALID')) throw error;
-    const fresh = await client.fetchQuery({ ...meQuery, staleTime: 0 });
-    made = await sendFile<CollectionDetail>(path, fresh.csrfToken, file, 'application/json');
-  }
+  const made = await counted(() => withToken(client, (token) => sendFile<CollectionDetail>(`${base}/import`, token, file, 'application/json')));
   collectionChanged(client, made);
   // The notes it brought are the reader's now, on their documents, and the search finds them.
   for (const key of ['notes', 'documentNotes', 'note']) void client.invalidateQueries({ queryKey: [key] });

@@ -28,6 +28,7 @@ import {
 import { secretsQuery, type SecretList } from '../api/secrets';
 import { meQuery } from '../api/userData';
 import { copy } from '../copy';
+import { whose } from '../shell/space';
 import { documentResult, documentStopSentence } from './zoteroRules';
 
 const words = copy.zotero;
@@ -248,7 +249,7 @@ function CiteZoteroRow({ path }: { path: string }) {
   return (
     <ZoteroSendRow
       send={send}
-      caption={send.stopped ? documentStopSentence(send.stopped) : words.documentCaption}
+      caption={send.stopped ? documentStopSentence(send.stopped) : whose(words.documentCaption, copy.spaces.teams.zoteroDocument)}
       start={() => startZoteroSend(client, path)}
       message={documentResult}
       stopSentence={documentStopSentence}

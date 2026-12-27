@@ -1,5 +1,6 @@
-// The frame around every screen: a skip link, the header with navigation, the project picker (PLAN's
-// S17f) and appearance, the "Working on:" line over Browse and Search, the readiness banner, the
+// The frame around every screen: a skip link, the header with navigation, the switcher between the
+// reader's own space and their teams' (PLAN's S39a), which someone in no team never sees, the project picker
+// (S17f) and appearance, the "Working on:" line over Browse and Search, the readiness banner, the
 // screen, and the footer. Behind a proxy that signs people in (PLAN's S14e), or signed in with an
 // account of the server's own (S20b), the header names the user and the footer says that the
 // instance's operator can read what it keeps for them, as SPEC's Privacy asks; with an account, the
@@ -7,7 +8,7 @@
 // The header's links are grouped by area, under a line each, in the order of the app's tabs (PLAN's
 // S20a): a new link goes beside its area's kin, never at the end.
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link, Outlet, useRouter } from '@tanstack/react-router';
+import { Link, useRouter } from '@tanstack/react-router';
 import { createContext, type MouseEvent, useContext, useEffect, useRef, useState } from 'react';
 import { isSignedOut, sessionQuery, signedOut, signOut } from '../api/auth';
 import { corpusQueryKeys, readinessQuery } from '../api/endpoints';
@@ -16,9 +17,13 @@ import { copy } from '../copy';
 import { type Appearance, useAppearance, useResolvedScheme } from '../settings/preferences';
 import { caretBeforeFocus } from './focus';
 import { requestHeadingFocus } from './headingFocus';
+import { watchThePageGo } from './leaving';
 import { MenuButton } from './MenuButton';
 import { ProjectPicker, WorkingOn } from './ProjectPicker';
 import { SignInScreen } from './SignInScreen';
+import { SpaceSwitcher } from './SpaceSwitcher';
+import { useStanding } from './standing';
+import { StandingScreen } from './TeamPages';
 
 const SchemeContext = createContext<'light' | 'dark'>('light');
 
@@ -42,14 +47,20 @@ export function AppShell() {
   const keepsUserData = me.data?.userData === true;
   // From S20d: an admin's link to administration, on a server that keeps user data.
   const isAdmin = keepsUserData && me.data?.roles.includes('admin') === true;
+  // The space the page stands in (S39a). At a team's address nothing is asked of the team, or drawn, until the reader is
+  // known to be in it.
+  const { standing, teams } = useStanding(entered);
+  const team = standing.kind === 'team' || standing.kind === 'gone' ? standing.team : null;
+  const inSpace = entered && (standing.kind === 'own' || team !== null);
   const [signOutFailed, setSignOutFailed] = useState(false);
   // Signing in or out shows another screen, so focus moves to its heading once it has rendered, as the
   // router's arrivals move it; the field or button that had it is gone by then. A page just loaded
   // starts at its top, the sign-in page too.
-  const shown = signingIn ? 'signIn' : entered ? 'app' : 'waiting';
-  const lastShown = useRef(shown);
+  const shown = signingIn ? 'signIn' : entered && standing.kind !== 'waiting' ? 'app' : 'waiting';
+  const lastShown = useRef<'signIn' | 'app' | null>(null);
   useEffect(() => {
-    if (lastShown.current !== 'waiting' && shown !== 'waiting' && lastShown.current !== shown) requestHeadingFocus();
+    if (shown === 'waiting') return;
+    if (lastShown.current !== null && lastShown.current !== shown) requestHeadingFocus();
     lastShown.current = shown;
   }, [shown]);
 
@@ -89,6 +100,9 @@ export function AppShell() {
     [router],
   );
   useEffect(caretBeforeFocus, []);
+  // Another space's page is another page (S39a), so what a field has yet to save is sent as this one goes, and it asks who is
+  // reading if the browser brings it back.
+  useEffect(() => watchThePageGo(queryClient), [queryClient]);
 
   /**
    * Opens a tool from the header's Analytics menu. The menu hands the focus back to its button as it closes, and a new
@@ -109,12 +123,13 @@ export function AppShell() {
       </a>
       {/* Named, as its footer is, since a collection's preview frames the kit's page, whose own header and
           footer are a banner and a page's footer too, and two of a kind need names to be told apart (S18e). */}
-      <header className="app-header" aria-label={copy.app.name}>
+      <header className={team ? 'app-header in-team' : 'app-header'} aria-label={copy.app.name}>
         <Link to="/search" className="brand">
           {copy.app.name}
         </Link>
-        {/* Hidden on the sign-in page, where every link would lead back to it. */}
-        <nav aria-label={copy.app.navigation} hidden={!entered}>
+        {/* Hidden on the sign-in page, where every link would lead back to it, and at the address of a team that isn't the
+            reader's, where every link would too (S39a). */}
+        <nav aria-label={copy.app.navigation} hidden={!inSpace}>
           {/* ─── Browse and search ─────────────────────────────────────── */}
           <Link to="/browse" activeProps={{ 'aria-current': 'page' }}>
             {copy.app.browse}
@@ -169,7 +184,9 @@ export function AppShell() {
             </Link>
           )}
         </nav>
-        {entered && <ProjectPicker />}
+        {/* Before the projects, which are the space's. */}
+        {entered && (teams.length > 0 || team) && <SpaceSwitcher here={team} teams={teams} />}
+        {inSpace && <ProjectPicker />}
         <label className="appearance">
           {copy.appearance.label}{' '}
           <select value={appearance} onChange={(event) => setAppearance(event.target.value as Appearance)}>
@@ -190,11 +207,11 @@ export function AppShell() {
           </p>
         )}
         {/* The header's last row, so that it lies in a landmark, beside the project it speaks of (S36c). */}
-        {entered && <WorkingOn />}
+        {inSpace && <WorkingOn />}
       </header>
       <ReadinessBanner />
       <main id="main" tabIndex={-1}>
-        {signingIn ? <SignInScreen /> : entered ? <Outlet /> : null}
+        {signingIn ? <SignInScreen /> : entered ? <StandingScreen standing={standing} /> : null}
       </main>
       <footer className="app-footer" aria-label={copy.app.footerLabel}>
         <p>{copy.app.footer}</p>

@@ -1123,6 +1123,26 @@ describe('the map’s tools (S28e)', () => {
   });
 });
 
+/** The same, its map 800 by 600, so that the frame says the view drawn in it (`data-view`). */
+function sized() {
+  drawing();
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      readonly callback: ResizeObserverCallback;
+      constructor(callback: ResizeObserverCallback) {
+        this.callback = callback;
+      }
+      observe(target: Element) {
+        const entry = { target, contentRect: { width: 800, height: 600 }, devicePixelContentBoxSize: [{ inlineSize: 800, blockSize: 600 }] };
+        queueMicrotask(() => this.callback([entry as unknown as ResizeObserverEntry], this as unknown as ResizeObserver));
+      }
+      disconnect() {}
+    },
+  );
+  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 800, 600));
+}
+
 describe('the reader’s own sets (S34b)', () => {
   const me = { userId: 'owner', displayName: 'Owner', auth: 'none', roles: ['reader', 'curator', 'admin'], userData: true, csrfToken: 't' };
   const tag = '6F9619FF-8B86-D011-B42D-00C04FC964FF';
@@ -1272,6 +1292,53 @@ describe('the reader’s own sets (S34b)', () => {
     await router.navigate({ to: '/analytics/semantic', search: { administration: 'nixon' } });
     await waitFor(() => expect(router.state.location.search).toEqual({ administration: 'nixon' }));
     expect(frames()).toHaveLength(2);
+  });
+
+  it('keeps a set’s frame for the map shown again, until a move or another scope lets it go (S39a)', async () => {
+    sized();
+    const server = serve({
+      '/api/v1/me': me,
+      '/api/v1/semantic/map/sets': sets,
+      '/api/v1/semantic/map/scope': (url: URL) =>
+        url.searchParams.has('scopeRecord') ? { ...whole, label: 'Berlin', documentCount: 2, volumeCount: 1, scopeRecord: `tag:${tag}`, markers: [4, 7] } : whole,
+      '/api/v1/semantic/map/scope/flags': () => new Response(new Uint8Array(10), { headers: { 'content-type': 'application/octet-stream' } }),
+      '/api/v1/semantic/map/frame': { camera: { x: 120, y: 210, halfExtent: 5_000 } },
+    });
+    renderAt(`/analytics/semantic?scopeRecord=tag%3A${tag}&scopeLabel=Berlin`);
+    const show = await screen.findByRole('group', { name: 'Show' });
+    const mapFrame = async () => {
+      await screen.findByRole('listbox', { name: 'Semantic map' });
+      return document.querySelector<HTMLElement>('.semantic-map-frame')!;
+    };
+    const showAgain = async () => {
+      fireEvent.click(within(show).getByRole('radio', { name: 'Timeline' }));
+      await waitFor(() => expect(document.querySelector('.semantic-map-frame')).toBeNull());
+      fireEvent.click(within(show).getByRole('radio', { name: 'Meaning' }));
+      return mapFrame();
+    };
+    const framed = () => server.mock.calls.filter(([url]) => url.startsWith('/api/v1/semantic/map/frame')).length;
+    let frame = await mapFrame();
+    await waitFor(() => expect(frame.getAttribute('data-view')).toBe('6.000 120 210'));
+    // Shown again before any move, the map opens on the set's frame, where the reader left it, and asks for it no more.
+    frame = await showAgain();
+    await waitFor(() => expect(frame.getAttribute('data-view')).toBe('6.000 120 210'));
+    expect(framed()).toBe(1);
+    // Another scope lets the frame go: shown again, the map opens whole.
+    pickScope('Analysis scope', 'administration:nixon');
+    await waitFor(() => expect(frame.getAttribute('data-scope')).toBe('administration:nixon'));
+    frame = await showAgain();
+    await waitFor(() => expect(frame.getAttribute('data-view')).toBe('1.000 0 0'));
+    // The set chosen again is owed its frame again, and a move lets that go too.
+    pickScope('Analysis scope', `set:tag:${tag}`);
+    await waitFor(() => expect(frame.getAttribute('data-view')).toBe('6.000 120 210'));
+    expect(framed()).toBe(2);
+    fireEvent.keyDown(screen.getByRole('listbox', { name: 'Semantic map' }), { key: '0' });
+    await waitFor(() => expect(frame.getAttribute('data-view')).toBe('1.000 0 0'));
+    frame = await showAgain();
+    await waitFor(() => expect(frame.getAttribute('data-scope')).toBe(`set:tag:${tag}`));
+    await waitFor(() => expect(frame.getAttribute('data-view')).toBeTruthy());
+    expect(frame.getAttribute('data-view')).toBe('1.000 0 0');
+    expect(framed()).toBe(2);
   });
 
   it('says a saved search is running until its set is read, and never the last scope’s line meanwhile', async () => {
