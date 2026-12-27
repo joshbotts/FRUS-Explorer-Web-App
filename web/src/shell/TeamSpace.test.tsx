@@ -632,7 +632,7 @@ describe('a team lost while its page is open', () => {
     expect(await screen.findByRole('heading', { level: 1, name: title })).toBeTruthy();
     await act(async () => late.open());
     await settle();
-    expect(client.getQueryData(spacesQuery.queryKey)).toEqual([]);
+    expect(client.getQueryData(spacesQuery.queryKey)).toEqual({ teams: [] });
   });
 
   it('is opened anew by whoever is added back, and this page keeps what they were writing until then', async () => {

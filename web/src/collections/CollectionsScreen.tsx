@@ -30,6 +30,7 @@ import {
 import type { EditorClient } from '../api/roles';
 import { projectsQuery } from '../api/userData';
 import { shortDate } from '../browse/CorporaScreen';
+import { CopyMenu } from '../copies/CopyMenu';
 import { copy } from '../copy';
 import { insideQuotes } from '../quotes';
 import { announce, useAnswerSaid } from '../shell/announce';
@@ -247,6 +248,7 @@ export function CollectionsScreen() {
                 >
                   {copy.collections.export}
                 </button>
+                <CopyMenu of={{ kind: 'collection', id: collection.id, name: collection.listName, smart: collection.isSmart }} />
                 {editor && (
                   <>
                     <button

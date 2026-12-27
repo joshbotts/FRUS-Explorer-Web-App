@@ -7,6 +7,7 @@ import { Outlet, useRouterState } from '@tanstack/react-router';
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { sessionQuery } from '../api/auth';
 import { errorMessage } from '../api/client';
+import { inboxQuery } from '../api/copies';
 import { readinessQuery } from '../api/endpoints';
 import { type SpaceRole, spacesQuery, type TeamSpace } from '../api/spaces';
 import { meQuery } from '../api/userData';
@@ -125,12 +126,14 @@ function TeamsUnread({ error }: { error: unknown }) {
   );
 }
 
-/** What the page has read that isn't the team's: who is signed in, the teams they are in, and whether the server has an index. */
-const notTheTeams = new Set<unknown>([sessionQuery, meQuery, spacesQuery, readinessQuery].map(({ queryKey }) => queryKey[0]));
+/** What the page has read that isn't the team's: who is signed in, the teams they are in, their inbox, and whether the server has an index. */
+const notTheTeams = new Set<unknown>([sessionQuery, meQuery, spacesQuery, inboxQuery, readinessQuery].map(({ queryKey }) => queryKey[0]));
 
 /** Has the page hold nothing it read of the team, kept of it or said of it. */
 function forgetTheTeam(client: QueryClient): void {
   client.removeQueries({ predicate: ({ queryKey }) => !notTheTeams.has(queryKey[0]) });
+  // An open inbox is read again, since the copies taken from the team went from it with their reader (S39b).
+  void client.invalidateQueries({ queryKey: inboxQuery.queryKey });
   forgetMemories();
   sayNoMore();
 }

@@ -27,6 +27,7 @@ import {
   recolorHighlight,
   removeDocumentTag,
 } from '../api/userData';
+import { CopyMenu } from '../copies/CopyMenu';
 import { copy } from '../copy';
 import { reviewOrder, staleLine } from '../reader/highlightRules';
 import { RemoveHighlight } from '../reader/RemoveHighlight';
@@ -613,7 +614,7 @@ function HighlightsSection({
 /**
  * One highlight, as the app's review sheet shows it: its words, or Highlighted passage when it stored
  * none; the sheet's line when it was made against an earlier version of the text; its colour, which
- * the web can change, and Remove…, or for a viewer of a team its colour's name.
+ * the web can change, and Remove…, or for a viewer of a team its colour's name; and a copy of it, for anyone in a team (S39b).
  */
 function HighlightRow({
   highlight,
@@ -640,29 +641,32 @@ function HighlightRow({
       </p>
       {stale && <p className="highlight-status">{copy.highlights[stale]}</p>}
       {undrawn && <p className="highlight-status">{copy.highlights.notDrawn}</p>}
-      {edits && (
-        <div className="highlight-actions">
-          <div className="highlight-colors" role="group" aria-label={copy.highlights.color} aria-describedby={textId}>
-            {highlightColors.map((color) => (
-              <button
-                key={color}
-                type="button"
-                className={`highlight-color hl-${color}`}
-                aria-pressed={highlight.colorTag === color}
-                aria-describedby={textId}
-                // aria-disabled, not disabled, so the button pressed by keyboard keeps its focus.
-                aria-disabled={busy}
-                onClick={() => edits.onRecolour(color)}
-              >
-                {copy.highlights.colors[color]}
-              </button>
-            ))}
-          </div>
-          <button type="button" className="remove-highlight" data-id={highlight.id} aria-describedby={textId} onClick={edits.onRemove}>
-            {copy.highlights.remove}
-          </button>
-        </div>
-      )}
+      <div className="highlight-actions">
+        {edits && (
+          <>
+            <div className="highlight-colors" role="group" aria-label={copy.highlights.color} aria-describedby={textId}>
+              {highlightColors.map((color) => (
+                <button
+                  key={color}
+                  type="button"
+                  className={`highlight-color hl-${color}`}
+                  aria-pressed={highlight.colorTag === color}
+                  aria-describedby={textId}
+                  // aria-disabled, not disabled, so the button pressed by keyboard keeps its focus.
+                  aria-disabled={busy}
+                  onClick={() => edits.onRecolour(color)}
+                >
+                  {copy.highlights.colors[color]}
+                </button>
+              ))}
+            </div>
+            <button type="button" className="remove-highlight" data-id={highlight.id} aria-describedby={textId} onClick={edits.onRemove}>
+              {copy.highlights.remove}
+            </button>
+          </>
+        )}
+        <CopyMenu of={{ kind: 'highlight', id: highlight.id }} describedBy={textId} />
+      </div>
     </li>
   );
 }

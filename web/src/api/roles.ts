@@ -9,17 +9,19 @@
 import type { QueryClient } from '@tanstack/react-query';
 import type { personal } from './base';
 
-/** The changes, by the census's method and path under the space, that a viewer may send too: what is their own to keep, and a file. */
+/** The changes, by the census's method and path under the space, that a viewer may send too: what is their own to keep, a file, and a copy, which goes elsewhere. */
 export const viewersChanges = [
   'PUT /active-project',
   'POST /add-documents/citations',
   'POST /collections/{collectionId}/export',
   'POST /collections/{collectionId}/zotero',
+  'POST /copies',
   'POST /history/documents',
   'POST /history/searches',
   'POST /leave',
   'POST /saved-searches/{searchId}/freshness',
   'POST /saved-searches/{searchId}/run',
+  'POST /sent-copies',
   'POST /volumes/{volumeId}/documents/{documentId}/zotero',
   'POST /working-corpora/derivation',
 ] as const;

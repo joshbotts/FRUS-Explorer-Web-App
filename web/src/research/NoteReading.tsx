@@ -1,11 +1,12 @@
 // A research note to read (PLAN's S39c), the web's own: what a row of notes opens for a viewer of a team, in the place of the
 // editor. The note's text with its formatting, whole, where the rows cut it short; the names of its tags and its projects;
-// and Done. A link in it opens in a tab of its own.
+// a copy of it (S39b), and Done. A link in it opens in a tab of its own.
 import { useQuery } from '@tanstack/react-query';
 import { type CSSProperties, Fragment, type ReactNode, useId } from 'react';
 import { errorMessage } from '../api/client';
 import type { Note, NoteRun, NoteSummary } from '../api/types';
 import { noteQuery, projectsQuery, tagsQuery } from '../api/userData';
+import { CopyMenu } from '../copies/CopyMenu';
 import { copy } from '../copy';
 import { darkThemeColor } from '../editor/noteColor';
 import { followableScheme } from '../editor/runs';
@@ -31,9 +32,12 @@ export function NoteReading({ note, onClose }: { note: Pick<NoteSummary, 'id'>; 
         <h2 id={headingId} tabIndex={-1}>
           {copy.notes.note}
         </h2>
-        <button type="button" onClick={() => closeAtOnce(onClose)}>
-          {copy.spaces.viewer.done}
-        </button>
+        <div className="note-editor-actions">
+          {read && <CopyMenu of={{ kind: 'note', id: note.id }} />}
+          <button type="button" onClick={() => closeAtOnce(onClose)}>
+            {copy.spaces.viewer.done}
+          </button>
+        </div>
       </div>
       {stored.isError ? (
         <p className="error" role="alert">

@@ -34,7 +34,7 @@ import {
   someoneElseReads,
   stayNow,
 } from '../api/reader';
-import { type SpacesAnswer, spacesPath, spacesQuery, teamsIn } from '../api/spaces';
+import { type SpacesAnswer, spacesIn, spacesPath, spacesQuery } from '../api/spaces';
 import type { AuthSession, Me } from '../api/types';
 import { meQuery } from '../api/userData';
 import { dropMemories, keepMemories } from './tabMemory';
@@ -145,7 +145,7 @@ async function askWhichTeams(client: QueryClient, goneAgain: () => boolean): Pro
   // In the page's reader's name, whose teams it is about, whoever may have signed in by now.
   const answer = await answerOf<SpacesAnswer>(spacesPath, request);
   if (goneAgain() || answer === null || typeof answer === 'string') return;
-  client.setQueryData(spacesQuery.queryKey, teamsIn(answer));
+  client.setQueryData(spacesQuery.queryKey, spacesIn(answer));
   // By the end of which they are the team's no longer, or are as they were.
   await screensTold();
 }

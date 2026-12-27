@@ -13,3 +13,10 @@ export function insideQuotes(sentence: string): string {
   if (ends === '?' || ends === '!' || (ends === '.' && mark === '.')) return `${name}”${rest}`;
   return `${name}${mark}”${rest}`;
 }
+
+/** `names` as a sentence lists them, each in its marks, with the commas between them set inside: “A,” “B,” and “C”. */
+export function quotedNames(names: readonly string[], joined: 'and' | 'or' = 'and'): string {
+  const marked = names.map((name) => `“${name}”`);
+  if (marked.length < 3) return marked.join(` ${joined} `);
+  return `${marked.slice(0, -1).map((name) => insideQuotes(`${name},`)).join(' ')} ${joined} ${marked.at(-1)}`;
+}

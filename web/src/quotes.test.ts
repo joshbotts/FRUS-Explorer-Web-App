@@ -1,6 +1,6 @@
 // `ServerWordsParityTests` holds these cases to the kit's rule.
 import { describe, expect, it } from 'vitest';
-import { insideQuotes } from './quotes';
+import { insideQuotes, quotedNames } from './quotes';
 
 describe('insideQuotes', () => {
   it.each([
@@ -17,5 +17,20 @@ describe('insideQuotes', () => {
     ['Nothing is quoted here.', 'Nothing is quoted here.'],
   ])('%s', (sentence, set) => {
     expect(insideQuotes(sentence)).toBe(set);
+  });
+});
+
+describe('quotedNames', () => {
+  it.each([
+    [['Berlin'], '“Berlin”'],
+    [['Berlin', 'Cuba'], '“Berlin” and “Cuba”'],
+    [['Berlin', 'Cuba', 'Laos'], '“Berlin,” “Cuba,” and “Laos”'],
+    [['Berlin', 'Who Lost China?', 'U.S.S.R.', 'Laos'], '“Berlin,” “Who Lost China?” “U.S.S.R.,” and “Laos”'],
+  ])('%j', (names, listed) => {
+    expect(quotedNames(names)).toBe(listed);
+  });
+
+  it('joins the last by “or” where one of them is meant', () => {
+    expect(quotedNames(['Berlin', 'Cuba'], 'or')).toBe('“Berlin” or “Cuba”');
   });
 });

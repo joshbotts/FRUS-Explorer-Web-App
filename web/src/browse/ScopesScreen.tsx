@@ -14,6 +14,7 @@ import { volumesQuery } from '../api/endpoints';
 import type { EditorClient } from '../api/roles';
 import { createScope, deleteScope, editScope, volumeScopeQuery, volumeScopesQuery, type VolumeScope } from '../api/searchSets';
 import type { Volume } from '../api/types';
+import { CopyMenu } from '../copies/CopyMenu';
 import { copy } from '../copy';
 import { announce, useMatchesSaid } from '../shell/announce';
 import { handBack } from '../shell/focus';
@@ -167,13 +168,14 @@ export function ScopeScreen() {
             {/* Which they are is said in the editor, for those who have it. */}
             {!editor && unlisted.length > 0 && <> {copy.spaces.viewer.unlisted(unlisted)}</>}
           </p>
-          {editor && (
-            <div className="manage">
+          <div className="manage">
+            {editor && (
               <Link to="/browse/scopes/$scopeId/edit" params={{ scopeId: scope.id }} title={copy.scopes.editHelp}>
                 {copy.scopes.editTitle}
               </Link>
-            </div>
-          )}
+            )}
+            <CopyMenu of={{ kind: 'volumeScope', id: scope.id, name: title }} />
+          </div>
           <ul className="volume-list" aria-label={title}>
             {listed.map((volume) => (
               <li key={volume.volumeId} className="volume-row">

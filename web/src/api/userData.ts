@@ -639,7 +639,7 @@ export function importStatusQuery(id: string) {
   });
 }
 
-/** After an import, every list of the user's may hold what it brought, the saved searches, corpora and scopes among them (S17e). */
+/** After an import, or a copy kept (S39b), every list of the user's may hold what it brought, the saved searches, corpora and scopes among them (S17e). */
 export function researchImported(client: QueryClient) {
   for (const key of ['tags', 'documentTags', 'notes', 'documentNotes', 'note', 'documentSummaries', 'documentHighlights', 'projects', 'exportContents']) {
     void client.invalidateQueries({ queryKey: [key] });
@@ -652,6 +652,8 @@ export function researchImported(client: QueryClient) {
     void client.invalidateQueries({ queryKey: [key] });
   }
   searchesChanged(client);
+  // And the visits to archives, which an export has held since its version 8, and a copy kept may be one of (S39b).
+  for (const key of ['visits', 'visit', 'projectVisit']) void client.invalidateQueries({ queryKey: [key] });
   // And the lines that read the summaries it brought or erased.
   summaryLinesChanged(client);
 }

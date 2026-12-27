@@ -396,6 +396,144 @@ export const copy = {
     },
   },
   /**
+   * Copies of a record (PLAN's S39b): *Copy to…*, into another of the reader's spaces, and *Send a Copy to…*, into a teammate's
+   * inbox; what goes with one, and what became of the rest once it's made; and the inbox, where what teammates send waits. The
+   * web's own, since the app has one library, its reader's. A sentence that quotes a name is read through `insideQuotes`, and
+   * several names through `quotedNames`.
+   */
+  copies: {
+    menu: 'Copy',
+    menuOf: (name: string) => `Copy ${name}`,
+    copyTo: 'Copy to…',
+    sendTo: 'Send a Copy to…',
+    /** In place of a note's menu's help, while what is written in it is still to be saved. */
+    unsaved: 'Save the note to copy it.',
+    // The dialog, before a copy is made.
+    copyTitle: (what: string) => `Copy ${what} to Another Space`,
+    sendTitle: (what: string) => `Send a Copy of ${what}`,
+    /** In those titles, what has no name of its own. */
+    unnamed: { note: 'the Note', highlight: 'the Highlight', summary: 'the Summary' } as Record<string, string>,
+    space: 'Copy to',
+    chooseSpace: 'Choose a space',
+    person: 'Send to',
+    choosePerson: 'Choose a teammate',
+    takes: {
+      note: 'The copy takes the note’s tags, the highlights linked to it, and the summaries attached to it.',
+      highlight: 'The copy is the highlight alone. If a note is linked to the highlight, a copy of the note takes both.',
+      tag: 'The copy goes on the same documents. If there is already a tag with this name there, the documents are added to that tag. Notes, saved searches, and projects that use the tag aren’t copied.',
+      collection: 'The copy takes the collection’s documents, headings, and settings, with the highlights and summaries it prints.',
+      collectionTemplate: 'The copy takes the template’s settings.',
+      project:
+        'The copy takes the project’s research question, dates, and focus tags. The notes, collections, and other records filed under the project aren’t copied.',
+      savedSearch: 'The copy takes the search’s words, filters, and tags. It counts as a search that hasn’t been run.',
+      workingCorpus: 'The copy has the same documents.',
+      volumeScope: 'The copy has the same volumes.',
+      visitPlan: 'The copy takes the plan’s documents and priority tiers, with each target’s tier, note, or exclusion.',
+      summary: 'The copy takes the summary with its prompt.',
+    },
+    /** For a smart collection, in the place of `takes.collection`. */
+    takesSmart:
+      'The copy takes the collection’s saved search and settings. Its documents are those the search finds, with the notes, highlights, and summaries of the space it’s in.',
+    apart: 'After that, a change to one doesn’t change the other.',
+    waits: 'The copy waits in their inbox until they keep or dismiss it. You can’t take it back.',
+    names: 'With the copy go the names of its tags and of the projects it’s filed under.',
+    includeNotesDetail: 'These are the notes the collection prints. They stay here unless you include them.',
+    copy: 'Copy',
+    copying: 'Copying…',
+    send: 'Send',
+    sending: 'Sending…',
+    cancel: 'Cancel',
+    loadingPeople: 'Reading who is in your teams…',
+    noPeople: 'No one else is in your teams yet, so there is no one to send a copy to.',
+    // Once it's made: where it went, and what became of all that its original holds or names, each on a line of its own.
+    copied: (place: string) => `Copied to ${place}`,
+    sent: (name: string) => `Sent to ${name}`,
+    /** The reader's own space in the middle of a sentence. */
+    own: 'your own space',
+    joined: (tag: string, place: string) => `The copy joined the tag “${tag}”, which ${place} already had.`,
+    /** How many documents a tag's copy is on, and how many of them had the tag that it joined. */
+    onDocuments: (count: number, had: number) => {
+      const documents = count === 1 ? 'the same document' : `the same ${count.toLocaleString('en-US')} documents`;
+      if (had === 0) return `The tag is on ${documents}.`;
+      return had === count ? `The tag was already on ${documents}.` : `The tag is on ${documents}, and was already on ${had.toLocaleString('en-US')} of them.`;
+    },
+    /** What goes with a copy, in this order. */
+    what: {
+      note: (count: number) => (count === 1 ? '1 research note' : `${count.toLocaleString('en-US')} research notes`),
+      highlight: (count: number) => (count === 1 ? '1 highlight' : `${count.toLocaleString('en-US')} highlights`),
+      summary: (count: number) => (count === 1 ? '1 summary' : `${count.toLocaleString('en-US')} summaries`),
+      savedSearch: (count: number) => (count === 1 ? '1 saved search' : `${count.toLocaleString('en-US')} saved searches`),
+      prompt: (count: number) => (count === 1 ? '1 prompt' : `${count.toLocaleString('en-US')} prompts`),
+    },
+    took: (what: string) => `The copy took ${what} with it.`,
+    uses: (what: string, place: string) => `The copy uses ${what} that ${place} already had.`,
+    tagsFound: (names: string, one: boolean, place: string) =>
+      one ? `The tag ${names} was already in ${place}.` : `The tags ${names} were already in ${place}.`,
+    tagsMade: (names: string, one: boolean, place: string) => (one ? `The tag ${names} is new in ${place}.` : `The tags ${names} are new in ${place}.`),
+    projectsLeft: (names: string, one: boolean, place: string) =>
+      `The copy isn’t filed under ${names}, ${one ? 'a project' : 'projects'} that ${place} doesn’t have.`,
+    /** Of the notes that stayed: the one a highlight is linked to, and those a collection prints. */
+    noteLeft: 'The note linked to the highlight isn’t in the copy. A copy of the note takes both.',
+    notesLeft: (notes: string) => `The copy leaves out ${notes} that the original prints.`,
+    /** Where a copy with no page of its own is listed. */
+    listed: {
+      collectionTemplate: 'The template is in the settings of every collection there.',
+      savedSearch: 'The search is in Search, under Saved searches.',
+    } as Record<string, string>,
+    show: (place: string) => `Show in ${place}`,
+    done: 'Done',
+    // What a copy is refused for, where the server's own sentence knows a person or a space by an id alone.
+    noTeammate: (name: string) => `${name} is no longer in a team with you, so the copy wasn’t sent.`,
+    theirInboxFull: (name: string) => `${name}’s inbox is full, so the copy wasn’t sent. You can send it once they have kept or dismissed a copy that waits there.`,
+    notInSpace: (name: string) => `You’re no longer in ${name}, so nothing was copied there.`,
+    // The inbox.
+    inbox: 'Inbox',
+    /** On its button, for a screen reader, in the place of the number it shows. */
+    waiting: (count: number) => `${count.toLocaleString('en-US')} waiting`,
+    arrived: (count: number) => (count === 1 ? 'Your inbox has 1 new copy.' : `Your inbox has ${count.toLocaleString('en-US')} new copies.`),
+    lead: 'Teammates sent you these copies. Keep one to add it to your own space, or dismiss it.',
+    empty: 'Nothing is waiting for you. A copy that a teammate sends you waits here until you keep or dismiss it.',
+    loading: 'Reading your inbox…',
+    /** Each of the inbox's, by who sent it: what has a name, and what is on a document, by the document's title. */
+    sentNamed: (who: string, what: string, name: string) => `${who} sent you ${what}, “${name}”.`,
+    sentOn: (who: string, what: string, title: string) => `${who} sent you ${what} on “${title}”.`,
+    /** One whose words can't be read, which can only be dismissed. */
+    sentUnread: (who: string) => `${who} sent you a copy that this server can’t read. You can only dismiss it.`,
+    someone: 'Someone who is no longer on this server',
+    a: {
+      note: 'a research note',
+      highlight: 'a highlight',
+      tag: 'a tag',
+      collection: 'a collection',
+      collectionTemplate: 'a collection template',
+      project: 'a project',
+      savedSearch: 'a saved search',
+      workingCorpus: 'a working corpus',
+      volumeScope: 'a volume scope',
+      visitPlan: 'an Archives Visit',
+      summary: 'a summary',
+    },
+    documents: (count: number) => (count === 1 ? '1 document' : `${count.toLocaleString('en-US')} documents`),
+    volumes: (count: number) => (count === 1 ? '1 volume' : `${count.toLocaleString('en-US')} volumes`),
+    tags: (names: string) => `Tags: ${names}`,
+    fromTeam: (team: string) => `From ${team}`,
+    keep: 'Keep',
+    keeping: 'Keeping…',
+    dismiss: 'Dismiss…',
+    dismissing: 'Dismissing…',
+    dismissTitle: 'Dismiss this copy?',
+    dismissMessage: (who: string) => `The copy is deleted from your inbox. To have it after that, ask ${who} to send it again.`,
+    /** The same for a sender the server no longer knows, whom nobody can ask. */
+    dismissForGood: 'The copy is deleted from your inbox, and can’t be brought back.',
+    dismissConfirm: 'Dismiss',
+    dismissed: 'You dismissed the copy.',
+    kept: (what: string) => `${what} is now in your own space`,
+    /** In that, what has no name of its own. */
+    the: { note: 'The note', highlight: 'The highlight', summary: 'The summary' } as Record<string, string>,
+    showKept: 'Show It',
+    gone: 'That copy is no longer in your inbox. You may have answered it in another window, or it went with the team it came from.',
+  },
+  /**
    * The project picker and the "Working on:" line (PLAN's S17f), in the app's words. The picker's
    * visible label, Project, is the History scope picker's; the app's menu has none.
    */
@@ -5151,6 +5289,7 @@ export const copy = {
       stoppedZoteroSends: 'Stopped Zotero Sends',
       /** When each member of a team last ran each of its saved searches (S38b), which an erasure removes too. */
       teamSearchRuns: 'Team Search Runs',
+      inboxItems: 'Copies Waiting in an Inbox',
       holding: (count: number, name: string) => `${count.toLocaleString('en-US')} ${name}`,
     },
     /**
