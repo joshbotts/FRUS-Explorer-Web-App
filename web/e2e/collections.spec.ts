@@ -1,7 +1,7 @@
 // S18d's done-when (docs/PLAN.md), S11c's: Playwright uses collections and their editor on Chromium
 // with no axe violations. By keyboard: the Collections tab and New Collection; three section headings,
 // three deep by Indent, the third offering no more; Add Documents' search, its documents in the order
-// chosen; Sort by Date within each section; a note block with bold; an apparatus block, which goes
+// chosen; Sort by Date within each section, its line and its Undo (S42b); a note block with bold; an apparatus block, which goes
 // where the kit puts it; and from the list Rename, the app's alert, where a name left empty keeps the
 // old one, and Delete…, which asks the app's question (FRUS-Explorer#1831). Step 1's templates, each writing its
 // seven settings and no block, the line a choice writes and its Undo, and Summaries offered once a document of the
@@ -247,6 +247,29 @@ test('makes a collection three sections deep, with documents, a note block and a
   await page.keyboard.press('Enter');
   await expect(sort).toBeFocused();
   await expect.poll(() => names(documents)).toEqual([`Document ${d1Header}`, `Document ${d2Header}`]);
+  // What it did is said under the toolbar, with Undo, which puts the order back and leaves the keyboard on the menu (S42b).
+  const sorted = page.locator('.sort-line');
+  await expect(sorted.getByRole('status')).toHaveText('Sorted 2 documents by date.');
+  const undo = sorted.getByRole('button', { name: 'Undo', exact: true });
+  await expect(undo).toHaveAccessibleDescription('Sorted 2 documents by date.');
+  await tabTo(page, undo);
+  await axeCheck(page);
+  await page.keyboard.press('Enter');
+  await expect(sort).toBeFocused();
+  await expect(undo).toHaveCount(0);
+  await expect(sorted.getByRole('status')).toHaveText('');
+  await expect.poll(() => names(documents)).toEqual([`Document ${d2Header}`, `Document ${d1Header}`]);
+  await expect(page.getByRole('status').filter({ hasText: 'The documents are in the order they had before the sort.' })).toBeAttached();
+  await axeCheck(page);
+  // Sorted again, and once more over documents in date order, which the line of the first still stands for.
+  for (const item of ['Within Each Section', 'Across the Whole Collection']) {
+    await page.keyboard.press('Enter');
+    if (item === 'Within Each Section') await page.keyboard.press('ArrowDown');
+    await expect(sortMenu.getByRole('menuitem', { name: item })).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(sorted.getByRole('status')).toHaveText('Sorted 2 documents by date.');
+    await expect.poll(() => names(documents)).toEqual([`Document ${d1Header}`, `Document ${d2Header}`]);
+  }
 
   // A note block, its editor open in place, with a word made bold by the app's ⌘B.
   await addItem(2, 'Add Note Block');
