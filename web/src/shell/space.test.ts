@@ -27,6 +27,7 @@ describe('the page of another space that answers to this one', () => {
 
   it('leaves out what an address says of a record, all of its values, and keeps the rest', () => {
     expect(samePageElsewhere('/search', `?keywords=cuba&tag=${id}&corpus=${id}&sort=dateAscending`)).toBe('search?keywords=cuba&sort=dateAscending');
+    expect(samePageElsewhere('/doc/frus1961-63v06/d1', `?rail=research&researchNote=${id}`)).toBe('doc/frus1961-63v06/d1?rail=research');
     // A set by its record and its name, and a scope of the reader's by its volumes, which are the series', and its name.
     expect(samePageElsewhere('/analytics/semantic', `?lens=era&scopeRecord=tag:${id}&scopeLabel=Missiles`)).toBe('analytics/semantic?lens=era');
     expect(samePageElsewhere('/analytics/corpus', '?term=cuba&volumes=frus1961-63v06&volumes=frus1961-63v10&scopeLabel=My+Cuba')).toBe(

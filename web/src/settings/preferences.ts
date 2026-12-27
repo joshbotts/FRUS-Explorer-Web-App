@@ -3,6 +3,7 @@
 // editor shows formatting. Storage can be missing or refuse, so every read and write may fail
 // quietly.
 import { useEffect, useSyncExternalStore } from 'react';
+import { spaceKey } from '../api/base';
 import type { ReadingWidth, TextSize } from '../api/endpoints';
 import type { CitationStyleName } from '../api/types';
 import { useMediaQuery } from '../shell/useMediaQuery';
@@ -70,6 +71,9 @@ export const useCollectionsSectionOpen = () =>
   usePreference<'open' | 'closed'>('frus.research.collections', ['open', 'closed'], 'closed');
 /** Open until it is closed, as the app's rail keeps its Notes section. */
 export const useNotesSectionOpen = () => usePreference<'open' | 'closed'>('frus.research.notes', ['open', 'closed'], 'open');
+/** Each team's notes beside them, in one's own space (S40a): open until they are closed, and then as they were left, by team. */
+export const useTeamNotesSectionOpen = (team: string) =>
+  usePreference<'open' | 'closed'>(spaceKey('frus.research.teamNotes', team), ['open', 'closed'], 'open');
 /**
  * Whether the note editor shows formatting, on until it is turned off, in this browser, as the app's
  * Formatting switch is kept on each device under the same key.

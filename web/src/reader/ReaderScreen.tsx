@@ -81,7 +81,7 @@ async function recordArrival(client: QueryClient, volumeId: string, documentId: 
 
 export function ReaderScreen() {
   const { volumeId, documentId } = route.useParams();
-  const { rail, note } = route.useSearch();
+  const { rail, note, researchNote } = route.useSearch();
   const navigate = route.useNavigate();
   const queryClient = useQueryClient();
   const citeToggle = useRef<HTMLButtonElement>(null);
@@ -361,7 +361,8 @@ export function ReaderScreen() {
     const toggle = rail === 'research' ? researchToggle : citeToggle;
     highlights.hideBar();
     setFocusRail(next !== undefined);
-    const search = (previous: ReaderSearch): ReaderSearch => ({ ...previous, rail: next });
+    // The research note an address names was the open rail's to go to (S40a).
+    const search = (previous: ReaderSearch): ReaderSearch => ({ ...previous, rail: next, researchNote: undefined });
     // Where the rail covers the text, its toggle takes the focus once the text is no longer set aside.
     void navigate({ search, replace: true }).then(() => {
       if (!next) handBack(() => toggle.current);
@@ -524,6 +525,7 @@ export function ReaderScreen() {
           undrawnHighlights={highlights.undrawn}
           pendingHighlightId={pendingHighlight?.documentKey === documentKey ? pendingHighlight.id : null}
           onPendingUsed={() => setPendingHighlight(null)}
+          namedNoteId={researchNote}
           autoFocus={focusRail}
           onClose={() => setRail(undefined)}
           onClassificationChanged={() => {
