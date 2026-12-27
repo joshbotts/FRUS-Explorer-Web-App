@@ -1,5 +1,6 @@
 // The People screen (PLAN's S21g), `/people`, the app's People browser (`PersonIndexView`): the served index's person
-// rollup, by letter, filtered as the reader types, each row its name, the app's `role · era · N volumes` line, its
+// rollup, by letter, filtered as the reader types to the people a name finds by any spelling a volume prints, that
+// spelling under their own name where it is what was found (S42a, ahead of the app), each row its name, the app's `role · era · N volumes` line, its
 // mention count and the mark of a "possibly the same person" suggestion; the editors' annotations' caption of how
 // many volumes tag their people; of a list with no one in it while the server indexes volumes, the app's "Still
 // Gathering People", asked again until they come; a row opens the person's sheet (PersonSheet.tsx); and for a curator, Corrections,
@@ -17,13 +18,15 @@ import { BrowseAxes } from '../browse/BrowseAxes';
 import { volumesLine } from '../browse/annotationRules';
 import { copy } from '../copy';
 import { noIndexTitle } from '../noIndex';
-import { useMatchesSaid } from '../shell/announce';
+import { useAnswerSaid } from '../shell/announce';
 import { handBack } from '../shell/focus';
 import { useHeadingReady } from '../shell/headingFocus';
 import { useDocumentTitle } from '../shell/useDocumentTitle';
 import { CorrectionsSheet } from './CorrectionsSheet';
+import { usePeopleFound } from './peopleFound';
 import { displaySections, rowLabel } from './peopleRules';
 import { PersonSheet } from './PersonSheet';
+import { longestName, useTypedName } from './typedName';
 
 export function PeopleScreen() {
   const people = useQuery(peopleQuery);
@@ -44,10 +47,15 @@ export function PeopleScreen() {
   const searchId = useId();
   const list = people.data;
   const noIndex = noIndexTitle(people.error, copy.people.preparing);
-  // The list follows the field a moment behind, so that typing stays quick over a full corpus's people.
-  const shownQuery = useDeferredValue(query).trim();
-  const sections = list ? displaySections(list, shownQuery) : [];
-  useMatchesSaid(shownQuery, list && sections.reduce((count, section) => count + section.people.length, 0));
+  const name = useTypedName(query);
+  const { found, answered, failure } = usePeopleFound(list, name);
+  // The list is drawn a moment after its people are found, so that typing stays quick over a full corpus's people.
+  const shown = useDeferredValue(found);
+  const sections = list ? displaySections(list, shown) : [];
+  useAnswerSaid(
+    name,
+    name === '' ? '' : !answered || !found ? undefined : found.gathering ? copy.people.gatheringTitle : copy.said.matches(found.rollupIds.length),
+  );
 
   const reach = tagging.data?.reach;
   const caption = reach && reach.total > 0 && (
@@ -109,14 +117,24 @@ export function PeopleScreen() {
               type="search"
               placeholder={copy.people.searchPrompt}
               value={query}
+              maxLength={longestName}
               autoComplete="off"
               onChange={(event) => setQuery(event.target.value)}
             />
           </div>
           {caption}
-          {sections.length === 0 ? (
+          {failure !== undefined ? (
+            <p className="error" role="alert">
+              {errorMessage(failure)}
+            </p>
+          ) : shown?.gathering ? (
             <div className="empty">
-              <h2>{copy.people.noResults(shownQuery)}</h2>
+              <h2>{copy.people.gatheringTitle}</h2>
+              <p>{copy.people.gatheringDetail}</p>
+            </div>
+          ) : sections.length === 0 ? (
+            <div className="empty">
+              <h2>{copy.people.noResults(shown?.typed ?? name)}</h2>
               <p>{copy.people.noResultsDetail}</p>
             </div>
           ) : (
@@ -124,27 +142,31 @@ export function PeopleScreen() {
               <section key={section.letter} className="people-section" aria-labelledby={`people-${section.letter}`}>
                 <h2 id={`people-${section.letter}`}>{section.letter}</h2>
                 <ul className="people-list">
-                  {section.people.map((row) => (
-                    <li key={row.rollupId}>
-                      <button
-                        type="button"
-                        className="person-row"
-                        aria-label={rowLabel(row)}
-                        title={row.possibleDuplicate ? copy.people.candidateHelp : undefined}
-                        onClick={(event) => {
-                          opener.current = event.currentTarget;
-                          setOpen(row);
-                        }}
-                      >
-                        <span className="person-name">{row.name}</span>
-                        {row.subtitle && <span className="meta">{row.subtitle}</span>}
-                        <span className="person-marks" aria-hidden="true">
-                          {row.possibleDuplicate && <span className="person-candidate">?</span>}
-                          {row.mentionCount > 0 && <span className="badge">{row.mentionCount.toLocaleString('en-US')}</span>}
-                        </span>
-                      </button>
-                    </li>
-                  ))}
+                  {section.people.map((row) => {
+                    const spelling = shown?.printedSpellings[row.rollupId];
+                    return (
+                      <li key={row.rollupId}>
+                        <button
+                          type="button"
+                          className="person-row"
+                          aria-label={rowLabel(row, spelling)}
+                          title={row.possibleDuplicate ? copy.people.candidateHelp : undefined}
+                          onClick={(event) => {
+                            opener.current = event.currentTarget;
+                            setOpen(row);
+                          }}
+                        >
+                          <span className="person-name">{row.name}</span>
+                          {spelling && <span className="meta">{copy.people.alsoPrinted(spelling)}</span>}
+                          {row.subtitle && <span className="meta">{row.subtitle}</span>}
+                          <span className="person-marks" aria-hidden="true">
+                            {row.possibleDuplicate && <span className="person-candidate">?</span>}
+                            {row.mentionCount > 0 && <span className="badge">{row.mentionCount.toLocaleString('en-US')}</span>}
+                          </span>
+                        </button>
+                      </li>
+                    );
+                  })}
                 </ul>
               </section>
             ))

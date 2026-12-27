@@ -397,6 +397,21 @@ mark {
   color: var(--text-secondary);
 }
 
+/* The Person field, on a line of its own among the filters, with the people a name finds under it. */
+
+.person-filter {
+  flex: 1 1 100%;
+}
+
+.person-filter input[type='search'] {
+  min-width: 14rem;
+  width: min(100%, 22rem);
+}
+
+.person-filter .note {
+  margin: 0.25rem 0 0;
+}
+
 /* Search in, the Mac's three scope chips: the state is in the glyph as well as the colour. */
 
 .search-in {
@@ -4347,6 +4362,22 @@ dialog.cross-volume {
 .person-matches .count {
   color: var(--text-secondary);
   font-variant-numeric: tabular-nums;
+}
+
+/* Who a match is: the name, and under it the spelling that was found, the role and the years, a line each. */
+.person-match {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* A role can run to hundreds of characters: two lines of it tell who someone is, as in the app's row. */
+.person-role {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
 }
 
 /* The compared people, each a chip: its colour, its name opening its mentions in Search, and its remove button. */

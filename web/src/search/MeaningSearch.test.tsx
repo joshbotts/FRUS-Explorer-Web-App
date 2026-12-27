@@ -177,7 +177,7 @@ describe('search by meaning', () => {
     expect(document.querySelector('.query-inspector')).toBeNull();
     expect(screen.queryByRole('radiogroup', { name: 'Reading' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Facets' })).toBeNull();
-    expect(screen.getByRole('searchbox').getAttribute('placeholder')).toBe('A question in your own words…');
+    expect(screen.getByRole('searchbox', { name: 'Search the documents' }).getAttribute('placeholder')).toBe('A question in your own words…');
   });
 
   it('says a run that listed nothing under the kit’s heading, with its sentence where it has one', async () => {

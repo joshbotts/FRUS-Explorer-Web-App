@@ -38,6 +38,7 @@ import { SavedSearchesDialog, SaveSearchDialog } from './SavedSearches';
 import { CorpusBanner, CorpusFilter, SaveCorpusDialog, ScopeFilter } from './WorkingCorpora';
 import { FacetPanel, useFacetPanelState } from './FacetPanel';
 import { MeaningBeyond, MeaningEmpty, MeaningStrip, ScoreNote, SearchBy, type SearchMode } from './MeaningSearch';
+import { PersonField } from './PersonField';
 import { inspectorFields, QueryInspectorStrip, ZeroResult } from './QueryInspector';
 import { CollocatesReading, ConcordanceReading, ReadingPicker, TimelineReading, type TimelineMode } from './Readings';
 import {
@@ -886,6 +887,7 @@ function Filters({
           })}
         </div>
       )}
+      <PersonField onChoose={(person) => update({ personRollupId: String(person.rollupId), personLabel: person.name })} />
       {userTags !== undefined && userTags.length > 0 && <MyTags state={state} tags={userTags} update={update} counting={counting} />}
       {keepsUserData && <ScopeFilter update={update} />}
       {keepsUserData && <CorpusFilter state={state} update={update} onCleared={onCleared} />}

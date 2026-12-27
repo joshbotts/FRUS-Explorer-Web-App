@@ -107,6 +107,22 @@ import Testing
         #expect([1, 12, 3_123].map(PeopleRules.mentions) == ["1 document", "12 documents", "3,123 documents"])
     }
 
+    /// The list's field finds a person by any spelling a volume prints, with the kit's finder, which the app's Search has; the
+    /// app's People still matches a person's own name alone, accents and all (FRUS-Explorer#2350). The web goes ahead of it by
+    /// the owner's word of 27 December 2026 (PLAN's S42a), and keeps the app's letters over whom the server finds. This fails
+    /// at the pin that mends #2350, for its lines to be held beside the web's again.
+    @Test func theListFindsPeopleByAnySpellingAheadOfTheApp() throws {
+        let view = try Self.app("Browser/PersonIndexView.swift")
+        #expect(view.contains("let filtered = s.entries.filter { $0.entry.name.lowercased().contains(q) }"))
+        #expect(!view.contains("peopleMatchingName"), "the app finds them so too: hold its lines beside the web's")
+        let server = try Self.server("Sources/FRUSLightAPI/People.swift")
+        #expect(server.contains("return PeopleFilter(try await PersonNames.matching(name, limit: .max, among: served.persons), in: list)"))
+        NoteViewParityTests.expect(try SearchSetParityTests.web("people/peopleRules.ts"), holds: [
+            "const numbers = new Set(found.rollupIds);",
+            ".map((section) => ({ letter: section.letter, people: section.people.filter((row) => numbers.has(row.rollupId)) })) .filter((section) => section.people.length > 0);",
+        ], file: "peopleRules.ts")
+    }
+
     /// A list with no one in it while volumes are indexed, the app's *Still Gathering People* in place of *No People
     /// Indexed*: the app counts its queue of volumes and the grouping after it (`AppState.isGatheringPeople`), and the server
     /// its indexing job, which groups the people before it ends; the page asks again until they come, as the app's reads

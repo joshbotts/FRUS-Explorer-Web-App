@@ -6,16 +6,21 @@ import type { NetworkAnswer, PersonAnswer } from '../api/personAnalytics';
 import { cutOff, drawnAxes, drawnKey, drawnNumbers, overlap } from '../test/figure';
 import { type ChartSpec, chartPalette, inColumn } from './analyticsRules';
 import {
+  comparedPeople,
   edgeStyle,
   heatOpacity,
+  keptPerson,
   matrixSpec,
   networkLayout,
   nodeRadius,
   personColor,
+  personKept,
+  personRankingSpec,
   personShapes,
   referenceRankingSpec,
   relationshipSpec,
   runPhysics,
+  samePerson,
   trajectorySpec,
   validateCrossReferenceSearch,
   validatePeopleSearch,
@@ -37,13 +42,62 @@ function network(partners: { id: number; shared: number }[], edges: [number, num
 describe('the addresses', () => {
   it('keeps the first five people compared, once each, and drops what does not fit', () => {
     expect(validatePeopleSearch({ people: ['3', '3', 'x', '9', '4', '5', '6', '7', '8'], mode: 'network', decade: 'on', values: 'percentOfDocuments', focus: '12', from: '1960' }))
-      .toEqual(expect.objectContaining({ people: [3, 9, 4, 5, 6], mode: 'network', decade: 'on', values: 'percentOfDocuments', focus: 12, from: 1960 }));
+      .toEqual(expect.objectContaining({ people: ['3', '9', '4', '5', '6'], mode: 'network', decade: 'on', values: 'percentOfDocuments', focus: '12', from: 1960 }));
     expect(validatePeopleSearch({ people: 'abc', mode: 'grid', values: 'raw', from: '60' })).toEqual(
       expect.objectContaining({ people: undefined, mode: undefined, values: undefined, from: undefined }),
     );
     expect(validateCrossReferenceSearch({ outDegree: 'on', volumes: ['frus1961-63v06', ''], to: '1963' })).toEqual(
       expect.objectContaining({ outDegree: 'on', volumes: ['frus1961-63v06'], to: 1963 }),
     );
+  });
+});
+
+describe('a person an address keeps', () => {
+  const kissinger = { rollupId: 25, name: 'Kissinger, Henry A.' };
+
+  it('has their number and their name, and in an address made before S42a the number alone', () => {
+    expect(keptPerson(kissinger)).toBe('25 Kissinger, Henry A.');
+    expect(personKept('25 Kissinger, Henry A.')).toEqual(kissinger);
+    expect(personKept(keptPerson({ rollupId: 25 }))).toEqual({ rollupId: 25 });
+    expect(
+      validatePeopleSearch({
+        people: [' 025  Kissinger, Henry A. ', '25 Kissinger, Henry A.', '25', 'Kissinger, Henry A.', '25Kissinger', `7 ${'a'.repeat(201)}`],
+        focus: ['43 Rusk, David Dean', '9'],
+        trail: ['7', '25 Kissinger, Henry A.', 'x'],
+      }),
+    ).toEqual(expect.objectContaining({ people: ['25 Kissinger, Henry A.', '25'], focus: '43 Rusk, David Dean', trail: ['7', '25 Kissinger, Henry A.'] }));
+    expect(validatePeopleSearch({ trail: Array.from({ length: 60 }, (_, index) => String(index)) }).trail).toEqual(
+      Array.from({ length: 50 }, (_, index) => String(index + 10)),
+    );
+  });
+
+  it('is someone by their number and their name, and whoever has the number where it has no name', () => {
+    expect(samePerson(kissinger, { ...kissinger })).toBe(true);
+    // The number is someone else's in an index with another volume, and the name can be two people's in one.
+    expect(samePerson(kissinger, { rollupId: 25, name: 'King, Martin Luther, Jr.' })).toBe(false);
+    expect(samePerson(kissinger, { rollupId: 26, name: 'Kissinger, Henry A.' })).toBe(false);
+    expect(samePerson(kissinger, { rollupId: 25 })).toBe(true);
+  });
+
+  it('is compared as the index has them now, once the answer is for those the address keeps', () => {
+    const now = { rollupId: 26, name: 'Kissinger, Henry A.' };
+    const answer = { asked: ['25 Kissinger, Henry A.', '9 Baker, Lewis'], comparison: { people: [now] } };
+    expect(comparedPeople(['25 Kissinger, Henry A.', '9 Baker, Lewis'], answer)).toEqual([now]);
+    // The last answer still, while someone added is computed.
+    expect(comparedPeople(['26 Kissinger, Henry A.', '43'], answer)).toEqual([now, { rollupId: 43 }]);
+    expect(comparedPeople([], answer)).toEqual([]);
+  });
+
+  it('keeps its bar at full strength in the ranking, and whoever has their number now does not', () => {
+    const answer = {
+      ranking: { rows: [{ ...kissinger, axisLabel: 'Kissinger', documents: 3 }, { rollupId: 26, name: 'Klein, Julius', axisLabel: 'Klein', documents: 2 }] },
+    } as unknown as PersonAnswer;
+    const dimmed = (compared: { rollupId: number; name?: string }[]) =>
+      (personRankingSpec(answer, { person: '', documents: '', description: '' }, false, compared) as { data: { values: { dimmed?: boolean }[] } }).data.values.map((row) => row.dimmed);
+    expect(dimmed([])).toEqual([false, false]);
+    expect(dimmed([kissinger])).toEqual([false, true]);
+    expect(dimmed([{ rollupId: 26, name: 'Kissinger, Henry A.' }])).toEqual([true, true]);
+    expect(dimmed([{ rollupId: 26 }])).toEqual([true, false]);
   });
 });
 

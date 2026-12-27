@@ -300,7 +300,7 @@ describe('the researcher’s own writing in a search', () => {
     const token = screen.getByRole('button', { name: 'Tags Berlin, clear this filter' });
     await userEvent.click(token);
     await waitFor(() => expect(router.state.matches.at(-1)?.search).toMatchObject({ userTagIds: undefined }));
-    expect(document.activeElement).toBe(screen.getByRole('searchbox'));
+    expect(document.activeElement).toBe(screen.getByRole('searchbox', { name: 'Search the documents' }));
   });
 
   it('names a filter of several tags by how many, as the Mac’s token does', async () => {

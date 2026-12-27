@@ -88,7 +88,7 @@ test('searches the researcher’s notes, summaries and tags, as Search in and My
     await tabTo(page, token);
     await page.keyboard.press('Enter');
     await expect(token).toHaveCount(0);
-    await expect(page.getByRole('searchbox')).toBeFocused();
+    await expect(page.getByRole('searchbox', { name: 'Search the documents' })).toBeFocused();
     await expect(titles).toHaveCount(3);
   } finally {
     await removeNotesAndSummaries(page);

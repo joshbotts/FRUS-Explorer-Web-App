@@ -250,6 +250,19 @@ export const copy = {
         : `This search filters by ${count.toLocaleString('en-US')} tags that have been deleted or belong to someone else, so it finds nothing. Clear the Tags filter to search without them.`,
     /** A row's tags, the web's name for the list of the Mac's ◆ chips. */
     rowTags: 'Your tags',
+    /**
+     * The Person field (S42a), in the words of the app's Filters (`SearchFilterView.personSection`), where "your volumes"
+     * are this server's, and "the app finishes indexing" is the server's too. The list's name is the web's own.
+     */
+    person: {
+      placeholder: 'Search by person name…',
+      help: 'Type a person’s name to filter results to documents that mention them.',
+      matches: 'Matching people',
+      none: (name: string) => `No name in the lists of persons in this server’s volumes matches “${name}”.`,
+      cut: (shown: number, total: number) =>
+        `These are ${shown.toLocaleString('en-US')} of the ${total.toLocaleString('en-US')} people whose names match. Type more of the name to see the others.`,
+      gathering: 'People appear here once this server finishes indexing its volumes.',
+    },
     volumes: 'Volumes',
     removeVolume: (title: string) => `Remove ${title}`,
     /** A filter token's field, as the Mac's search window names it; a recalled search's phrase, prefix and excluded terms are the web's own. */
@@ -611,6 +624,8 @@ export const copy = {
     mentionCountSpokenOne: (count: string) => `${count} document`,
     mentionCountSpokenMany: (count: string) => `${count} documents`,
     possibleDuplicate: 'Possible duplicate',
+    /** The spelling a volume prints by which a name found someone whose own name lacks it (S42a), as the app's Person filter says it. */
+    alsoPrinted: (spelling: string) => `Also printed as “${spelling}”`,
     candidateHelp: 'May be the same as another person — open to review',
     taggingCaption: (volumes: string) =>
       `People are tagged in ${volumes}, and only those volumes' people appear here. In the others, search for the names.`,
