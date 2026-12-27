@@ -9,6 +9,7 @@ import { ApiError, getJSON } from './client';
 import { retryServerFaults } from './endpoints';
 import { spacesQuery } from './spaces';
 import type { RecordPerson } from './types';
+import { askAgainFor } from '../shell/standing';
 import { change, researchImported } from './userData';
 
 /** The kinds of record that can be copied, by the server's names (`RecordPack.kinds`). */
@@ -62,7 +63,7 @@ export interface CopySummary {
   tags: string[];
 }
 
-/** A copy sent, and how many of the notes that its original prints, or is linked to, stayed. */
+/** A copy sent, and how many of the notes that go with its original stayed. */
 export interface CopySent {
   record: CopySummary;
   notesLeft: number;
@@ -97,8 +98,9 @@ export const teammatesQuery = queryOptions({
 });
 
 /**
- * What waits for the reader, the newest first: read while the inbox is open, again and again, and never kept, since what was taken
- * from a team goes from it as they are removed from the team. A page that the browser kept whole reads it again before it's drawn.
+ * What waits for the reader, the newest first: read as the inbox is opened, and again and again while it is open, as the list of
+ * their teams is (standing.ts); and never kept, since what was taken from a team goes from it as they are removed from the team. A
+ * page that the browser kept whole reads it again before it's drawn.
  */
 export const inboxQuery = queryOptions({
   queryKey: ['inbox'],
@@ -111,14 +113,16 @@ export const inboxQuery = queryOptions({
   },
   staleTime: 0,
   gcTime: 0,
-  refetchInterval: 60_000,
   retry: retryServerFaults,
   meta: { ofTeams: true },
 });
 
 /** The record in another space: `space`, a team's id, or null for the reader's own; a collection's with its notes if they're asked for. */
 export async function copyRecord(client: QueryClient, kind: CopyKind, id: string, space: string | null, notes?: boolean): Promise<CopyOutcome> {
-  return (await change<CopyOutcome>(client, 'POST', '/api/v1/me/copies', { kind, id, space: space ?? 'me', notes }))!;
+  const copy = (await change<CopyOutcome>(client, 'POST', '/api/v1/me/copies', { kind, id, space: space ?? 'me', notes }))!;
+  // A page of one's own shows the teams' notes on a document beside one's own (S40a), and a note may have gone to one of them.
+  void client.invalidateQueries({ queryKey: ['teamNotes'] });
+  return copy;
 }
 
 /** The same in the inbox of `person`. */
@@ -134,7 +138,7 @@ async function answered<Answer>(client: QueryClient, id: string, ask: () => Prom
   const gone = () => {
     client.setQueryData(inboxQuery.queryKey, (inbox) => inbox && { items: inbox.items.filter((item) => item.id !== id) });
     client.setQueryData(spacesQuery.queryKey, (read) => read && { ...read, inbox: Math.max(0, read.inbox - 1) });
-    for (const queryKey of [inboxQuery.queryKey, spacesQuery.queryKey]) void client.invalidateQueries({ queryKey });
+    void askAgainFor(client, inboxQuery.queryKey, spacesQuery.queryKey);
   };
   try {
     const answer = await ask();

@@ -418,10 +418,11 @@ export const copy = {
     person: 'Send to',
     choosePerson: 'Choose a teammate',
     takes: {
-      note: 'The copy takes the note’s tags, the highlights linked to it, and the summaries attached to it.',
+      note: 'The copy takes the note’s tags, the highlights linked to it, and the summaries attached to it, with their prompts.',
       highlight: 'The copy is the highlight alone. If a note is linked to the highlight, a copy of the note takes both.',
       tag: 'The copy goes on the same documents. If there is already a tag with this name there, the documents are added to that tag. Notes, saved searches, and projects that use the tag aren’t copied.',
-      collection: 'The copy takes the collection’s documents, headings, and settings, with the highlights and summaries it prints.',
+      collection:
+        'The copy takes the collection’s documents, headings, and settings, with the highlights, summaries, and prompts it uses. Where it prints all of a document’s tags, notes, or highlights, the copy prints those of the space it’s in.',
       collectionTemplate: 'The copy takes the template’s settings.',
       project:
         'The copy takes the project’s research question, dates, and focus tags. The notes, collections, and other records filed under the project aren’t copied.',
@@ -433,11 +434,11 @@ export const copy = {
     },
     /** For a smart collection, in the place of `takes.collection`. */
     takesSmart:
-      'The copy takes the collection’s saved search and settings. Its documents are those the search finds, with the notes, highlights, and summaries of the space it’s in.',
+      'The copy takes the collection’s saved search, its settings, and any prompt they name. Its documents are those the search finds, with the tags, notes, highlights, and summaries of the space it’s in.',
     apart: 'After that, a change to one doesn’t change the other.',
     waits: 'The copy waits in their inbox until they keep or dismiss it. You can’t take it back.',
     names: 'With the copy go the names of its tags and of the projects it’s filed under.',
-    includeNotesDetail: 'These are the notes the collection prints. They stay here unless you include them.',
+    includeNotesDetail: 'These are the notes the collection prints, and any others chosen for its documents. They stay here unless you include them.',
     copy: 'Copy',
     copying: 'Copying…',
     send: 'Send',
@@ -472,9 +473,12 @@ export const copy = {
     tagsMade: (names: string, one: boolean, place: string) => (one ? `The tag ${names} is new in ${place}.` : `The tags ${names} are new in ${place}.`),
     projectsLeft: (names: string, one: boolean, place: string) =>
       `The copy isn’t filed under ${names}, ${one ? 'a project' : 'projects'} that ${place} doesn’t have.`,
-    /** Of the notes that stayed: the one a highlight is linked to, and those a collection prints. */
+    /** Of the notes that stayed: the one a highlight is linked to; and those a collection prints, or that were chosen for it. */
     noteLeft: 'The note linked to the highlight isn’t in the copy. A copy of the note takes both.',
-    notesLeft: (notes: string) => `The copy leaves out ${notes} that the original prints.`,
+    notesLeft: (count: number) =>
+      count === 1
+        ? 'The copy leaves out 1 research note that goes with the original.'
+        : `The copy leaves out ${count.toLocaleString('en-US')} research notes that go with the original.`,
     /** Where a copy with no page of its own is listed. */
     listed: {
       collectionTemplate: 'The template is in the settings of every collection there.',

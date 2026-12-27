@@ -1,7 +1,7 @@
 // Copy to… and Send a Copy to… (PLAN's S39b) from one's own space: who has them, where a copy may go and to whom, what is asked for,
 // what the page then says and where its focus goes, and what a refusal leaves. Settings' tags stand for every screen with the
 // menu, and Collections for the one kind that asks about its notes; web/e2e/copies.spec.ts goes through them all on a server.
-import { cleanup, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CopyOutcome } from '../api/copies';
@@ -150,9 +150,15 @@ describe('Copy to…', () => {
     await userEvent.selectOptions(within(dialog).getByRole('combobox'), 'Cuba Desk');
     await press(dialog, words.copy);
     expect((await within(dialog).findByRole('alert')).textContent).toBe('You’re no longer in Cuba Desk, so nothing was copied there.');
-    // The only one left is chosen now, and the button that was pressed has the focus still.
-    await waitFor(() => expect(within(dialog).getByRole<HTMLSelectElement>('combobox').value).toBe(laos.id));
-    expect(document.activeElement).toBe(within(dialog).getByRole('button', { name: words.copy }));
+    // The only one left isn't chosen in its place, and the button that was pressed has the focus still, and does nothing.
+    const list = within(dialog).getByRole<HTMLSelectElement>('combobox');
+    await waitFor(() => expect([...list.options].map((option) => option.text)).toEqual([words.chooseSpace, 'Laos Desk']));
+    expect(list.value).toBe('');
+    const button = within(dialog).getByRole('button', { name: words.copy });
+    expect(document.activeElement).toBe(button);
+    expect(heldOff(button)).toBe(true);
+    await userEvent.keyboard('{Enter}');
+    expect(sent(fetch)).toHaveLength(1);
     expect(askedFor(fetch, '/api/v1/me/spaces')).toBe(2);
   });
 
@@ -173,7 +179,7 @@ describe('Copy to…', () => {
       expect(notes.checked).toBe(false);
       if (include) await userEvent.click(notes);
       await press(dialog, words.copy);
-      expect(await within(dialog).findByText('The copy leaves out 2 research notes that the original prints.')).toBeTruthy();
+      expect(await within(dialog).findByText('The copy leaves out 2 research notes that go with the original.')).toBeTruthy();
       await press(dialog, words.done);
       await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     }
@@ -202,7 +208,10 @@ describe('Send a Copy to…', () => {
     const fetch = stubServer(
       answers([berlin], {
         '/api/v1/me/teammates': { people },
-        'POST /api/v1/me/sent-copies': { record: { kind: 'tag', name: 'Berlin', documents: 3, with: [], tags: [] }, notesLeft: 0 },
+        'POST /api/v1/me/sent-copies': {
+          record: { kind: 'note', with: [{ what: 'highlight', count: 2, found: 0 }, { what: 'prompt', count: 1, found: 0 }], tags: [] },
+          notesLeft: 0,
+        },
       }),
     );
     renderAt('/settings/tags', { askSession: true });
@@ -216,9 +225,34 @@ describe('Send a Copy to…', () => {
     await userEvent.selectOptions(list, 'Erin');
     await press(dialog, words.send);
     expect(document.activeElement).toBe(await within(dialog).findByRole('heading', { name: 'Sent to Erin' }));
-    expect(within(dialog).getByText(words.waits)).toBeTruthy();
+    expect([...dialog.querySelectorAll('p:not([role])')].map((line) => line.textContent)).toEqual([words.waits, 'The copy took 2 highlights and 1 prompt with it.']);
     expect(within(dialog).queryByRole('link')).toBeNull();
     expect(sent(fetch)).toEqual([['/api/v1/me/sent-copies', { kind: 'tag', id: tag.id, person: 'erin' }]]);
+  });
+
+  it.each([
+    ['is refused', true],
+    ['is made', false],
+  ])('chooses no one in the place of a teammate who has gone before it %s', async (_when, pressed) => {
+    let there = people;
+    const fetch = stubServer(
+      answers([cuba], {
+        '/api/v1/me/teammates': () => ({ people: there }),
+        'POST /api/v1/me/sent-copies': new ProblemAnswer(404, 'NOT_A_TEAMMATE', 'erin is in no team with you, so nothing was sent.'),
+      }),
+    );
+    const { client } = renderAt('/settings/tags', { askSession: true });
+    const dialog = await opened(words.sendTo);
+    const list = await within(dialog).findByRole<HTMLSelectElement>('combobox');
+    await userEvent.selectOptions(list, 'Erin');
+    there = people.slice(1);
+    if (pressed) await press(dialog, words.send);
+    // As it is once the window is come back to.
+    else await act(() => client.invalidateQueries({ queryKey: ['teammates'] }));
+    await waitFor(() => expect([...list.options].map((option) => option.text)).toEqual([words.choosePerson, 'Vida']));
+    expect(list.value).toBe('');
+    await press(dialog, words.send);
+    expect(sent(fetch)).toHaveLength(pressed ? 1 : 0);
   });
 
   it('has nobody to send to in a team of one, and says so', async () => {

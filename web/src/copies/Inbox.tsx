@@ -18,6 +18,7 @@ import { requestHeadingFocus } from '../shell/headingFocus';
 import { HeldButton } from '../shell/HeldButton';
 import { Modal } from '../shell/Modal';
 import { addressIn } from '../shell/space';
+import { useAskedAgainFor } from '../shell/standing';
 import { heldLine, keptAs, outcomeLines, pageOf, senderOf, sentLine } from './copyRules';
 
 const words = copy.copies;
@@ -80,6 +81,7 @@ function InboxDialog({ onClose }: { /** Told, as the dialog closes, which page o
   /** The page they go to once it has closed. */
   const next = useRef<string | null>(null);
   const inbox = useQuery(inboxQuery);
+  useAskedAgainFor(inboxQuery.queryKey);
   const items = inbox.data?.items;
   const [keeping, setKeeping] = useState(false);
   /** The last one kept, and what became of it. */

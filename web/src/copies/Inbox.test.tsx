@@ -1,6 +1,6 @@
 // The inbox in the header (PLAN's S39b), from one's own space: who has it, how many wait, what each is said to be, what becomes of
 // one kept or dismissed, and where the focus goes as each goes from the list.
-import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CopyOutcome, InboxItem } from '../api/copies';
@@ -8,10 +8,12 @@ import { spacesQuery } from '../api/spaces';
 import type { Me } from '../api/types';
 import { copy } from '../copy';
 import { heldOff, said } from '../test/access';
+import { ownClock, passes, theirClock } from '../test/clock';
 import { gate } from '../test/held';
 import { me } from '../test/notes';
 import { preferences } from '../test/research';
 import { type Answer, ProblemAnswer, ready, renderAt, stubServer } from '../test/renderRoute';
+import { pageGone, sharedBrowser, vida } from '../test/sharedBrowser';
 
 const words = copy.copies;
 const cuba = { id: 'team-6f1d2c3b-4a59-4687-9a0b-1c2d3e4f5061', name: 'Cuba Desk', kind: 'team', role: 'viewer' };
@@ -193,6 +195,19 @@ describe('the inbox', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
+  it('has the page behind it read what it lists again once one is kept', async () => {
+    const page = { allAnnotated: 0, hasNotes: 0, notes: 0, collections: [], tags: [], highlightColors: [], updated: 0 };
+    const { fetch } = server([book], {
+      more: { '/api/v1/me/research': page, '/api/v1/me/research/documents': { group: 'allAnnotated', total: 0, items: [] } },
+    });
+    renderAt('/research', { askSession: true });
+    const dialog = await opened('Inbox 1 waiting');
+    const reads = (path: string) => fetch.mock.calls.filter(([url]) => new URL(url, 'http://localhost').pathname === path).length;
+    await waitFor(() => expect(reads('/api/v1/me/research/documents')).toBe(1));
+    await userEvent.click(inRow(rows(dialog)[0]!, words.keep));
+    await waitFor(() => expect([reads('/api/v1/me/research'), reads('/api/v1/me/research/documents')]).toEqual([2, 2]));
+  });
+
   it('asks before it dismisses one, and gives the focus to the next, and after the last to its heading', async () => {
     const { fetch } = server([book, note]);
     renderAt('/settings/tags', { askSession: true });
@@ -235,5 +250,41 @@ describe('the inbox', () => {
     expect((await within(dialog).findByRole('alert')).textContent).toBe(words.gone);
     await waitFor(() => expect(rows(dialog)).toHaveLength(1));
     expect(document.querySelector('.inbox-way .count')!.textContent).toBe('1');
+  });
+});
+
+describe('an inbox left open', () => {
+  afterEach(() => {
+    pageGone();
+    theirClock();
+    vi.restoreAllMocks();
+  });
+
+  it('has what has come since within a minute, and never what waits for someone who has taken the browser over', async () => {
+    ownClock();
+    const waiting: Record<string, InboxItem[]> = { eli: [book], vida: [note] };
+    // Through a proxy that passes on nothing of whose page asks, so that the server gives whatever is whoever's is there.
+    const { at, fetch } = sharedBrowser(
+      {
+        '/api/v1/me/spaces': () => ({ spaces: [cuba], inbox: waiting[at.who!.userId]!.length }),
+        '/api/v1/me/inbox': () => ({ items: waiting[at.who!.userId]! }),
+        '/api/v1/me/tags': { total: 0, items: [] },
+        '/api/v1/me/preferences': preferences,
+      },
+      { auth: 'header', unheard: true },
+    );
+    renderAt('/settings/tags', { askSession: true });
+    fireEvent.click(await button('Inbox 1 waiting'));
+    const dialog = screen.getByRole('dialog');
+    await waitFor(() => expect(rows(dialog)).toHaveLength(1));
+    waiting.eli = [unread, book];
+    await passes(60_100);
+    expect(rows(dialog)).toHaveLength(2);
+    expect(document.querySelector('.inbox-way .count')!.textContent).toBe('2');
+    at.who = vida;
+    const before = fetch.mock.calls.length;
+    await passes(120_100);
+    expect(fetch.mock.calls.slice(before).map(([url]) => String(url))).not.toContain('/api/v1/me/inbox');
+    expect(document.body.textContent).not.toContain('1. Telegram');
   });
 });

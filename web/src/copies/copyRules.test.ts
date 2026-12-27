@@ -1,9 +1,9 @@
 // What a reader is told of a copy (PLAN's S39b), read here in whole sentences, as the page puts them together from the server's
 // counts and names; where a copy may go; and the page that shows each kind.
 import { describe, expect, it } from 'vitest';
-import type { CopyKind, CopyOutcome, InboxItem } from '../api/copies';
+import type { CopyCount, CopyKind, CopyOutcome, InboxItem } from '../api/copies';
 import type { TeamSpace } from '../api/spaces';
-import { heldLine, keptAs, leftLine, namesOf, outcomeLines, pageOf, placesFor, sentLine, takes, titled } from './copyRules';
+import { heldLine, keptAs, namesOf, outcomeLines, pageOf, placesFor, sentLine, sentLines, takes, titled } from './copyRules';
 
 const team = (id: string, name: string, role: TeamSpace['role']): TeamSpace => ({ id, name, kind: 'team', role });
 const cuba = team('team-1', 'Cuba Desk', 'editor');
@@ -102,7 +102,7 @@ describe('what became of what the original held', () => {
       'The tags “Berlin,” “Who Lost China?” and “Laos” were already in your own space.',
       'The tag “Cuba” is new in your own space.',
       'The copy isn’t filed under “Missiles” or “Turkey,” projects that your own space doesn’t have.',
-      'The copy leaves out 3 research notes that the original prints.',
+      'The copy leaves out 3 research notes that go with the original.',
     ]);
   });
 
@@ -119,9 +119,13 @@ describe('what became of what the original held', () => {
   });
 
   it('says that a highlight’s note stayed, and where a template or a search is listed', () => {
-    expect(leftLine('highlight', 1)).toBe('The note linked to the highlight isn’t in the copy. A copy of the note takes both.');
-    expect(leftLine('collection', 1)).toBe('The copy leaves out 1 research note that the original prints.');
-    expect(leftLine('collection', 0)).toBeNull();
+    const sent = (kind: CopyKind, notesLeft: number, counts: CopyCount[] = []) => sentLines({ record: { kind, with: counts, tags: [] }, notesLeft }).slice(1);
+    expect(sent('highlight', 1)).toEqual(['The note linked to the highlight isn’t in the copy. A copy of the note takes both.']);
+    expect(sent('collection', 1, [{ what: 'summary', count: 1, found: 0 }, { what: 'prompt', count: 1, found: 0 }])).toEqual([
+      'The copy took 1 summary and 1 prompt with it.',
+      'The copy leaves out 1 research note that goes with the original.',
+    ]);
+    expect(sent('collection', 0)).toEqual([]);
     expect(outcomeLines(outcome({ kind: 'collectionTemplate', name: 'Seminar' }), 'Cuba Desk')).toEqual([
       'The template is in the settings of every collection there.',
     ]);

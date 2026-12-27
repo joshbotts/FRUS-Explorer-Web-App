@@ -1,7 +1,7 @@
 // What a copy of a record is called, where it may go, what a reader is told became of it, and which page shows it (PLAN's S39b):
 // the web's own, apart from what draws it.
 import { pageSpace } from '../api/base';
-import type { CopyCount, CopyKind, CopyOutcome, CopySummary, InboxItem } from '../api/copies';
+import type { CopyCount, CopyKind, CopyOutcome, CopySent, CopySummary, InboxItem } from '../api/copies';
 import type { TeamSpace } from '../api/spaces';
 import type { RecordPerson } from '../api/types';
 import { copy } from '../copy';
@@ -63,10 +63,19 @@ function counted(counts: readonly CopyCount[], number: (count: CopyCount) => num
   return list.format(parts);
 }
 
-/** What stayed of a record that was copied or sent: the note a highlight is linked to, or the notes a collection prints. */
-export function leftLine(kind: CopyKind, notesLeft: number): string | null {
+/**
+ * What stayed of a record that was copied or sent: the note a highlight is linked to; or of a collection, the notes it prints or
+ * that were chosen for it, and those linked to its highlights.
+ */
+function leftLine(kind: CopyKind, notesLeft: number): string | null {
   if (notesLeft === 0) return null;
-  return kind === 'highlight' ? words.noteLeft : words.notesLeft(words.what.note(notesLeft));
+  return kind === 'highlight' ? words.noteLeft : words.notesLeft(notesLeft);
+}
+
+/** What a page says of a copy that was sent: that it waits, what went with it, and what stayed. */
+export function sentLines({ record, notesLeft }: CopySent): string[] {
+  const took = counted(record.with, ({ count }) => count);
+  return [words.waits, took && words.took(took), leftLine(record.kind, notesLeft)].flatMap((line) => (line ? [line] : []));
 }
 
 /** What became of everything the original held or named, a sentence for each, with `place` as a sentence names where the copy is. */

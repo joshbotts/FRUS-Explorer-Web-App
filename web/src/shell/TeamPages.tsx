@@ -19,7 +19,7 @@ import { undrawn } from './leaving';
 import { Modal } from './Modal';
 import { useSettledRole } from './role';
 import { addressIn, samePageElsewhere, SpaceContext } from './space';
-import type { Standing } from './standing';
+import { askAgainFor, type Standing } from './standing';
 import { forgetMemories } from './tabMemory';
 import { letGoWords, unsavedWords, wordsLeft } from './unsaved';
 import { useDocumentTitle } from './useDocumentTitle';
@@ -133,7 +133,7 @@ const notTheTeams = new Set<unknown>([sessionQuery, meQuery, spacesQuery, inboxQ
 function forgetTheTeam(client: QueryClient): void {
   client.removeQueries({ predicate: ({ queryKey }) => !notTheTeams.has(queryKey[0]) });
   // An open inbox is read again, since the copies taken from the team went from it with their reader (S39b).
-  void client.invalidateQueries({ queryKey: inboxQuery.queryKey });
+  void askAgainFor(client, inboxQuery.queryKey);
   forgetMemories();
   sayNoMore();
 }

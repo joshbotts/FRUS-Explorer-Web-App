@@ -1,7 +1,7 @@
 // The dialog of *Copy to…* and of *Send a Copy to…* (PLAN's S39b): where the copy goes, or to whom, what goes with it, and for a
 // collection whether its notes do; and then, in the same dialog, where it went and what became of all that the original holds or
-// names, with the way to it. A copy can't be taken back once it's sent, so nobody is chosen for the reader unless there is only
-// one. What the server refuses is said there, and the dialog stays.
+// names, with the way to it. A copy can't be taken back once it's sent, so nobody is chosen for the reader unless there was only
+// one from the first, nor in the place of one who has gone since. What the server refuses is said there, and the dialog stays.
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useId, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
@@ -13,7 +13,8 @@ import { insideQuotes } from '../quotes';
 import { HeldButton } from '../shell/HeldButton';
 import { Modal } from '../shell/Modal';
 import { addressIn, whose } from '../shell/space';
-import { carriesNames, type Copyable, leftLine, namesOf, outcomeLines, pageOf, placesFor, takes, titled } from './copyRules';
+import { askAgainFor } from '../shell/standing';
+import { carriesNames, type Copyable, namesOf, outcomeLines, pageOf, placesFor, sentLines, takes, titled } from './copyRules';
 
 const words = copy.copies;
 
@@ -35,9 +36,11 @@ export function CopyDialog({ of, way, teams, onClose }: { of: Copyable; way: Way
   const people = useQuery({ ...teammatesQuery, enabled: way === 'send' });
   const places = placesFor(teams);
   const choices = way === 'copy' ? places.map((place) => ({ id: place.id ?? 'own', name: place.name })) : namesOf(people.data?.people ?? []);
-  const [chosen, setChosen] = useState('');
-  // The only one there is, or the one chosen, while it is still among them.
-  const to = choices.length === 1 ? choices[0] : choices.find((choice) => choice.id === chosen);
+  // Null until there is anyone to choose: then the only one, or no one.
+  const [chosen, setChosen] = useState<string | null>(null);
+  if (chosen === null && choices.length > 0) setChosen(choices.length === 1 ? choices[0]!.id : '');
+  // While they are still among them: one who has gone leaves nothing chosen, so that no press goes to another.
+  const to = choices.find((choice) => choice.id === chosen);
   // A smart collection's notes are those of the space it is in.
   const hasNotes = of.kind === 'collection' && !of.smart;
   const [withNotes, setWithNotes] = useState(false);
@@ -54,7 +57,7 @@ export function CopyDialog({ of, way, teams, onClose }: { of: Copyable; way: Way
     const notes = hasNotes ? withNotes : undefined;
     if (way === 'send') {
       const sent = await sendCopy(client, of.kind, of.id, id, notes);
-      return { title: words.sent(name), lines: [words.waits, leftLine(of.kind, sent.notesLeft)].filter((line) => line !== null) };
+      return { title: words.sent(name), lines: sentLines(sent) };
     }
     const place = places.find((each) => (each.id ?? 'own') === id)!;
     const outcome = await copyRecord(client, of.kind, of.id, place.id, notes);
@@ -73,7 +76,7 @@ export function CopyDialog({ of, way, teams, onClose }: { of: Copyable; way: Way
       return words.noTeammate(name);
     }
     if (code === 'INBOX_FULL') return words.theirInboxFull(name);
-    if (code === 'OTHER_SPACE_NOT_FOUND' || code === 'OTHER_ROLE_REQUIRED') void client.invalidateQueries({ queryKey: spacesQuery.queryKey });
+    if (code === 'OTHER_SPACE_NOT_FOUND' || code === 'OTHER_ROLE_REQUIRED') void askAgainFor(client, spacesQuery.queryKey);
     return code === 'OTHER_SPACE_NOT_FOUND' ? words.notInSpace(name) : errorMessage(error);
   }
 
@@ -132,7 +135,7 @@ export function CopyDialog({ of, way, teams, onClose }: { of: Copyable; way: Way
             <p className="field">
               <label htmlFor={`${id}-to`}>{way === 'copy' ? words.space : words.person}</label>
               <select id={`${id}-to`} value={to?.id ?? ''} disabled={busy} onChange={(event) => setChosen(event.target.value)}>
-                {choices.length > 1 && <option value="">{way === 'copy' ? words.chooseSpace : words.choosePerson}</option>}
+                {(choices.length > 1 || !to) && <option value="">{way === 'copy' ? words.chooseSpace : words.choosePerson}</option>}
                 {choices.map((choice) => (
                   <option key={choice.id} value={choice.id}>
                     {choice.name}
