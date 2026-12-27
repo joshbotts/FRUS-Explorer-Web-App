@@ -288,7 +288,7 @@ typealias UserDataStore = UserStore & TagStore & HighlightStore & NoteStore & Su
     & ResearchExportStore & UserSearchStore & SearchSetStore & ResearchRowStore & TrailStore & PreferenceStore & CollectionStore
     & AccountStore & SessionStore & ResearchErasureStore & SecretStore
     & VisitPlanStore & RecordVersionStore
-    & TeamStore
+    & TeamStore & CopyStore
 
 /// What the routes under /api/v1/me need.
 struct UserDataServices: Sendable {
@@ -637,6 +637,8 @@ enum UserDataRoutes {
         SpaceRoutes.addList(to: me, services: services)
         // The person's teams' notes on a document, beside their own (PLAN's S40a).
         TeamNoteRoutes.add(to: me, services: services, resources: resources)
+        // The copies teammates sent them, and whom they may send one to (PLAN's S39b).
+        CopyRoutes.addInbox(to: me, services: services, resources: resources, provider: provider)
         // A curator's corrections of the index everyone shares, a classification and the people (PLAN's S21g).
         CorrectionRoutes.add(to: me, services: services, resources: resources, reader: reader, provider: provider, indexer: reviews?.indexer)
         // The verdicts on Related Documents' semantic matches (PLAN's S26d).
@@ -676,6 +678,8 @@ enum UserDataRoutes {
         ResearchRoutes.add(to: me, services: services, resources: resources, provider: provider,
                            reviews: reviews ?? UpdateReviewSources(indexer: nil, teiCheck: nil))
         ExportRoutes.add(to: me, services: services)
+        // A record's copy in another space, or in a teammate's inbox (PLAN's S39b).
+        CopyRoutes.add(to: me, services: services)
         SearchTagRoutes.add(to: me, services: services, provider: provider, resources: resources, meaning: meaning)
         SavedSearchRoutes.add(to: me, services: services, provider: provider)
         VolumeScopeRoutes.add(to: me, services: services, provider: provider, resources: resources)

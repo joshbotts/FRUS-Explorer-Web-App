@@ -177,31 +177,40 @@ extension RelationalUserStore: ResearchImportStore {
                                _ plan: (ResearchRows) throws -> [ImportWrite]) throws -> ResearchImportResult {
         try writing { db in
             let held = try Self.held(by: user, in: db)
-            let writes = try plan(held)
-            let tables = try Self.check(writes)
-            var byTable: [String: [ImportWrite]] = [:]
-            for write in writes { byTable[write.table, default: []].append(write) }
-            var counts: [String: ImportCount] = [:]
-            var records = RecordWrites(held: held)
-            for table in tables {
-                var count = ImportCount()
-                for write in byTable[table.name] ?? [] {
-                    switch write.action {
-                    case .add:
-                        try Self.add(write.row, to: table, for: user, in: db)
-                        records.added(write.row.values.merging(write.row.defaults) { given, _ in given }, to: table.name)
-                        count.added += 1
-                    case .replace:
-                        try Self.replace(write.id, in: table, with: write.row.values, for: user, in: db)
-                        records.replaced(write.id, with: write.row.values, in: table.name)
-                        count.replaced += 1
-                    }
-                }
-                counts[table.name] = count
-            }
-            try records.record(in: user, by: edit, in: db)
+            let counts = try Self.write(try plan(held), over: held, for: user, by: edit, in: db)
             return ResearchImportResult(counts: counts, searchableDocuments: try Self.rebuildSearch(for: user, in: db))
         }
+    }
+
+    /// Writes `writes` under `user` inside the caller's transaction, once each is found to fit its table (`check(_:)`), and
+    /// moves the versions of the records it adds and changes by `edit`; gives what became of each table's rows. `held` is
+    /// what the user held before, by which a replacement finds the record its row is part of: writes that only add, as a
+    /// copy's are (S39b), need none of it. What the kit's search reads is the caller's to make again.
+    static func write(_ writes: [ImportWrite], over held: ResearchRows, for user: String, by edit: RecordEdit,
+                      in db: UserStoreTransaction) throws -> [String: ImportCount] {
+        let tables = try check(writes)
+        var byTable: [String: [ImportWrite]] = [:]
+        for write in writes { byTable[write.table, default: []].append(write) }
+        var counts: [String: ImportCount] = [:]
+        var records = RecordWrites(held: held)
+        for table in tables {
+            var count = ImportCount()
+            for write in byTable[table.name] ?? [] {
+                switch write.action {
+                case .add:
+                    try add(write.row, to: table, for: user, in: db)
+                    records.added(write.row.values.merging(write.row.defaults) { given, _ in given }, to: table.name)
+                    count.added += 1
+                case .replace:
+                    try replace(write.id, in: table, with: write.row.values, for: user, in: db)
+                    records.replaced(write.id, with: write.row.values, in: table.name)
+                    count.replaced += 1
+                }
+            }
+            counts[table.name] = count
+        }
+        try records.record(in: user, by: edit, in: db)
+        return counts
     }
 
     /// Every column of `user`'s rows of each user table and of every row of an instance-wide one, inside the caller's

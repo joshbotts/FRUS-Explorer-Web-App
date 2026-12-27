@@ -13,7 +13,7 @@
 /// reads as the order the store took its rows in. `user_search` is not here: search reads FTS5, in
 /// the store's local SQLite copy (`PostgreSQLUserStore`).
 enum PostgreSQLMigrations {
-    static let all: [[String]] = [one, two, three, four, five, six, seven, eight, nine, ten, eleven, twelve, thirteen]
+    static let all: [[String]] = [one, two, three, four, five, six, seven, eight, nine, ten, eleven, twelve, thirteen, fourteen]
 
     /// S2's: the single user, and corrections as override rows.
     static let one = [
@@ -869,6 +869,26 @@ enum PostgreSQLMigrations {
             PRIMARY KEY (space_id, kind, record_id)
         )
         """,
+    ]
+
+    /// S39b's: app.db's fourteen, what waits in each person's inbox.
+    static let fourteen = [
+        """
+        CREATE TABLE inbox (
+            user_id TEXT COLLATE "C" NOT NULL REFERENCES users (user_id) ON DELETE CASCADE,
+            id TEXT COLLATE "C" NOT NULL,
+            space_id TEXT COLLATE "C" NOT NULL REFERENCES users (user_id) ON DELETE CASCADE,
+            kind TEXT COLLATE "C" NOT NULL,
+            record_kind TEXT COLLATE "C",
+            record_id TEXT COLLATE "C",
+            about TEXT COLLATE "C" NOT NULL,
+            payload TEXT COLLATE "C",
+            made_by TEXT COLLATE "C",
+            made_at TEXT COLLATE "C" NOT NULL,
+            PRIMARY KEY (user_id, id)
+        )
+        """,
+        "CREATE INDEX inbox_by_space ON inbox (space_id)",
     ]
 
     /// Gives each constraint of `table` still named for the rebuild's table, `<table>_10_…`, the name it would have

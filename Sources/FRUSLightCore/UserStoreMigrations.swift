@@ -4,7 +4,7 @@
 /// starting at 1. Never edit one that has shipped: add another, and with it any change to
 /// `UserStoreSchema`.
 public enum UserStoreMigrations {
-    public static let all: [String] = [one, two, three, four, five, six, seven, eight, nine, ten, eleven, twelve, thirteen]
+    public static let all: [String] = [one, two, three, four, five, six, seven, eight, nine, ten, eleven, twelve, thirteen, fourteen]
 
     /// S2: the single user, and corrections as override rows.
     static let one = """
@@ -823,5 +823,29 @@ public enum UserStoreMigrations {
             changed_at TEXT,
             PRIMARY KEY (space_id, kind, record_id)
         );
+        """
+
+    /// S39b's: the inbox, what waits for a person until they answer it. A row is one thing sent to them, of a `kind`: a
+    /// copy of a record that a teammate sent (*Send a Copy to…*), and what a later row sends (S40b's mentions). It names
+    /// whose inbox it's in, the space it was taken from, and who sent it, who is named with no key, as a record's authors
+    /// are. A copy's `record_kind` and `record_id` say which record of its `payload` it is, which holds the record with
+    /// what goes with it as the kit's export writes them, as they were when it was sent; `about` is what the inbox shows
+    /// of it, as the API writes it. A row goes when it's answered, with the person whose inbox it's in, and with the
+    /// space it was taken from.
+    static let fourteen = """
+        CREATE TABLE inbox (
+            user_id TEXT NOT NULL REFERENCES users (user_id) ON DELETE CASCADE,
+            id TEXT NOT NULL,
+            space_id TEXT NOT NULL REFERENCES users (user_id) ON DELETE CASCADE,
+            kind TEXT NOT NULL,
+            record_kind TEXT,
+            record_id TEXT,
+            about TEXT NOT NULL,
+            payload TEXT,
+            made_by TEXT,
+            made_at TEXT NOT NULL,
+            PRIMARY KEY (user_id, id)
+        );
+        CREATE INDEX inbox_by_space ON inbox (space_id);
         """
 }

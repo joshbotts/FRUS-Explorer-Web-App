@@ -201,8 +201,9 @@ public protocol TeamStore: Sendable {
     @discardableResult
     func setMember(_ person: String, role: TeamRole, in space: String, makingPerson: Bool, at time: Date, asked: MemberChange) throws -> Team
     /// Takes `person` out of the team `space`, as a manager asks or as they leave (PLAN's S39c), with what they keep there
-    /// for themselves: their role, the project they work in there, their last run of each of its saved searches, and their
-    /// sends to Zotero of its records that stopped part-way. What they added stays the team's, under their name. A team
+    /// for themselves: their role, the project they work in there, their last run of each of its saved searches, their
+    /// sends to Zotero of its records that stopped part-way, and the copies of its records that wait in their inbox
+    /// (S39b), which they've neither kept nor dismissed. What they added stays the team's, under their name. A team
     /// always has a manager who can sign in, so its last one stays, `lastManager`, as `setMember` keeps their role. One that
     /// `asked` no longer holds for is `memberChanged`, or `notAManager`, but anyone takes themself out, whatever their role.
     /// Each is read in the change's own transaction. A team the store doesn't hold is `notFound`, and someone who is no
@@ -349,9 +350,10 @@ extension RelationalUserStore: TeamStore {
             if let shown = asked.shown, shown.role != held { throw TeamStoreError.memberChanged(person: person, role: held) }
             if held == .manager { try Self.requireAnotherManager(than: person, in: space, signingInBy: asked.auth, db) }
             // Their row holds the role and the project they work in, and their runs follow it (ON DELETE CASCADE). A stopped
-            // send names them and the team apart, so it is taken here.
+            // send and a copy that waits in their inbox name them and the team apart, so those are taken here.
             _ = try db.query("DELETE FROM members WHERE space_id = ? AND member_id = ?", [.text(space), .text(person)])
             _ = try db.query("DELETE FROM zotero_sends WHERE space_id = ? AND user_id = ?", [.text(space), .text(person)])
+            _ = try db.query("DELETE FROM inbox WHERE space_id = ? AND user_id = ?", [.text(space), .text(person)])
         }
     }
 
@@ -454,7 +456,7 @@ extension RelationalUserStore: TeamStore {
         try db.scalar("SELECT 1 FROM members WHERE space_id = ? AND member_id = ?", [.text(space), .text(member)]) != nil
     }
 
-    private static func role(of person: String, in space: String, _ db: UserStoreTransaction) throws -> TeamRole? {
+    static func role(of person: String, in space: String, _ db: UserStoreTransaction) throws -> TeamRole? {
         try db.scalar("SELECT role FROM members WHERE space_id = ? AND member_id = ?", [.text(space), .text(person)])?
             .text.flatMap(TeamRole.init(rawValue:))
     }

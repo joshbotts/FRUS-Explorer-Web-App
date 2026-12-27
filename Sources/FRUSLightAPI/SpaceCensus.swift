@@ -38,6 +38,10 @@ enum SpaceCensus {
         /// The space's records, and what is the person's own beside them: their history, preferences, keys, sends to Zotero,
         /// and in a team's space the project they work in and their runs of its saved searches.
         case spaceAndPerson
+        /// The space's records, a copy of which is written elsewhere: in another space the person may add to, which the body
+        /// names, or in the inbox of someone in a team with them. The guard reads their role in the space alone, and the store
+        /// both, inside the transaction that writes the copy (`CopyStore`, PLAN's S39b).
+        case twoSpaces
         /// The person's own: their account, history, preferences, keys and feedback on a match.
         case person
         /// The records of each team the person is in, and of no other space: the one read of several at once, each record
@@ -139,6 +143,8 @@ enum SpaceCensus {
         get("/collections/{collectionId}/visit-documents", viewer, .space),
         get("/collections/{collectionId}/zotero", viewer, .spaceAndPerson),
         post("/collections/{collectionId}/zotero", viewer, .spaceAndPerson),
+        // A viewer copies what they read into a space where they may add, or sends it to a teammate.
+        post("/copies", viewer, .twoSpaces),
         get("/export", manager, .space),
         get("/export/contents", manager, .space),
         get("/focus-subjects", viewer, .space),
@@ -180,6 +186,7 @@ enum SpaceCensus {
         post("/saved-searches/{searchId}/freshness", viewer, .spaceAndPerson),
         post("/saved-searches/{searchId}/run", viewer, .spaceAndPerson),
         get("/search/tags", viewer, .space),
+        post("/sent-copies", viewer, .twoSpaces),
         delete("/summaries/{summaryId}", editor, .space),
         get("/summaries/{summaryId}", viewer, .space),
         put("/summaries/{summaryId}", editor, .space),
@@ -264,6 +271,12 @@ enum SpaceCensus {
         get("", .signedIn, .person),
         patch("", .signedIn, .person),
         get("/spaces", .signedIn, .person),
+        // What teammates sent the person, which they keep as their own or dismiss, and whom they may send a copy to
+        // (PLAN's S39b).
+        get("/inbox", .signedIn, .person),
+        delete("/inbox/{itemId}", .signedIn, .person),
+        post("/inbox/{itemId}/keep", .signedIn, .person),
+        get("/teammates", .signedIn, .person),
         get("/history", .signedIn, .person),
         delete("/history", .signedIn, .person),
         get("/history/appendix", .signedIn, .person),

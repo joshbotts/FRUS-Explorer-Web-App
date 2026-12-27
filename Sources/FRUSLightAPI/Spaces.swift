@@ -11,7 +11,8 @@
 // with a body once more when all of it is there, before a change is made or a public route's answer goes, so a member
 // removed or a team deleted is refused at their next request, however long its sender takes over it, and a request a
 // deletion overtakes is answered as for a team that doesn't exist.
-//   GET    /api/v1/me/spaces                             the teams the person is a member of, with their role in each
+//   GET    /api/v1/me/spaces                             the teams the person is a member of, with their role in each, and
+//                                                        how much waits in their inbox (PLAN's S39b)
 //   GET    /api/v1/spaces/{spaceId}                      the team: its name, the asker's role and its members
 //   POST   /api/v1/spaces/{spaceId}/members              {"member", "role", "held"?}: a manager adds a member, or gives one a role
 //   DELETE /api/v1/spaces/{spaceId}/members/{memberId}   ?held=: a manager takes a member out of the team (PLAN's S39c)
@@ -233,7 +234,8 @@ struct RecordAnswers: RouterMiddleware {
     }
 }
 
-/// `GET /api/v1/me/spaces`: the teams the person is a member of, each with their role there, for the switcher (S39a).
+/// `GET /api/v1/me/spaces`: the teams the person is a member of, each with their role there, for the switcher (S39a), and how
+/// much waits in their inbox, for the header's button (S39b), which so asks for nothing of its own.
 public struct SpaceList: Codable, Equatable, Sendable, ResponseEncodable {
     public struct Space: Codable, Equatable, Sendable {
         /// `team-` and a UUID: the space's routes are under /api/v1/spaces/{id}.
@@ -246,6 +248,7 @@ public struct SpaceList: Codable, Equatable, Sendable, ResponseEncodable {
     }
 
     public var spaces: [Space]
+    public var inbox: Int
 }
 
 /// `GET /api/v1/spaces/{spaceId}`: a team as its members see it.
@@ -277,8 +280,9 @@ enum SpaceRoutes {
         me.get("spaces") { request, context -> EditedResponse<SpaceList> in
             try FormQuery(request.uri.query).refuseUnknown([])
             let user = try context.requireUser()
-            let memberships = try await Blocking.run { try store.memberships(of: user.id) }
-            let list = SpaceList(spaces: memberships.map { .init(id: $0.spaceID, name: $0.name, kind: $0.kind.rawValue, role: $0.role.rawValue) })
+            let (memberships, waiting) = try await Blocking.run { (try store.memberships(of: user.id), try store.inboxCount(of: user.id)) }
+            let list = SpaceList(spaces: memberships.map { .init(id: $0.spaceID, name: $0.name, kind: $0.kind.rawValue, role: $0.role.rawValue) },
+                                 inbox: waiting)
             return EditedResponse(headers: [.cacheControl: "no-store"], response: list)
         }
     }
