@@ -326,10 +326,12 @@ import Testing
                 let body = Self.body("collection", Self.id(collection), #""space": "\#(fixture.cuba)", "notes": \#(withNotes)"#)
                 return Self.said(try decode(CopyOutcome.self, try await fixture.ask(client, "maren", .post, "/api/v1/me/copies", body)))
             }
-            #expect(try await said(510, withNotes: false) == "Prints none | with  | found  | made  | left , 1 notes")
-            #expect(try await said(510, withNotes: true) == "Prints none | with note 1/0 | found  | made  | left , 0 notes")
-            #expect(try await said(520, withNotes: false) == "Links to one gone | with  | found  | made  | left , 2 notes")
-            #expect(try await said(520, withNotes: true) == "Links to one gone | with note 2/0 | found  | made  | left , 0 notes")
+            let copies = [try await said(510, withNotes: false), try await said(510, withNotes: true),
+                          try await said(520, withNotes: false), try await said(520, withNotes: true)]
+            #expect(copies == [
+                "Prints none | with  | found  | made  | left , 1 notes", "Prints none | with note 1/0 | found  | made  | left , 0 notes",
+                "Links to one gone | with  | found  | made  | left , 2 notes", "Links to one gone | with note 2/0 | found  | made  | left , 0 notes",
+            ])
         }
     }
 
@@ -477,8 +479,9 @@ import Testing
             #expect(unknown.documentTitle?.isEmpty == false && unknown.volumeTitle?.isEmpty == false)
             #expect(try shown(.tag, "Cuba").copy?.documents == 2 && shown(.tag, "Cuba").copy?.tags == [], "a tag is no tag of its own")
             #expect(try shown(.collection, "Briefing book").copy?.documents == 1 && shown(.collection, "Every covert action").copy?.documents == nil)
-            #expect(items.filter { $0.copy?.name == "Briefing book" }.map { $0.copy?.with.map(\.what) ?? [] }.sorted { $0.count < $1.count }
-                == [[.highlight], [.note, .highlight, .summary, .prompt]])
+            let briefings: [[CopyCount.What]] = items.compactMap { $0.copy?.name == "Briefing book" ? $0.copy?.with.map(\.what) : nil }
+            let withAndWithout: [[CopyCount.What]] = [[.highlight], [.note, .highlight, .summary, .prompt]]
+            #expect(briefings.sorted { $0.count < $1.count } == withAndWithout)
             #expect(try shown(.workingCorpus, "The planning papers").copy?.documents == 2 && shown(.volumeScope, "Kennedy's volumes").copy?.volumes == 1)
             #expect(try shown(.visitPlan, "College Park").copy?.documents == 1 && shown(.savedSearch, "Covert action, 1961").copy?.tags == ["Primary source"])
             #expect(try shown(.collectionTemplate, "Seminar packet").copy?.with == [] && shown(.project, "Nicaragua, 1894").copy?.tags == [])

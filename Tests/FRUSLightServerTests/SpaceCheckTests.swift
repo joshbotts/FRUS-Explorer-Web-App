@@ -549,20 +549,19 @@ final class Runs: Sendable {
         #expect(Self.described(SpaceCensus.space.filter { $0.reads == .twoSpaces }) == ["POST /copies", "POST /sent-copies"])
         #expect(!(SpaceCensus.person + SpaceCensus.team + SpaceCensus.server).contains { $0.reads == .twoSpaces }, "and each is a space's")
         let people = CastFixture.cast.map(\.id)
-        var words = ["maren": "narwhal", "eli": Self.elisWord, "vida": "axolotl", "otis": "wombat", "nell": "pangolin"]
-        words[cuba] = "walrus"
-        words[berlin] = Self.berlinsWord
+        let words = ["maren": "narwhal", "eli": Self.elisWord, "vida": "axolotl", "otis": "wombat", "nell": "pangolin", cuba: "walrus",
+                     berlin: Self.berlinsWord]
         // One note in every space under one id, as an import into each leaves it, so that a copy from another space than the one
         // it's asked in would be found.
         let note = ImportRouteTests.id(1).uuidString
         for (space, word) in words { try fixture.test.rows.addNote(note, user: space, documentId: "d1", bodyText: "A \(word) cable.") }
-        func notes() throws -> [String: Int] {
+        @Sendable func notes() throws -> [String: Int] {
             Dictionary(uniqueKeysWithValues: try words.keys.map { ($0, try fixture.test.rows.column("SELECT id FROM notes WHERE user_id = ?", [.text($0)]).count) })
         }
-        func waiting() throws -> [String: Int] { Dictionary(uniqueKeysWithValues: try people.map { ($0, try fixture.store.inboxCount(of: $0)) }) }
-        func root(_ space: String) -> String { SpaceIDs.isSpace(space) ? "/api/v1/spaces/\(space)" : "/api/v1/me" }
+        @Sendable func waiting() throws -> [String: Int] { Dictionary(uniqueKeysWithValues: try people.map { ($0, try fixture.store.inboxCount(of: $0)) }) }
+        @Sendable func root(_ space: String) -> String { SpaceIDs.isSpace(space) ? "/api/v1/spaces/\(space)" : "/api/v1/me" }
         /// Refused with `code`, showing the word of no space.
-        func expectRefused(_ answer: TestResponse, _ status: HTTPResponse.Status, _ code: String, _ label: String) {
+        @Sendable func expectRefused(_ answer: TestResponse, _ status: HTTPResponse.Status, _ code: String, _ label: String) {
             let body = String(buffer: answer.body)
             #expect(answer.status == status && problemCode(answer) == code, "\(label): \(body)")
             #expect(!words.values.contains { body.contains($0) }, "\(label): \(body)")

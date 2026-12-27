@@ -22,7 +22,8 @@ import Testing
 
     /// The row that is the note `id` of `space`, under a new id, in the words `body` when it's given.
     static func row(of id: String, in space: SpaceRows, body: String? = nil, on document: String? = nil) throws -> ImportRow {
-        var values = try #require(space.rows("notes", in: [try #require(UUID(uuidString: id))]).first).values
+        let own = try #require(UUID(uuidString: id))
+        var values = try #require(space.rows("notes", in: [own]).first).values
         values["id"] = .text(UUID().uuidString)
         if let body { values["body_text"] = .text(body) }
         if let document { values["document_id"] = .text(document) }

@@ -203,10 +203,11 @@ import Testing
             for record in Self.cases {
                 let label = "\(record), \(way)"
                 let (id, before) = (ImportFixtures.id(record.id), try spaces.file(space))
+                let there = try Self.records(in: before)
                 func made() throws -> [String: Int] {
                     let plan = ResearchImportPlan(file: try ResearchImportFile(data: try spaces.file(space)),
                                                   library: ResearchLibrarySnapshot(try MacImport.envelope(of: before)))
-                    #expect(plan.report.replaced == 0 && plan.report.kept == Self.records(in: before), "\(label): every record there as it was")
+                    #expect(plan.report.replaced == 0 && plan.report.kept == there, "\(label): every record there as it was")
                     return Dictionary(uniqueKeysWithValues: plan.report.types.filter { $0.added > 0 }.map { ($0.model.rawValue, $0.added) })
                 }
                 if record.kind == .collectionTemplate {
