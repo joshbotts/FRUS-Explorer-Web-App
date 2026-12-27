@@ -44,20 +44,37 @@ function entry(id: string, fields: Partial<CollectionEntry>): CollectionEntry {
 
 const document_ = (id: string) => entry(id, { documentId: id, volumeId: 'frus1961-63v06' });
 
-/** A section between d3 and the two dated before it: by date d1 comes ahead of it, and d3 goes to the end. */
+/** Dated as they are numbered, with a section between d3 and the two before it: by date d1 comes ahead of it, and d3 goes to the end. */
 const all: Record<string, CollectionEntry> = {
   d3: document_('d3'),
   berlin: entry('berlin', { kind: 'heading', text: 'Berlin', depth: 1, sectionEnd: 4 }),
   d1: document_('d1'),
   d2: document_('d2'),
 };
-const arranged = ['d3', 'berlin', 'd1', 'd2'];
+const arranged = ['d3', 'berlin', 'd2', 'd1'];
 const byDate = ['d1', 'berlin', 'd2', 'd3'];
+const bySection = ['d3', 'berlin', 'd1', 'd2'];
 const moved = 'Sorted 3 documents by date. That moved 2 of them to another section.';
 const inOrder = 'These documents were already in date order.';
 
 type Orders = { before: string[]; after: string[] };
 const same = (one: string[], other: string[]) => one.join() === other.join();
+/** Each section's documents, those ahead of the first heading among them. */
+const sections = (order: string[]) => order.join().split('berlin').map((each) => each.split(',').filter((id) => id !== ''));
+
+/** The order the server's sort leaves: the documents by date through the places they hold, in all or in each section. */
+function sorted(order: string[], scope: string): string[] {
+  const within = sections(order);
+  const inTurn = (scope === 'withinSections' ? within.map((each) => [...each].sort()) : [within.flat().sort()]).flat();
+  return order.map((id) => (id === 'berlin' ? id : inTurn.shift()!));
+}
+
+/** Its line, from the reader's own order to the one it left. */
+function sentence(before: string[], after: string[]): string {
+  if (same(before, after)) return inOrder;
+  const count = sections(before).flatMap((each, at) => each.filter((id) => !sections(after)[at]!.includes(id))).length;
+  return count === 0 ? 'Sorted 3 documents by date.' : `Sorted 3 documents by date. That moved ${count} of them to another section.`;
+}
 
 let made = 0;
 
@@ -122,10 +139,11 @@ function serving({ order = arranged, wait }: { order?: string[]; wait?: (route: 
       await wait?.('read');
       return shown();
     },
-    [`POST ${path}/sort`]: answer('sort', ({ last }: { last?: Orders }) => {
+    [`POST ${path}/sort`]: answer('sort', ({ scope, last }: { scope: string; last?: Orders }) => {
       const before = last && same(last.after, now.order) ? last.before : now.order;
-      if (!same(now.order, byDate)) change({ order: byDate, by: owner });
-      return same(before, byDate) ? { collection: shown(), sentence: inOrder } : { collection: shown(), sentence: moved, undo: { before, after: byDate } };
+      const after = sorted(now.order, scope);
+      if (!same(now.order, after)) change({ order: after, by: owner });
+      return { collection: shown(), sentence: sentence(before, after), undo: same(before, after) ? undefined : { before, after } };
     }),
     [`POST ${path}/sort/undo`]: answer('sort/undo', ({ undo }: { undo: Orders }) => {
       if (!same(undo.after, now.order)) return new ProblemAnswer(409, 'ORDER_CHANGED', 'This collection’s order has changed since it was sorted by date.');
@@ -177,7 +195,7 @@ describe('Sort by Date', () => {
   it('says what it did, each time it is chosen, and Undo puts the reader’s own order back', async () => {
     const server = serving();
     await menu();
-    expect(rows()).toEqual(['d3', 'Berlin', 'd1', 'd2']);
+    expect(rows()).toEqual(['d3', 'Berlin', 'd2', 'd1']);
     expect(line()).toBeNull();
     await choose();
     await waitFor(() => expect(line()?.textContent).toBe(moved));
@@ -196,6 +214,7 @@ describe('Sort by Date', () => {
 
     // Two presses, as fast as a double click gives them: the first takes the line and its button away.
     const press = undo()!;
+    press.focus();
     expect(press.getAttribute('aria-describedby')).toBe(line()!.id);
     fireEvent.click(press);
     fireEvent.click(press);
@@ -204,7 +223,7 @@ describe('Sort by Date', () => {
     expect(document.activeElement).toBe(await menu());
     await waitFor(() => expect(editorSays()).toBe(undoneLine));
     expect(server.asked('sort/undo')).toEqual([{ undo: orders, version: '2' }]);
-    expect(rows()).toEqual(['d3', 'Berlin', 'd1', 'd2']);
+    expect(rows()).toEqual(['d3', 'Berlin', 'd2', 'd1']);
     // The next sort is of the reader's own order again.
     await choose();
     await waitFor(() => expect(line()?.textContent).toBe(moved));
@@ -229,24 +248,26 @@ describe('Sort by Date', () => {
     expect(server.asked('sort')[1]).toEqual({ scope: 'withinSections', last: { before: arranged, after: byDate }, version: '2' });
     await waitFor(() => expect(undo()).toBeTruthy());
     await userEvent.click(undo()!);
-    await waitFor(() => expect(rows()).toEqual(['d3', 'Berlin', 'd1', 'd2']));
+    await waitFor(() => expect(rows()).toEqual(['d3', 'Berlin', 'd2', 'd1']));
   });
 
-  it('is undone though a second was pressed and not answered yet', async () => {
+  it('is undone with a second that was pressed before it and not answered yet', async () => {
     const answers = gate();
     let hold = false;
     const server = serving({ wait: (route) => (hold && route === 'sort' ? answers.opened : undefined) });
-    await choose();
-    await waitFor(() => expect(undo()).toBeTruthy());
-    hold = true;
     await choose('Within Each Section');
+    await waitFor(() => expect(line()?.textContent).toBe('Sorted 3 documents by date.'));
+    expect(server.now.order).toEqual(bySection);
+    hold = true;
+    await choose();
     await userEvent.click(undo()!);
     answers.open();
     await waitFor(() => expect(editorSays()).toBe(undoneLine));
-    expect(server.asked('sort/undo')).toEqual([{ undo: { before: arranged, after: byDate }, version: '2' }]);
+    // By the orders the second left, which are the ones that stand.
+    expect(server.asked('sort/undo')).toEqual([{ undo: { before: arranged, after: byDate }, version: '3' }]);
     // The second's line came with its answer, and went with the order it was of.
     await waitFor(() => expect(line()).toBeNull());
-    expect(rows()).toEqual(['d3', 'Berlin', 'd1', 'd2']);
+    expect(rows()).toEqual(['d3', 'Berlin', 'd2', 'd1']);
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
@@ -276,11 +297,11 @@ describe('Sort by Date', () => {
     const server = serving();
     await choose();
     await waitFor(() => expect(undo()).toBeTruthy());
-    const franks = ['berlin', 'd1', 'd2', 'd3'];
+    const franks = ['berlin', 'd2', 'd1', 'd3'];
     server.change({ order: franks, by: frank });
     await userEvent.click(undo()!);
     expect((await screen.findByRole('alert')).textContent).toMatch(/^Frank changed this collection at /);
-    await waitFor(() => expect(rows()).toEqual(['Berlin', 'd1', 'd2', 'd3']));
+    await waitFor(() => expect(rows()).toEqual(['Berlin', 'd2', 'd1', 'd3']));
     expect(line()).toBeNull();
     expect(undo()).toBeNull();
     expect(server.now.order).toEqual(franks);

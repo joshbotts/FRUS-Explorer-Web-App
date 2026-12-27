@@ -190,7 +190,7 @@ function Editor({ detail }: { detail: CollectionDetail }) {
   useEffect(() => {
     if (!dateSort) lastSort.current = undefined;
   }, [dateSort]);
-  // Undo goes by itself once someone else's change of the order is read, and the keyboard goes back to the menu.
+  // Undo goes as it is pressed, or by itself once someone else's change of the order is read: the keyboard goes back to the menu.
   useKeptFocus(
     sortLine,
     () => null,
@@ -353,13 +353,12 @@ function Editor({ detail }: { detail: CollectionDetail }) {
   }
 
   /**
-   * Undo (`undoDateSort()`): the line and its button go at once, the keyboard back to the menu, so that a second press, a
-   * double click's among them, sends nothing. They come back where the server refuses it, once the page has read what the
-   * refusal says was changed, and only over the order the sort left.
+   * Undo (`undoDateSort()`): the line and its button go at once, so that a second press, a double click's among them, sends
+   * nothing. They come back where the server refuses it, once the page has read what the refusal says was changed, and only
+   * over the order the sort left.
    */
   async function undoSort(editor: EditorClient, made: DateSort, undo: DateSortOrders) {
     setDateSort(null);
-    sortMenu.current?.querySelector('button')?.focus();
     const undone = await run(async () => {
       try {
         return await undoSortByDate(editor, detail.id, undo, lastSort);

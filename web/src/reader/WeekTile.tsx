@@ -33,15 +33,16 @@ export function WeekTile({ volumeId, documentId, say }: { volumeId: string; docu
       return;
     }
     const onPage = notePage();
-    try {
-      const answer = await client.fetchQuery(documentQuery(volumeId, documentId));
-      const found = range(answer.week);
-      if (!onPage()) return;
-      if (found) void navigate({ to: '/chronology', search: found });
-      else if (answer.week?.missing) say(`${words[answer.week.missing]}.`);
-    } catch (error) {
-      if (onPage()) say(errorMessage(error));
+    const answer = await client.fetchQuery(documentQuery(volumeId, documentId)).catch((error: unknown) => errorMessage(error));
+    // One who has gone on, to the next document or anywhere else, is left there, and told nothing of this one.
+    if (!onPage()) return;
+    if (typeof answer === 'string') {
+      say(answer);
+      return;
     }
+    const found = range(answer.week);
+    if (found) void navigate({ to: '/chronology', search: found });
+    else if (answer.week?.missing) say(`${words[answer.week.missing]}.`);
   }
 
   // One link whether or not it leads anywhere, so that the keyboard keeps its place on it as the answer comes. With no

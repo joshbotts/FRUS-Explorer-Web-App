@@ -6,7 +6,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DocumentDetail, DocumentWeek, Me } from '../api/types';
 import { resetPreferences } from '../settings/preferences';
-import { gate } from '../test/held';
+import { framesPass, gate } from '../test/held';
 import { coverage, ProblemAnswer, ready, renderAt, stubServer } from '../test/renderRoute';
 
 const volume = 'frus1961-63v06';
@@ -14,17 +14,18 @@ const me: Me = { userId: 'owner', displayName: 'Owner', auth: 'none', roles: ['r
 const undated = 'This document has no date, so there’s no week to show';
 const unindexed = 'This server hasn’t indexed this volume, so there’s no week to show';
 
-function document1(week: DocumentWeek): DocumentDetail {
+function document1(week: DocumentWeek, number = '1'): DocumentDetail {
+  const header = `${number}. Telegram`;
   return {
     document: {
-      documentId: 'd1', volumeId: volume, documentNumber: '1', header: '1. Telegram', displayTitle: '1. Telegram', isEditorialNote: false, inIndex: true,
+      documentId: `d${number}`, volumeId: volume, documentNumber: number, header, displayTitle: header, isEditorialNote: false, inIndex: true,
     },
     teiAvailable: true,
     week,
   };
 }
 
-/** The reader on d1, whose own answer is `detail`. */
+/** The reader on d1, whose own answer is `detail`, with d2 a day later. */
 function reading(detail: unknown) {
   stubServer({
     '/readyz': ready,
@@ -32,6 +33,8 @@ function reading(detail: unknown) {
     '/api/v1/volumes': { total: 0, limit: 1000, offset: 0, items: [], coverage },
     [`/api/v1/volumes/${volume}/documents/d1`]: detail,
     [`/api/v1/volumes/${volume}/documents/d1/html`]: {},
+    [`/api/v1/volumes/${volume}/documents/d2`]: document1({ from: '1960-11-03', to: '1960-11-17' }, '2'),
+    [`/api/v1/volumes/${volume}/documents/d2/html`]: {},
   });
   return renderAt(`/doc/${volume}/d1`);
 }
@@ -121,31 +124,51 @@ describe('the reader’s Meanwhile', () => {
     }
   });
 
-  it('takes no one from the page they have gone to meanwhile', async () => {
+  it('pressed before the answer has come, takes no one from where they have gone meanwhile, and says nothing there', async () => {
     const answer = gate();
     const { router } = reading(async () => {
       await answer.opened;
-      return document1({ from: '1960-11-02', to: '1960-11-16' });
+      return document1({ missing: 'undated' });
     });
     await screen.findByRole('group', { name: 'Document' });
     await userEvent.click(tile());
+    // To the next document, which the same screen shows.
+    await act(() => router.navigate({ to: '/doc/$volumeId/$documentId', params: { volumeId: volume, documentId: 'd2' } }));
+    await waitFor(() => expect(tile().getAttribute('href')).toBe('/chronology?from=1960-11-03&to=1960-11-17'));
+    answer.open();
+    await framesPass();
+    expect(notice()).toBe('');
+    expect(address(router)).toBe(`/doc/${volume}/d2`);
+    cleanup();
+
+    const later = gate();
+    const left = reading(async () => {
+      await later.opened;
+      return document1({ from: '1960-11-02', to: '1960-11-16' });
+    }).router;
+    await screen.findByRole('group', { name: 'Document' });
+    await userEvent.click(tile());
     await userEvent.click(screen.getByRole('link', { name: 'Sources' }));
-    await waitFor(() => expect(address(router)).toBe(`/sources/${volume}/d1`));
-    await act(async () => answer.open());
-    await act(() => new Promise((done) => setTimeout(done, 50)));
-    expect(address(router)).toBe(`/sources/${volume}/d1`);
+    await waitFor(() => expect(address(left)).toBe(`/sources/${volume}/d1`));
+    later.open();
+    await framesPass();
+    expect(address(left)).toBe(`/sources/${volume}/d1`);
   });
 
   it('says what the server says where the document’s own answer can’t be read, and asks again when pressed', async () => {
     let asked = 0;
     const { router } = reading(() => {
       asked += 1;
-      return asked === 1 ? new ProblemAnswer(503, 'INDEX_NOT_READY', 'The server is importing its index.') : document1({ from: '1960-11-02', to: '1960-11-16' });
+      return asked < 3 ? new ProblemAnswer(503, 'INDEX_NOT_READY', 'The server is importing its index.') : document1({ from: '1960-11-02', to: '1960-11-16' });
     });
     await waitFor(() => expect(tile().title).toBe('The server is importing its index.'));
     expect(tile().getAttribute('aria-disabled')).toBe('true');
+    expect(notice()).toBe('');
+    await userEvent.click(tile());
+    await waitFor(() => expect(notice()).toBe('The server is importing its index.'));
+    expect(asked).toBe(2);
     await userEvent.click(tile());
     await waitFor(() => expect(address(router)).toBe('/chronology?from=1960-11-02&to=1960-11-16'));
-    expect(asked).toBe(2);
+    expect(asked).toBe(3);
   });
 });

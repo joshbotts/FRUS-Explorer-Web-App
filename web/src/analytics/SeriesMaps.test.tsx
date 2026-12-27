@@ -17,6 +17,7 @@ import type { SeriesDayAnswer, SeriesGraphCard, SeriesTimelineAnswer } from '../
 import { said } from '../test/access';
 import { framesPass, gate } from '../test/held';
 import { ProblemAnswer, ready, renderAt, stubServer } from '../test/renderRoute';
+import { pickScope } from '../test/scope';
 import { SeriesMapsHeader, showsAboutKey } from './SeriesMapsHeader';
 import { decodeCounts, drawStrip, opaqueColours, stripHeight, stripWidth } from './seriesTimelineRules';
 
@@ -379,6 +380,44 @@ describe('Series Maps', () => {
     expect(screen.getByRole('region', { name: 'January 21, 1961' })).toBeTruthy();
   });
 
+  it('closes the day’s card where a click finds no day near it, and lets go one found once the reader has turned to another map', async () => {
+    const found = gate();
+    const answers: Promise<unknown>[] = [];
+    const none: SeriesDayAnswer = { isScoped: false, inScope: [], others: [] };
+    let clicks = 0;
+    serve({
+      '/api/v1/semantic/series/timeline/day': () => {
+        clicks += 1;
+        if (clicks < 3) return clicks === 1 ? day : none;
+        const answer = found.opened.then(() => day);
+        answers.push(answer);
+        return answer;
+      },
+    });
+    renderAt('/analytics/semantic?show=chronology');
+    const click = async () => {
+      const strip = within(await screen.findByRole('list', { name: 'Timeline' })).getAllByRole('button')[0]!;
+      vi.spyOn(strip, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 1826.5, 48));
+      fireEvent.click(strip, { detail: 1, clientX: 193 });
+    };
+    const card = { name: 'January 21, 1961' };
+    await click();
+    expect(await screen.findByRole('region', card)).toBeTruthy();
+    await click();
+    await waitFor(() => expect(screen.queryByRole('region', card)).toBeNull());
+    await click();
+    show('Cross-References');
+    await screen.findByRole('table', { name: 'The series’ most-cited documents' });
+    found.open();
+    await Promise.all(answers);
+    await framesPass();
+    expect(clicks).toBe(3);
+    show('Timeline');
+    await screen.findByRole('list', { name: 'Timeline' });
+    await framesPass();
+    expect(screen.queryByRole('region', card)).toBeNull();
+  });
+
   it('opens on a link’s document’s day, its decade in view at once, and keeps it while another map is shown (S42b)', async () => {
     const strips = gate();
     const server = serve({
@@ -484,12 +523,29 @@ describe('Series Maps', () => {
     expect(asked(server, '/api/v1/semantic/series/graph/card')).toEqual([]);
   });
 
+  it('says no more of a link’s document once the reader takes another scope (S42b)', async () => {
+    serve({ '/api/v1/semantic/map/request': linked() });
+    renderAt('/analytics/semantic?show=chronology&document=frus1961-63v06%2Fd1');
+    const title = 'This document has no day on the Timeline';
+    expect(await screen.findByRole('region', { name: title })).toBeTruthy();
+    pickScope('Analysis scope', 'administration:kennedy');
+    await waitFor(() => expect(screen.queryByRole('region', { name: title })).toBeNull());
+    expect(await screen.findByRole('list', { name: 'Timeline' })).toBeTruthy();
+  });
+
   it('takes the next link’s day in place of what was said of the last (S42b)', async () => {
-    serve({ '/api/v1/semantic/map/request': (url: URL) => (url.searchParams.get('document') === 'frus1961-63v06/d1' ? linked('1961-01-21') : linked()) });
+    const nextLink = gate();
+    serve({
+      '/api/v1/semantic/map/request': (url: URL) =>
+        url.searchParams.get('document') === 'frus1961-63v06/d1' ? nextLink.opened.then(() => linked('1961-01-21')) : linked(),
+    });
     const { router } = renderAt('/analytics/semantic?show=chronology&document=frus1961-63v06%2Fd20');
     const title = 'This document has no day on the Timeline';
     expect(await screen.findByRole('region', { name: title })).toBeTruthy();
     await act(() => router.navigate({ to: '/analytics/semantic', search: { show: 'chronology', document: 'frus1961-63v06/d1' } }));
+    // Gone with the last link, before anything is known of this one's.
+    expect(screen.queryByRole('region', { name: title })).toBeNull();
+    nextLink.open();
     expect(await screen.findByRole('region', { name: 'January 21, 1961' })).toBeTruthy();
     expect(screen.queryByRole('region', { name: title })).toBeNull();
     // And back: the day the first link chose is let go, for a document with none.

@@ -151,6 +151,7 @@ describe('what a collection’s own rows decide (S38a)', () => {
     expect(dateSortStands(outline, order)).toBe(true);
     expect(dateSortStands([outline[1]!, outline[0]!, ...outline.slice(2)], order)).toBe(false);
     expect(dateSortStands(outline.slice(1), order)).toBe(false);
+    expect(dateSortStands(outline.slice(0, -1), order)).toBe(false);
     expect(dateSortStands([...outline, entry('new', 'prose', 0)], order)).toBe(false);
   });
 });
