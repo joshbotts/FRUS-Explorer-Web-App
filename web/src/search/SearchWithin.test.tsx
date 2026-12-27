@@ -479,7 +479,7 @@ describe('search within these results', () => {
       });
     });
 
-    it('keeps it where a session has ended behind the page, so that signing in again brings it back', async () => {
+    it('keeps it, with what was asked inside it, where a session has ended behind the page', async () => {
       let tags = [{ id: berlin, name: 'Berlin' }];
       const signedOut = new ProblemAnswer(403, 'NOT_SIGNED_IN', 'This request carries no session that is current: sign in.');
       tagged(() => tags, true, { '/api/v1/me/tags': () => (tags.length > 0 ? { items: tags } : signedOut) });
