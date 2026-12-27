@@ -318,6 +318,21 @@ describe('search by meaning', () => {
     expect(calls(fetch, 'GET', '/api/v1/me/search/tags')[0]![0]).toBe('/api/v1/me/search/tags?keywords=Berlin&mode=meaning');
   });
 
+  it('offers Search Without It for a Meaning search by a tag that is gone, as for one by keywords (S42a)', async () => {
+    const gone = '5E17D000-0000-4000-8000-00000000000B';
+    server({
+      '/api/v1/status': status(true),
+      '/api/v1/me': me,
+      '/api/v1/me/tags': { total: 0, items: [] },
+      '/api/v1/search/meaning': (url: URL) =>
+        url.searchParams.has('userTagIds') ? new ProblemAnswer(404, 'TAG_NOT_FOUND', `You have no tag with the id ${gone}.`) : meaningList(rows),
+    });
+    const { router } = renderAt(`/search?keywords=Berlin&by=meaning&userTagIds=${gone}`);
+    await userEvent.click(await screen.findByRole('button', { name: 'Search Without It' }));
+    expect(within(await screen.findByRole('list', { name: 'Results' })).getAllByRole('listitem')).toHaveLength(rows.length);
+    expect(router.state.matches.at(-1)?.search).toMatchObject({ keywords: 'Berlin', by: 'meaning', userTagIds: undefined });
+  });
+
   it('says the server’s refusal of a question too long for the model', async () => {
     server({
       '/api/v1/status': status(true),

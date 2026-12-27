@@ -140,7 +140,8 @@ import Testing
     /// A search by a tag that is gone, which finds nothing (L174): the kit's words for a deleted tag (`DeletedTagCopy`), but
     /// "unknown" for its "deleted", and "or belongs to someone else" for its "here or on another device". The web shares one
     /// server among several people, a link one of them sends can name a tag of theirs, and the server refuses that tag as it
-    /// refuses a deleted one. It ends with the way on, where the app has the Search Without It button.
+    /// refuses a deleted one. Over the results it has the app's button since S42a, Search Without It, which takes the tag from
+    /// this run and leaves the saved search as it was; where a page has none, the web says the way on itself.
     @Test func aTagThatIsGoneIsSaidFirst() throws {
         let copy = try NoteViewParityTests.block("search", of: try NoteViewParityTests.read(NoteViewParityTests.web, "copy.ts"))
         let english = Locale(identifier: "en_US")
@@ -157,18 +158,35 @@ import Testing
         }
         #expect(DeletedTagCopy.emptyResult(deleted: 1, locale: english)
                 == "This search filters by a tag that has been deleted, here or on another device, so it finds nothing.")
-        #expect(copy.contains("'This search filters by a tag that has been deleted or belongs to someone else, so it finds nothing. Clear the Tags filter to search without it.'"))
+        #expect(copy.contains("'This search filters by a tag that has been deleted or belongs to someone else, so it finds nothing.'"))
         #expect(DeletedTagCopy.emptyResult(deleted: 2, locale: english)
                 == "This search filters by 2 tags that have been deleted, here or on another device, so it finds nothing.")
-        #expect(copy.contains("`This search filters by ${count.toLocaleString('en-US')} tags that have been deleted or belong to someone else, so it finds nothing. Clear the Tags filter to search without them.`"))
-        // In place of the zero-result line, which would lay it to the words or the filters.
+        #expect(copy.contains("`This search filters by ${count.toLocaleString('en-US')} tags that have been deleted or belong to someone else, so it finds nothing.`"))
+        #expect(copy.contains("searchWithout: (count: number) => (count === 1 ? '\(DeletedTagCopy.searchWithout(deleted: 1))' : '\(DeletedTagCopy.searchWithout(deleted: 2))'),"))
+        // In place of the zero-result line, which would lay it to the words or the filters, by either engine.
         #expect(try Self.app("App/SearchSheet.swift").contains(
-            "!searchVM.deletedTagFilterIds.isEmpty { // L174: before both zero-states below, as on iPhone and iPad. The deleted tag is why nothing was found. DeletedTagZeroResultView(deleted: searchVM.deletedTagFilterIds.count) {"))
+            "!searchVM.deletedTagFilterIds.isEmpty { // L174: before both zero-states below, as on iPhone and iPad. The deleted tag is why nothing was found. DeletedTagZeroResultView(deleted: searchVM.deletedTagFilterIds.count) { searchVM.clearDeletedTagFilter() }"))
+        NoteViewParityTests.expect(try Self.app("Search/QueryInspectorView.swift"), holds: [
+            "Label(ZeroResultCopy.title, systemImage: \"tag.slash\")",
+            "Text(DeletedTagCopy.emptyResult(deleted: deleted))",
+            "Button(DeletedTagCopy.searchWithout(deleted: deleted), action: onSearchWithout)",
+        ], file: "QueryInspectorView.swift")
+        NoteViewParityTests.expect(try Self.web("search/UnknownTags.tsx"), holds: [
+            "<h3>{copy.zeroResult.title}</h3> <p role=\"alert\">{copy.search.unknownTags(Math.max(1, count))}</p>",
+            "<button type=\"button\" onClick={onSearchWithout}> {copy.search.searchWithout(count)} </button>",
+        ], file: "UnknownTags.tsx")
+        // The tags that are gone leave this run, and every other filter stays.
+        #expect(try Self.app("App/MacSearchViewModel.swift").contains(
+            "parameters.userTagIds.removeAll { UUID(uuidString: $0).map(deleted.contains) ?? false }"))
+        NoteViewParityTests.expect(try Self.web("search/SearchScreen.tsx"), holds: [
+            "const left = (state.userTagIds ?? []).filter((id) => !gone.has(id)); update({ userTagIds: left.length > 0 ? left : undefined });",
+            "(refusedForTag(error) ? ( <UnknownTagsRefusal tagIds={state.userTagIds ?? []} tags={userTags} onSearchWithout={onSearchWithout} /> ) : (",
+        ], file: "SearchScreen.tsx")
+        // With the way on, wherever else a search is refused for it: in the facet panel and as it is saved.
         #expect(try Self.web("search/tagRules.ts").contains(
-            "? copy.search.unknownTags(Math.max(1, unknownTags(tagIds ?? [], tags).length)) : errorMessage(error);"))
-        // Wherever a search is refused for it: over the results, in the facet panel and as it is saved.
-        for (page, call) in [("search/SearchScreen.tsx", ": searchFailure(error, state.userTagIds, userTags)}"),
-                             ("search/FacetPanel.tsx", "{copy.facets.failed} {searchFailure(query.error, state.userTagIds, userTags)}"),
+            "return `${copy.search.unknownTags(count)} ${copy.search.clearUnknownTags(count)}`;"))
+        #expect(copy.contains("count === 1 ? 'Clear the Tags filter to search without it.' : 'Clear the Tags filter to search without them.',"))
+        for (page, call) in [("search/FacetPanel.tsx", "{copy.facets.failed} {searchFailure(query.error, state.userTagIds, userTags)}"),
                              ("search/SavedSearches.tsx", "setFailure(searchFailure(error, state.userTagIds, userTags));")] {
             #expect(try Self.web(page).contains(call), "\(page)")
         }

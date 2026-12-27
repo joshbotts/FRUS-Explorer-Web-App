@@ -1,8 +1,9 @@
-import { cleanup, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { SearchItem, SearchResultList } from '../api/types';
 import { heldOff } from '../test/access';
+import { gate } from '../test/held';
 import { coverage, ProblemAnswer, ready, renderAt, sortChoices, stubServer } from '../test/renderRoute';
 
 afterEach(() => {
@@ -309,30 +310,96 @@ describe('the researcher’s own writing in a search', () => {
     expect(await screen.findByRole('button', { name: 'Tags 2 tags, clear this filter' })).toBeTruthy();
   });
 
+  /** A search refused for a tag that is none of the user's, by either engine, as the server refuses it; `theirs` are. */
+  const refusing = (path: string, theirs: { id: string }[], found: SearchResultList) => ({
+    [path]: (url: URL) => {
+      const gone = url.searchParams.getAll('userTagIds').find((id) => !theirs.some((tag) => tag.id === id));
+      return gone ? new ProblemAnswer(404, 'TAG_NOT_FOUND', `You have no tag with the id ${gone}.`) : found;
+    },
+  });
+
   it('says that a search filters by a tag the user does not have, with no id, and clears it from its token', async () => {
-    server({
-      '/api/v1/me/tags': { total: 1, items: [berlin] },
-      '/api/v1/search': (url: URL) =>
-        url.searchParams.has('userTagIds')
-          ? new ProblemAnswer(404, 'TAG_NOT_FOUND', `You have no tag with the id ${cuba.id}.`)
-          : list([item({ displayTitle: 'Telegram' })]),
-    });
+    server({ '/api/v1/me/tags': { total: 1, items: [berlin] }, ...refusing('/api/v1/search', [berlin], list([item({ displayTitle: 'Telegram' })])) });
     renderAt(`/search?keywords=treaties&userTagIds=${cuba.id}`);
     const token = await screen.findByRole('button', { name: 'Tags Unknown tag, clear this filter' });
     expect((await screen.findByRole('alert')).textContent).toBe(
-      'This search filters by a tag that has been deleted or belongs to someone else, so it finds nothing. Clear the Tags filter to search without it.',
+      'This search filters by a tag that has been deleted or belongs to someone else, so it finds nothing.',
     );
     expect(document.body.textContent).not.toContain(cuba.id);
     await userEvent.click(token);
     expect(await screen.findByRole('link', { name: 'Telegram' })).toBeTruthy();
     expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('offers Search Without It for a tag that is gone, which runs the search without it and changes nothing that is saved (S42a)', async () => {
+    const fetch = server({ '/api/v1/me/tags': { total: 1, items: [berlin] }, ...refusing('/api/v1/search', [berlin], list([item({ displayTitle: 'Telegram' })])) });
+    const { router } = renderAt(`/search?keywords=treaties&userTagIds=${cuba.id}&yearKeys=1961&offset=20`);
+    const without = await screen.findByRole('button', { name: 'Search Without It' });
+    expect(screen.getByRole('heading', { name: 'No Results' }).parentElement?.textContent).toBe(
+      'No ResultsThis search filters by a tag that has been deleted or belongs to someone else, so it finds nothing.Search Without It',
+    );
+    await userEvent.click(without);
+    expect(await screen.findByRole('link', { name: 'Telegram' })).toBeTruthy();
+    expect(router.state.matches.at(-1)?.search).toMatchObject({ keywords: 'treaties', yearKeys: ['1961'], userTagIds: undefined, offset: undefined });
+    expect(screen.queryByRole('alert')).toBeNull();
+    // The button went with the refusal.
+    expect(document.activeElement).toBe(screen.getByRole('searchbox', { name: 'Search the documents' }));
+    expect(fetch.mock.calls.filter(([url, init]) => (init?.method ?? 'GET') !== 'GET' && !url.startsWith('/api/v1/me/history'))).toEqual([]);
     cleanup();
 
-    renderAt(`/search?keywords=treaties&userTagIds=${cuba.id}&userTagIds=${laos.id}&userTagIds=${berlin.id}`);
+    const { router: several } = renderAt(`/search?keywords=treaties&userTagIds=${cuba.id}&userTagIds=${laos.id}&userTagIds=${berlin.id}`);
     expect(await screen.findByRole('button', { name: 'Tags 3 tags, 2 unknown, clear this filter' })).toBeTruthy();
-    expect((await screen.findByRole('alert')).textContent).toBe(
-      'This search filters by 2 tags that have been deleted or belong to someone else, so it finds nothing. Clear the Tags filter to search without them.',
+    await userEvent.click(await screen.findByRole('button', { name: 'Search Without Them' }));
+    expect(await screen.findByRole('link', { name: 'Telegram' })).toBeTruthy();
+    expect(several.state.matches.at(-1)?.search).toMatchObject({ userTagIds: [berlin.id] });
+    expect(screen.getByRole('button', { name: 'Tags Berlin, clear this filter' })).toBeTruthy();
+  });
+
+  it('counts the tags that are gone as the search says it', async () => {
+    server({ '/api/v1/me/tags': { total: 1, items: [berlin] }, ...refusing('/api/v1/search', [berlin], list([])) });
+    renderAt(`/search?keywords=treaties&userTagIds=${cuba.id}&userTagIds=${laos.id}&userTagIds=${berlin.id}`);
+    await screen.findByRole('button', { name: 'Search Without Them' });
+    expect(screen.getByRole('alert').textContent).toBe(
+      'This search filters by 2 tags that have been deleted or belong to someone else, so it finds nothing.',
     );
+  });
+
+  it('reads the tags again where the list still names one a teammate has deleted, and then offers to search without it (S42a)', async () => {
+    let tags = [berlin, cuba];
+    const reread = gate();
+    const fetch = server({
+      '/api/v1/me/tags': async () => {
+        if (tags.length === 1) await reread.opened;
+        return { total: tags.length, items: tags };
+      },
+      ...refusing('/api/v1/search', [berlin], list([item({ displayTitle: 'Telegram' })])),
+    });
+    const { router } = renderAt('/search?keywords=treaties');
+    await screen.findByRole('link', { name: 'Telegram' });
+    await screen.findByText('My Tags');
+    tags = [berlin];
+    await act(() => router.navigate({ to: '/search', search: { keywords: 'treaties', userTagIds: [cuba.id] } }));
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      'This search filters by a tag that has been deleted or belongs to someone else, so it finds nothing.',
+    );
+    // Which tag it is isn't known until the list is read, so no way on is offered that could be wrong.
+    expect(screen.getByRole('heading', { name: 'No Results' }).parentElement?.textContent).not.toContain('without it');
+    reread.open();
+    await userEvent.click(await screen.findByRole('button', { name: 'Search Without It' }));
+    expect(await screen.findByRole('link', { name: 'Telegram' })).toBeTruthy();
+    expect(urls(fetch).filter((url) => url === '/api/v1/me/tags')).toHaveLength(2);
+  });
+
+  it('sends the reader to the Tags filter where which tag is gone can’t be known', async () => {
+    const answers = refusing('/api/v1/search', [], list([]));
+    for (const unknowable of [{ '/api/v1/me/tags': new ProblemAnswer(503, 'NOT_READY', 'Try again.') }, { '/api/v1/me': { ...me, userData: false } }]) {
+      server({ ...answers, ...unknowable });
+      renderAt(`/search?keywords=treaties&userTagIds=${cuba.id}`);
+      expect(await screen.findByText('Clear the Tags filter to search without it.')).toBeTruthy();
+      expect(screen.queryByRole('button', { name: 'Search Without It' })).toBeNull();
+      expect(screen.getByRole('button', { name: 'Tags 1 tag, clear this filter' })).toBeTruthy();
+      cleanup();
+    }
   });
 
   it('draws a row’s tags, the first three the user’s tags name, as the Mac’s ◆ chips', async () => {

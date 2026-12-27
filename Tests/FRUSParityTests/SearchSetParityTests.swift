@@ -75,6 +75,23 @@ import Testing
             (saved, "SavedSearchesView", "savedSearches.row.rename", "Rename", "savedSearches", "rename: 'Rename'"),
             (saved, "SavedSearchesView", "savedSearches.row.delete", "Delete", "savedSearches", "delete: 'Delete'"),
             (saved, "SavedSearchesView", "savedSearches.row.new", "NEW", "savedSearches", "newBadge: 'NEW'"),
+            // The question before one is deleted (L174), which names it, or asks "Delete Saved Search?" of one with no name, and
+            // says which smart collections it supplies.
+            (questions, "DeleteQuestion", "savedSearches.delete.title", "Delete Saved Search?", "savedSearches",
+             "deleteTitle: (name: string) => (name.trim() === '' ? 'Delete Saved Search?' :"),
+            (questions, "DeleteQuestion", "settings.delete.title.named %@", "Delete “%@”?", "savedSearches", "`Delete “${name.trim()}”?`),"),
+            (questions, "DeleteQuestion", "savedSearches.delete.smartCollection %@",
+             "This search supplies the documents for the smart collection “%@”, which will have none without it.", "savedSearches",
+             "`This search supplies the documents for the smart collection “${name}”, which will have none without it.`,"),
+            (questions, "DeleteQuestion", "savedSearches.delete.smartCollections.many",
+             "This search supplies the documents for %@ smart collections, which will have none without it.", "savedSearches",
+             "`This search supplies the documents for ${count.toLocaleString('en-US')} smart collections, which will have none without it.`,"),
+            // The app's other devices lose it too. Nothing syncs from this server, and a team's other members lose it: the web
+            // says what goes and what stays, a team's page for everyone (`spaces.teams`).
+            (questions, "DeleteQuestion", "settings.delete.message.syncs", "The app deletes it on your other devices too, once they sync.",
+             "savedSearches", "deleteMessage: 'The saved search is deleted. The documents it finds are not.'"),
+            (questions, "DeleteQuestion", "common.delete", "Delete", "savedSearches", "deleteConfirm: 'Delete'"),
+            (questions, "DeleteQuestion", "common.cancel", "Cancel", "savedSearches", "deleteCancel: 'Cancel'"),
             (sheet, "SearchSheet", "search.corpus.save", "Save as Working Corpus…", "corpora", "save: 'Save as Working Corpus…'"),
             (sheet, "SearchSheet", "search.corpus.save.help", "Save these results as a named working corpus you can search inside later",
              "corpora", "saveHelp: 'Save these results as a named working corpus you can search inside later'"),
@@ -203,6 +220,31 @@ import Testing
             #expect(format.source.contains(format.line), "\(format.file) holds \(format.line)")
             #expect(blocks[format.block]?.contains(format.web) == true, "copy.ts's \(format.block) block holds \(format.web)")
         }
+    }
+
+    /// The question before a saved search is deleted (L174, the web's since S42a): a row's Delete only asks, and the question
+    /// names the collections linked to the search as their list does, one by its name, with the comma after it set inside its
+    /// quotation mark, and several by how many.
+    @Test func theQuestionBeforeASavedSearchGoesIsTheApps() throws {
+        NoteViewParityTests.expect(try Self.app("Search/SavedSearchesView.swift"), holds: [
+            "deleting.ask(.about(search, in: modelContext), of: search.id)",
+            ".asksToDelete(row: search.id, $deleting) {",
+        ], file: "SavedSearchesView.swift")
+        NoteViewParityTests.expect(try Self.app("Settings/DeleteQuestion.swift"), holds: [
+            "#Predicate { $0.savedSearchId == id }",
+            "smartCollections: linked.map { CollectionEditorNaming.listName(savedName: $0.name) })",
+            #"if smartCollections.count == 1, let collection = smartCollections.first { parts.append(SemanticMapPlateScope.insideQuotes(String(format: String( localized: "savedSearches.delete.smartCollection %@","#,
+            "let shown = name.trimmingCharacters(in: .whitespacesAndNewlines) guard !shown.isEmpty else { return unnamed }",
+        ], file: "DeleteQuestion.swift")
+        NoteViewParityTests.expect(try Self.server("Sources/FRUSLightAPI/Collections.swift"), holds: [
+            "listName = CollectionEditorNaming.listName(savedName: collection.name)",
+            "savedSearchId = collection.savedSearchId?.uuidString",
+        ], file: "Collections.swift")
+        NoteViewParityTests.expect(try Self.web("search/SavedSearches.tsx"), holds: [
+            "onClick={() => { setFailure(null); setDeleting(item); }}",
+            "supplies={(collections ?? []).filter((collection) => collection.savedSearchId === deleting.id).map((collection) => collection.listName)}",
+            "only === undefined ? undefined : supplies.length === 1 ? insideQuotes(words.deleteCollection(only)) : words.deleteCollections(supplies.length);",
+        ], file: "SavedSearches.tsx")
     }
 
     /// The lists' orders, as the app's queries sort them and the server's routes sort them: saved

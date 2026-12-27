@@ -172,6 +172,7 @@ export const copy = {
     /** What the app's words call the reader's own, where a team's page has every member's (`shell/space.ts`'s `whose`). */
     teams: {
       userWritten: 'The team’s',
+      savedSearchDeleteMessage: 'The saved search is deleted for everyone in the team. The documents it finds are not.',
       includeNotes: 'Include the team’s research notes',
       nativeHint:
         'Shares an editable copy of this collection: its documents, settings, sections, prose and headnotes, each headnote named by who wrote it. Recipients open it in FRUS Explorer and download any volumes they don’t have. The team’s research notes stay private unless you include them above.',
@@ -243,11 +244,18 @@ export const copy = {
             ? 'Unknown tag'
             : `${unknown.toLocaleString('en-US')} unknown tags`,
     },
-    /** What such a search says in place of its results, as the kit's `DeletedTagCopy.emptyResult` does, with the way on: the web's own. */
+    /**
+     * What such a search says in place of its results, as the kit's `DeletedTagCopy.emptyResult` does, and the button under
+     * it, `searchWithout`, which leaves the tag out of this run alone (S42a). Where a page has no button for it, the way on
+     * is the web's own.
+     */
     unknownTags: (count: number) =>
       count === 1
-        ? 'This search filters by a tag that has been deleted or belongs to someone else, so it finds nothing. Clear the Tags filter to search without it.'
-        : `This search filters by ${count.toLocaleString('en-US')} tags that have been deleted or belong to someone else, so it finds nothing. Clear the Tags filter to search without them.`,
+        ? 'This search filters by a tag that has been deleted or belongs to someone else, so it finds nothing.'
+        : `This search filters by ${count.toLocaleString('en-US')} tags that have been deleted or belong to someone else, so it finds nothing.`,
+    searchWithout: (count: number) => (count === 1 ? 'Search Without It' : 'Search Without Them'),
+    clearUnknownTags: (count: number) =>
+      count === 1 ? 'Clear the Tags filter to search without it.' : 'Clear the Tags filter to search without them.',
     /** A row's tags, the web's name for the list of the Mac's ◆ chips. */
     rowTags: 'Your tags',
     /**
@@ -358,7 +366,9 @@ export const copy = {
    * Saved searches (S17e), in the words of the Mac's Save Search sheet (`SaveSearchSheet`), its toolbar's two
    * bookmark buttons and its Saved Searches sheet (`SavedSearchesView`), with the NEW capsule and "+N since last
    * run". The sheet's empty line, which names the Mac's bookmark button, and the line for what a Mac's saved
-   * search sets that a recall here runs without, are the web's own.
+   * search sets that a recall here runs without, are the web's own. The question before one is deleted (S42a) is the
+   * app's (`DeleteQuestion.savedSearch(named:smartCollections:)`), but for its first sentence: the app's says that the
+   * reader's other devices lose the search too, once they sync, and here it's a team's other members (`spaces.teams`).
    */
   savedSearches: {
     save: 'Save this search',
@@ -381,6 +391,16 @@ export const copy = {
     renameSave: 'Save',
     renameCancel: 'Cancel',
     delete: 'Delete',
+    /** A search with no name, as a rename can leave one, isn't named. */
+    deleteTitle: (name: string) => (name.trim() === '' ? 'Delete Saved Search?' : `Delete “${name.trim()}”?`),
+    deleteMessage: 'The saved search is deleted. The documents it finds are not.',
+    /** What it supplies, one smart collection by its name and several by how many. */
+    deleteCollection: (name: string) =>
+      `This search supplies the documents for the smart collection “${name}”, which will have none without it.`,
+    deleteCollections: (count: number) =>
+      `This search supplies the documents for ${count.toLocaleString('en-US')} smart collections, which will have none without it.`,
+    deleteConfirm: 'Delete',
+    deleteCancel: 'Cancel',
     newBadge: 'NEW',
     fresh: (count: number) => `+${count.toLocaleString('en-US')} since last run`,
     notRecalled: (names: readonly string[]) => `Runs here without what only the Mac’s search sets: ${names.join(', ')}.`,

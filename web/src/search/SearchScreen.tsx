@@ -18,11 +18,12 @@
 // for Keywords. Since S27e the list on screen is held and searched within, as the app's Search Within These Results
 // holds one: words found in a Meaning list, or a keyword list or a browse ranked by a question, each the kit's on the
 // server, under the row that names the list, with its Swap and its way back; and under a keyword search that found
-// nothing, the app's Semantic matches (experimental), the nearest by meaning across the whole series.
+// nothing, the app's Semantic matches (experimental), the nearest by meaning across the whole series. Since S42a a person is
+// chosen in the filters by any spelling of their name, and a search by a tag that is gone offers to run without it.
 import { useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query';
 import { getRouteApi, Link } from '@tanstack/react-router';
 import { type FormEvent, type ReactNode, type RefObject, useEffect, useEffectEvent, useId, useMemo, useRef, useState } from 'react';
-import { ApiError } from '../api/client';
+import { ApiError, errorMessage } from '../api/client';
 import { concordanceQuery, inspectQuery, searchQuery, timelineQuery, volumesQuery } from '../api/endpoints';
 import { meaningQuery, type MeaningSearchResult, serverStatusQuery } from '../api/meaning';
 import { heldQuery, type LayerDirection, layerQuery, type LayeredSearchResult, type LayerSummary } from '../api/searchWithin';
@@ -59,7 +60,8 @@ import {
   searchFields,
   type SearchState,
 } from './searchState';
-import { rowChipLimit, searchFailure, tagChips, tagFilterLabel } from './tagRules';
+import { refusedForTag, rowChipLimit, tagChips, tagFilterLabel, unknownTags } from './tagRules';
+import { UnknownTagsRefusal } from './UnknownTags';
 import { noteFocus } from '../shell/focus';
 import { HeldButton } from '../shell/HeldButton';
 import { useDocumentTitle } from '../shell/useDocumentTitle';
@@ -294,6 +296,17 @@ export function SearchScreen() {
   /** Leaves the working corpus from its banner, which goes: the box takes the focus, as it does where a filter's token goes (S36c). */
   function leaveTheCorpus() {
     update({ workingCorpusId: undefined });
+    setBoxFocus((count) => count + 1);
+  }
+
+  /**
+   * Runs the search without the tags this space doesn't have, as the app's Search Without It does (L174): this run alone, for
+   * a saved search keeps them. The button goes with the refusal, and the box takes the focus, as where a filter's token goes.
+   */
+  function searchWithoutUnknownTags() {
+    const gone = new Set(unknownTags(state.userTagIds ?? [], userTags));
+    const left = (state.userTagIds ?? []).filter((id) => !gone.has(id));
+    update({ userTagIds: left.length > 0 ? left : undefined });
     setBoxFocus((count) => count + 1);
   }
 
@@ -541,6 +554,7 @@ export function SearchScreen() {
             held={held !== undefined}
             offersFallback={offersMeaning && !held}
             onSearchLibrary={searchTheLibrary}
+            onSearchWithout={searchWithoutUnknownTags}
             onBack={leaveTheList}
             reviewed={reviewed}
             checklist={
@@ -1114,6 +1128,7 @@ function Results({
   held,
   offersFallback,
   onSearchLibrary,
+  onSearchWithout,
   onBack,
   narrowedFrom,
   onReading,
@@ -1138,6 +1153,8 @@ function Results({
   offersFallback: boolean;
   /** A layer that found nothing: its words searched across the whole library, or the way back to the list. */
   onSearchLibrary: () => void;
+  /** Runs a search refused for its tags without those this space doesn't have (S42a). */
+  onSearchWithout: () => void;
   onBack: () => void;
   /** The count the last facet narrowed from, while the panel shows it. */
   narrowedFrom: number | undefined;
@@ -1242,13 +1259,14 @@ function Results({
           <p className="caption">{copy.search.overCapGuidance}</p>
         </div>
       )}
-      {failed && (
-        <p className="error" role="alert">
-          {error instanceof ApiError && error.code === 'INDEX_NOT_READY'
-            ? copy.search.notReady(error.problem?.detail ?? '')
-            : searchFailure(error, state.userTagIds, userTags)}
-        </p>
-      )}
+      {failed &&
+        (refusedForTag(error) ? (
+          <UnknownTagsRefusal tagIds={state.userTagIds ?? []} tags={userTags} onSearchWithout={onSearchWithout} />
+        ) : (
+          <p className="error" role="alert">
+            {error instanceof ApiError && error.code === 'INDEX_NOT_READY' ? copy.search.notReady(error.problem?.detail ?? '') : errorMessage(error)}
+          </p>
+        ))}
       {list && !failed && (
         <>
           {checklist && list.total > 0 && hidden > 0 && shownTotal === 0 ? (
