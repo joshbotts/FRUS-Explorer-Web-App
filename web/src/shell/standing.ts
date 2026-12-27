@@ -23,7 +23,7 @@ export type Standing =
   /** At a team's address, when what says whose it is could not be read. */
   | { kind: 'unread'; error: unknown };
 
-/** How often a team's page in view asks whether its reader is still in the team, and in what role, in milliseconds. */
+/** How often a page in view that shows what a team has asks whether its reader is still in the team, and in what role, in milliseconds. */
 const askingAgain = 60_000;
 
 /** The list of the teams the person is in, asked for once it is known that the server can have any; `followed`, again and again. */
@@ -33,6 +33,16 @@ function useTeamList(entered: boolean, followed = false) {
   const hasTeams = me.data?.userData === true && me.data.auth !== 'none';
   const list = useQuery({ ...spacesQuery, enabled: entered && hasTeams, refetchInterval: followed ? askingAgain : false });
   return { me, hasTeams, list };
+}
+
+/**
+ * Has a page of the reader's own space ask, as a team's page does, whether they are still in their teams, where it `hasShown`
+ * anything of one that they are in (S39c), which is to go from it once they aren't: again and again in view, and at once on a
+ * page whose list of their teams is a minute old. The list goes out of date here as it does elsewhere: a query has the options it
+ * was last given by any that reads it, and a page the browser kept whole reads again whatever goes out of date (leaving.ts).
+ */
+export function useTeamsAskedAgain(hasShown: boolean): void {
+  useQuery({ ...spacesQuery, enabled: hasShown, refetchInterval: askingAgain });
 }
 
 /** Whether the person works in more spaces than their own, as far as this page knows: at a team's address they do. */

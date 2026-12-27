@@ -13,7 +13,7 @@ import { meQuery } from '../api/userData';
 import { copy } from '../copy';
 import { resetPreferences } from '../settings/preferences';
 import { browser } from '../shell/leaving';
-import { said } from '../test/access';
+import { hearing, said } from '../test/access';
 import { gate } from '../test/held';
 import { me, noteSummary } from '../test/notes';
 import { preferences } from '../test/research';
@@ -368,6 +368,96 @@ describe('what the rail shows of a team', () => {
     expect(reads).toBe(asked);
   });
 
+  it('goes from a page left in view within a minute of the reader’s being taken out, and a line says why (S39c)', async () => {
+    let spaces: unknown = { spaces: [berlin, cuba] };
+    const fetch = stubServer({ ...answers, '/api/v1/me/spaces': () => spaces, [teamNotes]: () => answer(berlins, cubas) });
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    renderAt(`/doc/${volume}/d1?rail=research`, { askSession: true });
+    const toggle = await section('Cuba Desk');
+    const count = (path: string) => asked(fetch).filter((line) => line.endsWith(path)).length;
+    const minute = () => act(() => vi.advanceTimersByTimeAsync(60_000));
+    const lines = () => screen.queryAllByText(/^You’re no longer in/).map((line) => line.textContent);
+    // Its notes aren't asked for again, only whether they may still be here, by which nothing the reader has open moves.
+    await minute();
+    expect([count('/me/spaces'), count('/team-notes'), lines()]).toEqual([2, 1, []]);
+    expect(await section('Cuba Desk')).toBe(toggle);
+    // Nor that while the page is out of view.
+    const inView = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    await minute();
+    expect(count('/me/spaces')).toBe(2);
+    inView.mockRestore();
+    // A list that can't be read takes nothing away.
+    spaces = new ProblemAnswer(500, 'INTERNAL', 'Fault.');
+    await minute();
+    expect(screen.getByText('The blockade.')).toBeTruthy();
+    within(rows(toggle)[0]!).getByRole('link').focus();
+    spaces = { spaces: [berlin] };
+    await minute();
+    expect(screen.queryByText('The blockade.')).toBeNull();
+    expect(lines()).toEqual(['You’re no longer in Cuba Desk, so its notes aren’t shown here.']);
+    expect(document.activeElement).toBe(await section('Berlin Desk'));
+    // Put back in it, they have them again, and no line.
+    spaces = { spaces: [berlin, cuba] };
+    await minute();
+    expect([screen.queryByText('The blockade.') !== null, lines()]).toEqual([true, []]);
+    // Out of both, they are someone in no team, who asks for nothing more.
+    spaces = { spaces: [] };
+    await minute();
+    expect([screen.queryByText('The wall.'), lines().length]).toEqual([null, 2]);
+    const before = [count('/me/spaces'), count('/team-notes')];
+    await minute();
+    expect([count('/me/spaces'), count('/team-notes')]).toEqual(before);
+  });
+
+  it('is said once to have gone, by a dialog open over the rail if there is one (S39c)', async () => {
+    let spaces = [berlin, cuba];
+    stubServer({ ...answers, '/api/v1/me/spaces': () => ({ spaces }), '/api/v1/me/tags': { total: 0, items: [] }, [teamNotes]: answer(berlins, cubas) });
+    renderAt(`/doc/${volume}/d1?rail=research`, { askSession: true });
+    await section('Cuba Desk');
+    const heard = hearing();
+    spaces = [berlin];
+    comeBackLater();
+    await waitFor(() => expect(said()).toBe(copy.teamNotes.gone('Cuba Desk')));
+    fireEvent.click(within(await rail()).getByRole('button', { name: 'Tags' }));
+    fireEvent.click(await within(await rail()).findByRole('button', { name: copy.research.addTag }));
+    expect((await screen.findByRole('dialog')).contains(screen.getByText(copy.teamNotes.gone('Cuba Desk')))).toBe(false);
+    spaces = [];
+    comeBackLater();
+    await waitFor(() => expect(said()).toBe(copy.teamNotes.gone('Berlin Desk')));
+    expect(heard).toEqual([copy.teamNotes.gone('Cuba Desk'), copy.teamNotes.gone('Berlin Desk')]);
+  });
+
+  it('is named there as the page had it last', async () => {
+    let spaces = [cuba];
+    let given = answer(cubas);
+    stubServer({ ...answers, '/api/v1/me/spaces': () => ({ spaces }), [teamNotes]: () => given });
+    renderAt(`/doc/${volume}/d1?rail=research`, { askSession: true });
+    await section('Cuba Desk');
+    given = answer({ ...cubas, name: 'Havana Desk' });
+    comeBack();
+    await section('Havana Desk');
+    spaces = [];
+    comeBackLater();
+    expect(await screen.findByText(copy.teamNotes.gone('Havana Desk'))).toBeTruthy();
+  });
+
+  it.each([
+    ['none of the reader’s teams has a note', [berlin, cuba], 1],
+    ['the reader is in no team', [], 0],
+  ])('has nothing asked for on a clock where %s', async (_where, spaces, reads) => {
+    const fetch = stubServer({ ...answers, '/api/v1/me/spaces': { spaces }, [teamNotes]: answer() });
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    renderAt(`/doc/${volume}/d1?rail=research`, { askSession: true });
+    await rail();
+    await act(() => vi.advanceTimersByTimeAsync(1_000));
+    // Every page asks whether the server is ready.
+    const ofTeams = () => asked(fetch).filter((line) => !line.endsWith('/readyz'));
+    const before = ofTeams();
+    expect(before.filter((line) => line.endsWith('/team-notes'))).toHaveLength(reads);
+    await act(() => vi.advanceTimersByTimeAsync(180_000));
+    expect(ofTeams()).toEqual(before);
+  });
+
   it('is what the last answer has of the teams the reader is in, and no other’s', async () => {
     let given = answer(berlins, cubas);
     // A team the list doesn't have, one just joined, waits for the list, which the header's switcher has it from.
@@ -507,6 +597,21 @@ describe('on a page the browser kept whole and brings back, what the reader’s 
     expect(gone()).toBe(false);
     await settle();
     expect(reads()).toBe(2);
+  });
+
+  it('has a line in its place where they were taken out of a team meanwhile, the list of their teams being read again too (S39c)', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    await open();
+    await section('Cuba Desk');
+    // In view for a while, by which the rail, which says how long ago each note was changed, is what was drawn last.
+    await act(() => vi.advanceTimersByTimeAsync(130_000));
+    await page('pagehide');
+    [spaces, given] = [() => ({ spaces: [berlin] }), () => answer(berlins)];
+    const gone = watchFor('The blockade.');
+    await page('pageshow');
+    await waitFor(() => expect(drawn()).toBe(true));
+    expect(await screen.findByText(copy.teamNotes.gone('Cuba Desk'))).toBeTruthy();
+    expect(gone()).toBe(false);
   });
 
   it.each([

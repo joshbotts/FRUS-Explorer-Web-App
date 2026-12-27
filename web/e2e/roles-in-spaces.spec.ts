@@ -146,11 +146,13 @@ test.describe('a viewer of a team', () => {
     /\|button\.\|submit\|/,
     /\|div\.checklist-strip\|/,
     /\|div\.visit-toolbar\|[^|]*\|Export packet$/,
-    // And what the tests' volumes have too little for: a chart, a timeline, an administration, a document they name and don't hold.
+    // And what the tests' volumes have too little for: a chart, a timeline, an administration, a person to compare, since an index
+    // made again after a correction to one has none of the synthetic export's, a document they name and don't hold.
     /^\/analytics\/.*\|(?:Figure|Chart data) \(\w+\)…$/,
     /^\/analytics\/.*\|(?:References made|Administration)$/,
+    /^\/analytics\/people\|.*\|fieldset\.segmented\|(?:Raw count|% of documents)$/,
     /\|fieldset\.pane-picker\|/,
-    /\|button\.scope-picker-choice\|.*\(no volumes yet\)$/,
+    /\|button\.scope-picker-choice\|.*(?:\(no volumes yet\)|— none(?: indexed(?: yet)?)?)$/,
     /\|button\.graph-open\|/,
     /\|div\.graph-actions\|[^|]*\|View Document$/,
   ];

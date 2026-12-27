@@ -5836,6 +5836,14 @@ button.note-row[aria-current='true'] {
   white-space: pre-wrap;
 }
 
+/* Where a team's notes were, once the reader is in the team no longer (S39c). */
+.team-notes-gone {
+  margin: 0;
+  padding: 0.5rem 0;
+  border-top: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+
 /* The figure after a name written from right to left would be drawn on the name's far side. */
 .team-note-by strong,
 .rail-section[data-team] .badge {

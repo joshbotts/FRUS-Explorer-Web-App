@@ -3,14 +3,14 @@
 // notes, by keyboard and with axe: each team's under its name, each note with its writer, a long one opened, a section folded
 // and left so. A note's link opens it in the team's space, in view and focused, on a phone's width as well, and Back returns
 // to where the reader was: on a page the browser kept whole, to the note's link, where it stood; and on one it loads again, to
-// the document with its rail open. A team that goes while a reader has its note open takes its notes from their rail: on Back
-// to a page loaded again, and on Back to one kept whole, which has them at no frame that is drawn, and where the focus goes on.
-// (No route takes one member out of a team yet, S39c's; the server's tests and the rail's own do.) Names of any length, written
-// either way, stay within the rail. And Nell, in no team, sees none, and their browser asks for none.
+// the document with its rail open. A team the reader is in no longer, since it was deleted or they were taken out of it, takes
+// its notes from their rail: on Back to a page loaded again; on Back to one kept whole, which has them at no frame that is drawn;
+// and within a minute from one left in view (S39c). The last two say why, and the focus goes on there. Names of any length,
+// written either way, stay within the rail. And Nell, in no team, sees none, and their browser asks for none.
 // scripts/compose-smoke --e2e runs it with FRUS_E2E_TEAMS, on its server with accounts, under a path and at the root.
 import type { Browser, Page } from '@playwright/test';
 import { axeCheck } from './axe';
-import { as, deleteTeam, makeTeam, password, signIn, visitor } from './cast';
+import { as, deleteTeam, makeTeam, password, setRole, signIn, visitor } from './cast';
 import { expect, test, textIn } from './fixtures';
 import { tabTo } from './keyboard';
 import { getJSON, send } from './notes';
@@ -37,22 +37,24 @@ async function write(page: Page, root: string, bodyText: string): Promise<string
 
 /**
  * Does `what` with Bern Desk, a team made for one test, where `member` edits and Maren has written a note on the document, and
- * with what deletes it, which is done after if it wasn't.
+ * with what ends that: they are taken out of it, or it is deleted. It is deleted after in any case.
  */
-async function withATeamThatGoes(browser: Browser, baseURL: string | undefined, member: string, what: (goes: () => Promise<void>) => Promise<void>) {
+async function withATeamThatGoes(browser: Browser, baseURL: string | undefined, member: string, how: 'taken out' | 'deleted', what: (goes: () => Promise<void>) => Promise<void>) {
   const bern = await makeTeam(browser, baseURL, 'Bern Desk', { [member]: 'editor' });
   let there = true;
-  const goes = async () => {
+  const deleted = async () => {
     await deleteTeam(browser, baseURL, bern);
     there = false;
   };
   try {
     await as(browser, baseURL, 'maren', (page) => write(page, `api/v1/spaces/${bern}`, 'What the desk knew.'));
-    await what(goes);
+    await what(how === 'deleted' ? deleted : () => setRole(browser, baseURL, bern, member, null));
   } finally {
-    if (there) await goes();
+    if (there) await deleted();
   }
 }
+/** What stands where its notes did. */
+const whyGone = (page: Page) => textIn(rail(page), 'You’re no longer in Bern Desk, so its notes aren’t shown here.');
 
 const rail = (page: Page) => page.getByRole('complementary', { name: 'Research' });
 /** What opens and closes a team's notes in it. */
@@ -209,8 +211,8 @@ test('comes back to the note they opened, on a page the browser kept whole', asy
     await expect(link).toBeFocused();
     expect(await stands()).toBe(stood);
 
-    // From a note of a team that has gone meanwhile, the page is read again: the team's notes go, and the focus goes on.
-    await withATeamThatGoes(browser, baseURL, 'eli', async (goes) => {
+    // From a note of a team they have been taken out of meanwhile, the page is read again: its notes go, and the focus goes on.
+    await withATeamThatGoes(browser, baseURL, 'eli', 'taken out', async (goes) => {
       await page.goto(beside);
       await expect(section(page, 'Bern Desk')).toBeVisible();
       await settled(page);
@@ -220,7 +222,8 @@ test('comes back to the note they opened, on a page the browser kept whole', asy
       await page.goBack({ waitUntil: 'commit' });
       await expect(section(page, 'Bern Desk')).toHaveCount(0);
       await expectKept(page);
-      await expect(textIn(page.locator('body'), /Bern Desk|What the desk knew/)).toHaveCount(0);
+      await expect(textIn(page.locator('body'), /What the desk knew/)).toHaveCount(0);
+      await expect(whyGone(page)).toBeVisible();
       await expect(section(page, 'Oslo Desk')).toBeFocused();
       await expect(row(page, 'Who drafted the reply?')).toBeVisible();
       await expect(page.locator('html')).toHaveAttribute('data-first-drawn', 'without it');
@@ -236,7 +239,7 @@ test('shows none of the notes of a team that has gone, from then on', async ({ b
   const { page } = vida;
   const teams = async () => (await getJSON<{ teams: { name: string }[] }>(page, route)).teams.map((team) => team.name);
   try {
-    await withATeamThatGoes(browser, baseURL, 'vida', async (goes) => {
+    await withATeamThatGoes(browser, baseURL, 'vida', 'deleted', async (goes) => {
       await page.goto(beside);
       await expect(row(page, 'Who drafted the reply?')).toBeVisible();
       expect(await teams()).toEqual(['Bern Desk', 'Rome Desk']);
@@ -254,6 +257,30 @@ test('shows none of the notes of a team that has gone, from then on', async ({ b
       await page.goForward();
       await expect(page.getByRole('heading', { level: 1, name: 'You aren’t in this team' })).toBeVisible();
       await expect(textIn(page.locator('body'), /Bern Desk|What the desk knew/)).toHaveCount(0);
+      expect(vida.problems).toEqual([]);
+    });
+  } finally {
+    await vida.context.close();
+  }
+});
+
+test('takes the notes of a team they were taken out of from a page left in view within a minute, and says why', async ({ browser, baseURL }) => {
+  test.setTimeout(unhurried);
+  const vida = await visitor(browser, baseURL, 'vida');
+  const { page } = vida;
+  try {
+    await page.clock.install();
+    await withATeamThatGoes(browser, baseURL, 'vida', 'taken out', async (goes) => {
+      await page.goto(beside);
+      await row(page, 'What the desk knew.').getByRole('link', { name: 'Open in Bern Desk' }).focus();
+      await goes();
+      await page.clock.runFor(60_000);
+      await expect(whyGone(page)).toBeVisible();
+      await expect(textIn(page.locator('body'), /What the desk knew/)).toHaveCount(0);
+      await expect(section(page, 'Rome Desk')).toBeFocused();
+      await expect(row(page, 'Who drafted the reply?')).toBeVisible();
+      await settled(page);
+      await axeCheck(page);
       expect(vida.problems).toEqual([]);
     });
   } finally {
