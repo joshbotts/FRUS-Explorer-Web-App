@@ -489,9 +489,9 @@ describe('on a page the browser kept whole and brings back, what the reader’s 
   it.each([
     ['', true],
     [', though the browser says there is no network, as there needn’t be to a server on the reader’s own machine', false],
-  ])('is read again before any of it is drawn%s, and waited for five seconds at most', async (_where, online) => {
+  ])('is read again, once, before any of it is drawn%s', async (_where, online) => {
     await open();
-    expect(await section('Cuba Desk')).toBeTruthy();
+    await section('Cuba Desk');
     if (!online) act(() => void window.dispatchEvent(new Event('offline')));
     // Taken out of Cuba Desk, on its own page, and back.
     const again = gate();
@@ -507,20 +507,15 @@ describe('on a page the browser kept whole and brings back, what the reader’s 
     expect(gone()).toBe(false);
     await settle();
     expect(reads()).toBe(2);
-    // From a server that doesn't answer, it is drawn as it was, as any page is.
-    given = () => new Promise(() => {});
-    await page('pagehide');
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-    await page('pageshow');
-    await act(() => vi.advanceTimersByTimeAsync(4_900));
-    expect(drawn()).toBe(false);
-    await act(() => vi.advanceTimersByTimeAsync(200));
-    expect(drawn()).toBe(true);
   });
 
-  it('is what the list of their teams leaves of it where the notes are slow to come, since all else is read again meanwhile', async () => {
+  it.each([
+    ['', true],
+    [', though the browser says there is no network, which the list of their teams waits for', false],
+  ])('has gone from it where it is slow to come and the page is drawn without, after five seconds, and comes back once it is there%s', async (_where, online) => {
     await open();
-    await section('Cuba Desk');
+    within(rows(await section('Cuba Desk'))[0]!).getByRole('link').focus();
+    if (!online) act(() => void window.dispatchEvent(new Event('offline')));
     const before = asked(fetch).length;
     await page('pagehide');
     spaces = () => ({ spaces: [berlin] });
@@ -531,13 +526,48 @@ describe('on a page the browser kept whole and brings back, what the reader’s 
     await page('pageshow');
     await act(() => vi.advanceTimersByTimeAsync(4_900));
     expect(drawn()).toBe(false);
+    // It is asked for first of all but who is reading, and all else beside it.
     const since = asked(fetch).slice(before);
-    // The notes first of all but who is reading, since the page waits for them.
     expect(since.slice(0, 3)).toEqual(['GET /api/v1/auth/session', 'GET /api/v1/me', `GET ${teamNotes}`]);
-    expect(since).toEqual(expect.arrayContaining(['GET /api/v1/me/spaces', `GET ${own('d1', 'notes')}`]));
+    if (online) expect(since).toEqual(expect.arrayContaining(['GET /api/v1/me/spaces', `GET ${own('d1', 'notes')}`]));
     await act(() => vi.advanceTimersByTimeAsync(200));
     expect(drawn()).toBe(true);
-    expect(screen.getByText('The wall.')).toBeTruthy();
+    expect(screen.queryByText('The wall.')).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Notes' }));
+    vi.useRealTimers();
+    await act(async () => again.open());
+    expect(await section('Berlin Desk')).toBeTruthy();
+    expect(gone()).toBe(false);
+  });
+
+  it.each([
+    ['is slow to say', () => new Promise(() => {}), 5_000],
+    ['can’t say yet', () => new ProblemAnswer(503, 'NOT_READY', 'Starting.'), 0],
+    ['won’t say', () => new ProblemAnswer(403, 'HOST_NOT_ALLOWED', 'This server is at http://localhost:8080.'), 0],
+  ])('has gone from a page drawn because the server %s who is reading, until it is read again', async (_how, unsaid, after) => {
+    await open();
+    await section('Cuba Desk');
+    await page('pagehide');
+    who = unsaid;
+    given = () => new ProblemAnswer(503, 'USER_DATA_UNAVAILABLE', 'Busy.');
+    const gone = watchFor('The blockade.');
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const wait = (time: number) => act(() => vi.advanceTimersByTimeAsync(time));
+    await page('pageshow');
+    if (after > 0) await wait(after - 100);
+    expect(drawn()).toBe(false);
+    await wait(200);
+    expect(drawn()).toBe(true);
+    expect(screen.queryByText('The wall.')).toBeNull();
+    given = () => answer(berlins);
+    comeBack();
+    await wait(100);
+    expect(screen.queryByText('The wall.')).toBeTruthy();
+    // And stays, each time that the server is asked again who is reading.
+    const read = reads();
+    await wait(10_000);
+    expect(screen.queryByText('The wall.')).toBeTruthy();
+    expect(reads()).toBe(read);
     expect(gone()).toBe(false);
   });
 
@@ -585,9 +615,11 @@ describe('on a page the browser kept whole and brings back, what the reader’s 
     expect(gone()).toBe(false);
   });
 
-  it('is drawn as it was five seconds after the page last came back, where nothing is answered', async () => {
+  it('holds the page back for five seconds from when it last came back, where nothing is answered, with the reader where they were in it until then', async () => {
     await open();
-    who = () => new Promise(() => {});
+    const link = within(rows(await section('Cuba Desk'))[0]!).getByRole('link');
+    link.focus();
+    [who, given] = [() => new Promise(() => {}), () => new Promise(() => {})];
     await page('pagehide');
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     await page('pageshow');
@@ -596,6 +628,7 @@ describe('on a page the browser kept whole and brings back, what the reader’s 
     await page('pageshow');
     await act(() => vi.advanceTimersByTimeAsync(4_900));
     expect(drawn()).toBe(false);
+    expect(document.activeElement).toBe(link);
     await act(() => vi.advanceTimersByTimeAsync(200));
     expect(drawn()).toBe(true);
   });
@@ -620,6 +653,24 @@ describe('on a page the browser kept whole and brings back, what the reader’s 
     await settle();
     expect(reload).not.toHaveBeenCalled();
     expect(client.getQueryData(meQuery.queryKey)?.userId).toBe(vida.id);
+  });
+
+  it('doesn’t have the page drawn by the five seconds in which someone else is known to be reading, for whom it is loaded anew', async () => {
+    const reload = vi.spyOn(browser, 'reload').mockImplementation(() => {});
+    await open();
+    await section('Cuba Desk');
+    await page('pagehide');
+    const slow = gate();
+    who = () => slow.opened.then(() => ({ ...eli, userId: vida.id, displayName: vida.name }));
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    await page('pageshow');
+    await act(() => vi.advanceTimersByTimeAsync(4_999));
+    // The five seconds are gone, and the answer is there before the page is told of what has gone from it.
+    act(() => void vi.advanceTimersToNextTimer());
+    await act(async () => slow.open());
+    expect(reload).toHaveBeenCalledOnce();
+    await act(() => vi.advanceTimersByTimeAsync(100));
+    expect(drawn()).toBe(false);
   });
 
   it('is not asked for once someone else is reading, for whom the page is loaded anew at once', async () => {

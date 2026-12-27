@@ -282,20 +282,36 @@ describe('an address that names a note', () => {
     expect(await screen.findByText(copy.teamNotes.notHere)).toBeTruthy();
   });
 
-  it('says so of one that another member deletes once the reader is at it, and has read it, and gives them that with the page where it stands', async () => {
+  it.each([
+    ['as the page loaded', 0],
+    ['on Back, in a list read not a minute before', 1],
+    ['on Back, in a list older than that, which has it still once it is read again', 2],
+  ])('says so of one, found %s, that another member deletes once the reader has read it, and gives them that with the page where it stands', async (_when, minutes) => {
     let items = [one, two];
-    stubServer({ ...toOpen, [theirs('d1', 'notes')]: () => list('d1', items) });
-    renderAt(at(two.id), { askSession: true });
+    let answered = Promise.resolve();
+    stubServer({ ...toOpen, [theirs('d1', 'notes')]: () => answered.then(() => list('d1', items)) });
+    const page = renderAt(at(two.id), { askSession: true });
     await takenTo('The wall');
+    if (minutes > 0) {
+      await goTo(page, 'd2');
+      if (minutes > 1) later();
+      await goBack(page);
+      await takenTo('The wall');
+      await settle();
+    }
+    const before = [...shown];
     fireEvent.click(await within(await editor('The wall')).findByRole('button', { name: 'Discard' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     await takenTo('The wall');
-    items = [one];
+    const again = gate();
+    [items, answered] = [[one], again.opened];
     comeBackLater();
+    await settle();
+    await act(async () => again.open());
     const line = await screen.findByText(copy.teamNotes.notHere);
     await waitFor(() => expect(document.activeElement).toBe(line));
     // They may have scrolled on meanwhile.
-    expect(shown).toHaveLength(1);
+    expect(shown).toEqual(before);
   });
 
   it('brings into view the note of another address on the same document, though they were taken to one there', async () => {
@@ -323,7 +339,7 @@ describe('an address that names a note', () => {
     await act(async () => again.open());
     const line = await screen.findByText(copy.teamNotes.notHere);
     await waitFor(() => expect(document.activeElement).toBe(line));
-    expect(shown).toEqual([named]);
+    expect(shown).toEqual([named, line]);
   });
 
   it.each([
@@ -345,8 +361,7 @@ describe('an address that names a note', () => {
     comeBackLater();
     await row('The blockade');
     await waitFor(() => expect(document.activeElement).toBe(items.includes(two) ? screen.getByRole('button', { name: /^The wall/ }) : screen.getByText(copy.teamNotes.notHere)));
-    // Brought into view where they were taken first, to the note in the list kept from before if it was in that.
-    expect(shown.map((element) => element.isConnected)).toEqual([!kept.includes(two)]);
+    expect(shown.at(-1)).toBe(document.activeElement);
   });
 
   it('says nothing is missing from a list kept from before until it is read again', async () => {

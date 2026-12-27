@@ -112,6 +112,9 @@ let timesGone = 0;
 /** Whether a query's answer is what the reader's teams have, shown in their own space beside what is theirs. */
 const ofTeams = ({ meta }: Query) => meta?.ofTeams === true;
 
+/** Until the screens are told of what the queries have come to, which is in a task of its own, queued as they came to it. */
+const screensTold = () => new Promise<void>((next) => setTimeout(next));
+
 /**
  * Reads again what the page shows of its reader's teams, which it waits for before any of it is drawn, since they may be in one
  * no longer (S40a). Someone in no team has nothing to wait for. Only the last asking may call for it: one from before the page
@@ -121,8 +124,13 @@ async function readOfTeams(client: QueryClient): Promise<void> {
   // A first reading still on its way as the page was left would answer for this one, with what they were in then.
   void client.cancelQueries({ predicate: ofTeams });
   await client.refetchQueries({ type: 'active', predicate: ofTeams });
-  // The screens are told of an answer in a task of its own, queued as it came.
-  await new Promise((next) => setTimeout(next));
+  await screensTold();
+}
+
+/** Takes that from the page instead, to be read anew, where the page is to be drawn before it has been read again. */
+async function dropOfTeams(client: QueryClient): Promise<void> {
+  void client.resetQueries({ predicate: ofTeams });
+  await screensTold();
 }
 
 /**
@@ -131,8 +139,8 @@ async function readOfTeams(client: QueryClient): Promise<void> {
  * be reading, everything on it is read again but what never goes out of date, as a pass over the index that the reader asked
  * for, and it is drawn once what it shows of their teams' is there (`readOfTeams`); for anyone else, or no one, it is loaded
  * anew, since nothing on it is theirs, nor is what the tab keeps, which a sign-out in another tab leaves there. A server that
- * can't say leaves it as it was, and so does one that hasn't said in some seconds, and the page goes on asking until it does, or
- * says that it won't.
+ * can't say leaves it as it was, but without what it showed of their teams' (`dropOfTeams`), and so does one that hasn't said, or
+ * hasn't given that, in some seconds; and the page goes on asking who is reading until it is told, or told that it won't be.
  */
 async function broughtBack(client: QueryClient): Promise<void> {
   const [time, signed] = [timesGone, signings()];
@@ -141,12 +149,17 @@ async function broughtBack(client: QueryClient): Promise<void> {
   const goneAgain = () => time !== timesGone;
   // Someone who signs in or out on it meanwhile has it hold nothing of its last reader's, whatever is said of them later.
   const signedSince = () => signed !== signings();
-  const late = setTimeout(() => {
-    if (!goneAgain()) drawn(true);
-  }, patience.back);
+  // Whether that has been settled, and the page drawn for good or loaded anew.
+  let over = false;
+  const asLeft = async () => {
+    if (goneAgain() || !undrawn()) return;
+    await dropOfTeams(client);
+    if (!over && !goneAgain()) drawn(true);
+  };
+  const late = setTimeout(() => void asLeft(), patience.back);
   let now = await whoReads();
   while (now === 'yet' && !goneAgain()) {
-    drawn(true);
+    await asLeft();
     await new Promise((next) => setTimeout(next, patience.back));
     if (!goneAgain()) now = await whoReads();
   }
@@ -154,10 +167,13 @@ async function broughtBack(client: QueryClient): Promise<void> {
     client.setQueryData(sessionQuery.queryKey, now.session);
     client.setQueryData(meQuery.queryKey, now.me);
     const theirs = readOfTeams(client);
-    // The rest at once too, though it isn't waited for: the list of their teams says which they have left, where the notes are slow.
+    // The rest at once too, though it isn't waited for.
     void client.invalidateQueries({ predicate: (query) => (query.options as { staleTime?: unknown }).staleTime !== Infinity && !ofTeams(query) });
     await theirs;
+  } else if (now === 'never') {
+    await asLeft();
   }
+  over = true;
   clearTimeout(late);
   if (goneAgain()) return;
   const anew = typeof now !== 'string' && !signedSince() && (now?.me.userId ?? null) !== before;

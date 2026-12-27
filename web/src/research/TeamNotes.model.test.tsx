@@ -2,10 +2,8 @@
 // it. Whether such a page is drawn with a note of a team they have been taken out of meanwhile turns on the order in which it is
 // left and brought back, its rail is closed and opened, the browser loses and finds the network, and the server answers. So this
 // takes these in random orders, the same for a seed each time, each answer as the server had it when it was asked, however late
-// it comes. No such note may be drawn, if only for a frame, but where the server fails to say who is reading, or once the page
-// has been back for five seconds and is still owed that, or both of the answers that would take the note away: the list of the
-// reader's teams, and the notes. And once all is answered there is none. A seed that fails says what was done, to be made a test
-// of its own in TeamNotes.test.tsx.
+// it comes. No such note may be drawn, if only for a frame, whatever the server says and whenever, or if it says nothing. A seed
+// that fails says what was done, to be made a test of its own in TeamNotes.test.tsx.
 import { QueryClient, QueryClientProvider, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
@@ -63,31 +61,33 @@ const pass = async (time: number) => {
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] });
+  // What is set for at once comes in the order it was set, as in a browser. This clock has what a timer sets come later.
+  const set = window.setTimeout;
+  vi.stubGlobal('setTimeout', (run: () => void, delay = 0) => set(run, Math.max(delay, 1)));
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', false);
   vi.spyOn(browser, 'reload').mockImplementation(() => {});
 });
 afterEach(() => {
-  vi.useRealTimers();
   vi.unstubAllGlobals();
+  vi.useRealTimers();
 });
 
 /**
- * One sequence, and what the page did in it that the model doesn't allow, if anything. `seen` counts the sequences that the reader
- * ended out of the team, and the times such a note was drawn that the model allows.
+ * One sequence, and what the page did in it that the model doesn't allow, if anything. `seen` counts those that the reader ended
+ * out of the team, and those in which the page was drawn while it was yet to be told of its reader's teams' notes since then.
  */
-async function play(seed: number, seen: { out: number; allowed: number }): Promise<string | null> {
+async function play(seed: number, seen: { out: number; early: number }): Promise<string | null> {
   const random = numbers(seed);
   const below = (count: number) => Math.floor(random() * count);
   const done: string[] = [];
   let wrong: string | null = null;
   const fault = (what: string) => void (wrong ??= `seed ${seed}: ${what}, after: ${done.join(', ')}`);
 
-  // The server, and what it has yet to answer: whether it was asked to say who is reading, as the page came back, which takes two
-  // requests, the second once the first is answered; and how many times the page had come back when it was asked.
+  // The server, and what it has yet to answer, each asked after how many of the page's comings back.
   let teams = [berlin!, cuba!];
   let fails = false;
-  let [backs, asking] = [0, 0];
-  const waiting: { name: string; who: boolean; since: number; answer: () => void }[] = [];
+  let backs = 0;
+  const waiting: { name: string; since: number; answer: () => void }[] = [];
   const answerTo = (path: string): object => {
     if (path.endsWith('/session')) return { auth: 'local', signedIn: true };
     if (path.endsWith('/me')) return { ...me, userId: 'eli', auth: 'local', roles: ['reader'] };
@@ -98,18 +98,12 @@ async function play(seed: number, seen: { out: number; allowed: number }): Promi
     new Promise<Response>((take, refuse) => {
       const name = path.replace(/^.*\//, '');
       const body = JSON.stringify(fails ? { status: 503, code: 'USER_DATA_UNAVAILABLE', detail: 'Busy.' } : answerTo(path));
-      const [failed, who] = [fails, init?.redirect === 'manual'];
-      const since = who && name === 'me' ? asking : backs;
+      const failed = fails;
       const one = {
         name,
-        who,
-        since,
+        since: backs,
         answer: () => {
           done.push(failed ? `${name} fails` : name);
-          told = Date.now();
-          if (who) asking = since;
-          if (since === backs && who && (failed || name === 'me')) untold = failed;
-          if (since === backs && name === 'spaces') listless = failed;
           take(new Response(body, { status: failed ? 503 : 200, headers: { 'content-type': failed ? 'application/problem+json' : 'application/json' } }));
         },
       };
@@ -138,17 +132,11 @@ async function play(seed: number, seen: { out: number; allowed: number }): Promi
   /** When it last came back, and whether its reader was out of the team by then. */
   let back = 0;
   let isOut = false;
-  /** Whether the server has failed since to say who is reading, and to list their teams; and when it last answered anything. */
-  let [untold, listless, told] = [false, false, 0];
-  const owes = (what: 'spaces' | 'team-notes') => waiting.some(({ name, since }) => name === what && since === backs);
-  /** Whether nothing the server has said since would take the note away: what it said just now is drawn in a task of its own. */
-  const unanswered = () =>
-    told + 1 >= Date.now() || waiting.some(({ who, since }) => who && since === backs) || (owes('team-notes') && (owes('spaces') || listless || !online));
+  let early = false;
   const look = () => {
-    if (kept || !isOut || untold || !drawn() || !place.textContent.includes(theirs)) return;
-    const passed = Date.now() - back;
-    if (passed < 5_000 || !unanswered()) fault(`the note is drawn ${passed} ms after the page came back`);
-    else seen.allowed += 1;
+    if (kept || !isOut || !drawn()) return;
+    if (place.textContent.includes(theirs)) fault(`the note is drawn ${Date.now() - back} ms after the page came back`);
+    early ||= waiting.some(({ name, since }) => name === 'team-notes' && since === backs);
   };
   const watch = new MutationObserver(look);
   watch.observe(document, { attributes: true, childList: true, characterData: true, subtree: true });
@@ -161,7 +149,7 @@ async function play(seed: number, seen: { out: number; allowed: number }): Promi
   const comeBack = () => {
     done.push('BACK');
     backs += 1;
-    [kept, back, isOut, untold, listless] = [false, Date.now(), !teams.includes(cuba!), false, false];
+    [kept, back, isOut] = [false, Date.now(), !teams.includes(cuba!)];
     window.dispatchEvent(new Event('visibilitychange'));
     window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true }));
   };
@@ -223,13 +211,13 @@ async function play(seed: number, seen: { out: number; allowed: number }): Promi
   // The reader is on the page then, the server well, and all is answered.
   if (kept && !anew) comeBack();
   if (isOut) seen.out += 1;
+  if (early) seen.early += 1;
   fails = false;
   for (let round = 0; round < 40 && !anew && wrong === null; round += 1) {
     while (waiting.length > 0) await answer(0);
     await pass(round < 20 ? 5 : 600);
   }
   if (drawn() === anew) fault(anew ? 'a page loaded anew is drawn' : 'nothing is drawn in the end');
-  if (!anew && isOut && place.textContent.includes(theirs)) fault('the note is there in the end');
 
   // The page's own account of its goings goes on into the next sequence, so this one ends with nothing on its way.
   watch.disconnect();
@@ -243,9 +231,9 @@ async function play(seed: number, seen: { out: number; allowed: number }): Promi
 }
 
 it('is drawn with no note of a team its reader was out of by the time the page came back', { timeout: 120_000 }, async () => {
-  const seen = { out: 0, allowed: 0 };
+  const seen = { out: 0, early: 0 };
   for (let seed = 1; seed <= sequences; seed += 1) expect(await play(seed, seen)).toBeNull();
-  // They were out of it often, and at times the page couldn't have known.
+  // They were out of it often, and often the page was drawn before it was told so.
   expect(seen.out).toBeGreaterThan(sequences / 2);
-  expect(seen.allowed).toBeGreaterThan(sequences / 50);
+  expect(seen.early).toBeGreaterThan(sequences / 10);
 });

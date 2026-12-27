@@ -2,9 +2,9 @@
 // to a team's has it. Each time the reader arrives at such an address, by the link or by Back and Forward, the rail's Notes open
 // and the reader is taken to the note once, its row in view and focused, as at a footnote that a link names; the editor stays
 // for them to open. One whose focus has gone on to something else meanwhile keeps their place. A note that isn't there, deleted
-// since or another space's, has a line in its place, and the reader is taken to that. One that goes once they are at it, as when a
-// teammate deletes it, has the line too, which takes the focus from the row while the page stays where it stands; and one that they
-// delete in the rail has none.
+// since or another space's, has a line in its place, and the reader is taken to that, if need be from the note itself, where it was
+// in a list kept from before. One that goes once they have arrived, as when a teammate deletes it, has the line too, which takes
+// the focus while the page stays where it stands; and one that they delete in the rail has none.
 import type { UseQueryResult } from '@tanstack/react-query';
 import { type RefObject, useEffect, useEffectEvent, useRef, useState } from 'react';
 import type { DocumentNotes } from '../api/types';
@@ -47,20 +47,20 @@ export function useNamedNote({
     if (id !== undefined) openSection();
   }, [id]);
 
-  /** Where the reader has been taken at this arrival: to which note's row, or to the line that stands for it. */
-  const landed = useRef<{ id: string; at: 'note' | 'line' } | null>(null);
+  /** Where the reader has been taken: to which note's row, or to the line that stands for it; and whether by what the space has. */
+  const landed = useRef<{ id: string; at: 'note' | 'line'; arrived: boolean } | null>(null);
   const at = !open || !above ? null : held ? 'note' : missing ? 'line' : null;
   useEffect(() => {
     if (id === undefined) landed.current = null;
     if (id === undefined || at === null) return;
-    const before = landed.current?.id === id ? landed.current.at : null;
-    if (before === at) return;
-    landed.current = { id, at };
+    const before = landed.current?.id === id ? landed.current : null;
+    landed.current = { id, at, arrived: current || before?.arrived === true };
+    if (before?.at === at) return;
     const element = document.querySelector<HTMLElement>('#research-notes [aria-current="true"], #research-notes .note-not-here');
     if (!element || !focusIsAt(heading.current, document.querySelector('main h1'))) return;
     element.focus({ preventScroll: true });
-    if (before === null) element.scrollIntoView?.({ block: 'center' });
-  }, [id, at, heading]);
+    if (!before?.arrived) element.scrollIntoView?.({ block: 'center' });
+  }, [id, at, current, heading]);
   return {
     missing,
     onDeleted: (note) => {
