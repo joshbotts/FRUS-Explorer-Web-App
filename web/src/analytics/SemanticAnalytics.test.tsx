@@ -319,6 +319,7 @@ describe('Series Maps’ Meaning, the semantic map', () => {
     const server = serve({ '/api/v1/semantic/map/request': { lens: 'cluster', reveal: { key: 'frus1961-63v06/d1', revealed: true, point, camera: { x: 120, y: 210, halfExtent: 900 } } } });
     renderAt('/analytics/semantic?document=frus1961-63v06%2Fd1');
     expect(await screen.findByRole('heading', { level: 2, name: point.headline })).toBeTruthy();
+    await waitFor(() => expect(lastSaid()).toBe(`${point.headline}. Its card is open after the map.`));
     expect(screen.getByText(point.ids)).toBeTruthy();
     expect(screen.getByText(point.title ?? '')).toBeTruthy();
     expect(screen.getByText('berlin soviet access')).toBeTruthy();

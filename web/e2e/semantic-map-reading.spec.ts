@@ -4,9 +4,9 @@
 // "edc nato nuclear", the largest of the 79 of that volume's documents in a region of their own. Scoped to the volume,
 // the map ghosts the rest; Color by changes the lens, each with the app's key; the list box over the canvas, the
 // canvas's one stop, opens the region's card, whose first document in the scope is d1, shown on the map with its card,
-// whence Open Document opens it. The rail's On the Map opens the map on d1, its point revealed; a link that names a
-// region opens on its card, in the layout it was named in alone; and for a page with no point on the map, the page says
-// what the map has a point for.
+// whence Open Document opens it. The rail's On the Map, a menu of the three maps since S42b (reader-ways.spec.ts), opens
+// Meaning on d1, its point revealed; a link that names a region opens on its card, in the layout it was named in alone; and
+// for a page with no point on the map, the page says what the map has a point for.
 import type { Page } from '@playwright/test';
 import { axeCheck } from './axe';
 import { expect, test, textIn } from './fixtures';
@@ -91,10 +91,12 @@ test('changes the lens, reaches a region and one of its documents by keyboard, a
 test('opens the map from a document’s rail, revealing it, and a link that names a region on its card', async ({ page, request }) => {
   test.setTimeout(120_000);
   await page.goto('doc/frus1961-63v06/d1');
-  // The rail's On the Map, after Related, by keyboard.
-  const tile = page.getByRole('group', { name: 'Document' }).getByRole('link', { name: 'On the Map', exact: true });
-  await expect(tile).toHaveAttribute('title', 'Show this document on the semantic map, among the documents most like it in meaning');
+  // The rail's On the Map, after Related, by keyboard, and its first map.
+  const tile = page.getByRole('group', { name: 'Document' }).getByRole('button', { name: 'On the Map', exact: true });
+  await expect(tile).toHaveAttribute('title', 'Show this document on one of the series maps: Meaning, Timeline, or Cross-References');
   await tabTo(page, tile);
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('menuitem', { name: 'Meaning', exact: true })).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(/analytics\/semantic\?document=frus1961-63v06%2Fd1$/);
   // The document revealed: its point ringed, the camera brought to it, and its card with Open Document.

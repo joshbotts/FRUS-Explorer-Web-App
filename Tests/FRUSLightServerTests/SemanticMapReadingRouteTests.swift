@@ -99,9 +99,25 @@ import Testing
             #expect(found.reveal?.revealed == true && found.reveal?.detail == nil)
             // The point names its volume by its short citation, as the axis's card and the slice name it.
             #expect(found.reveal?.point?.volumeName == "FRUS, 1961–1963, vol. VI", "\(found.reveal?.point?.volumeName ?? "none")")
+            #expect(found.reveal?.day == "1960-11-09" && reveal.day == nil)
         }
         // A map whose stamp is no day says it another way.
         #expect(SemanticMapReading.noPoint(mapMadeOn: "soon").hasPrefix("The map has a point for each document in the series when it was made. "))
+    }
+
+    /// Where the series maps' files are refused, a link's document still has its point on the map, with no day for a Timeline
+    /// that can't be drawn (S42b).
+    @Test func aLinksDocumentHasItsPointWhereTheSeriesMapsAreRefused() async throws {
+        let fixture = try await ServerFixture()
+        let folder = try SeriesMapsRouteTests.folder(leaving: SeriesMapFiles.datesFile)
+        let router = buildRouter(state: fixture.state, resources: fixture.resources, reader: fixture.reader,
+                                 vectors: SemanticVectors(resources: folder.url, shards: folder.url))
+        try await Application(router: router).test(.router) { client in
+            let found = try decode(SemanticMapRequestAnswer.self, try await client.execute(
+                uri: "/api/v1/semantic/map/request?document=frus1961-63v06/d1", method: .get))
+            #expect(found.reveal?.revealed == true && found.reveal?.point?.documentId == "d1" && found.reveal?.day == nil)
+        }
+        withExtendedLifetime(folder) {}
     }
 
     @Test func aLensAndAMaskRevalidateByTheirBytes() async throws {

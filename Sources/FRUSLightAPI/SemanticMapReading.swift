@@ -172,6 +172,9 @@ public struct SemanticMapRequestAnswer: Codable, Equatable, Sendable, ResponseEn
         public var revealed: Bool
         public var point: SemanticMapPoint?
         public var camera: Camera?
+        /// Its day on the series' Timeline, as an ISO day (S42b): where the series dates it to a single day, since the
+        /// Timeline draws only those; none for a span, and where the series maps are refused.
+        public var day: String?
         /// For a page the map has no point for, what the notice says under its title: the day the map was made, and what
         /// has none (`SemanticMapCopy.noPoint(mapMadeOn:locale:)`).
         public var detail: String?
@@ -747,6 +750,11 @@ actor SemanticMapReading {
                     reveal.revealed = true
                     reveal.point = try await point(revealed.selection, plane: plane)
                     reveal.camera = .init(x: revealed.camera.centre.x, y: revealed.camera.centre.y, halfExtent: revealed.camera.halfExtent)
+                    // Held on the Timeline too, as the app holds it (`SeriesViewsModel.applyHeldDocument()`): by the day, and
+                    // on the graph by its row, which is the map's.
+                    if let maps = try? await series.loaded().get().maps, let days = maps.dates.range(at: revealed.selection.row), days.isSingleDay {
+                        reveal.day = SeriesMapArtifacts.isoDay(days.first)
+                    }
                 }
             }
             if !reveal.revealed { reveal.detail = Self.noPoint(mapMadeOn: plane.map.index.generated) }

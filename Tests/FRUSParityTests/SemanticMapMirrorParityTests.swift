@@ -484,25 +484,31 @@ import Testing
         let rail = try sources.app(Self.rail)
         #expect(NoteViewParityTests.writes(rail, "researchRail.tile.semanticMap", "On the Map"))
         #expect(block.contains("tile: 'On the Map',"))
-        // The app's is a menu of the series' three maps since its L147, each opened with the document on it, and says so. The
-        // web's is a link to the one map, which places the document (the other two take no document from an address), so its
-        // sentence names that one.
+        // A menu of the series' three maps since the app's L147, and the web's since S42b, each opened with the document on it.
         #expect(rail.contains("case semanticMap(SeriesViewsModel.Kind)"))
         #expect(NoteViewParityTests.writes(rail, "researchRail.tile.semanticMap.help.v2",
                                            "Show this document on one of the series maps: Meaning, Timeline, or Cross-References"))
-        #expect(block.contains("tileHelp: 'Show this document on the semantic map, among the documents most like it in meaning',"))
+        #expect(block.contains("tileHelp: 'Show this document on one of the series maps: Meaning, Timeline, or Cross-References',"))
         let tiles = ["RailTileCopy.related", "RailTileCopy.semanticMap", "RailTileCopy.share"].compactMap { rail.range(of: $0)?.lowerBound }
         #expect(tiles.count == 3 && tiles == tiles.sorted())
         let reader = try SearchSetParityTests.web("reader/ReaderScreen.tsx")
-        let webTiles = ["{copy.related.tile}", "{copy.semanticAnalytics.tile}"].compactMap { reader.range(of: $0)?.lowerBound }
+        let webTiles = ["{copy.related.tile}", "<OnTheMap "].compactMap { reader.range(of: $0)?.lowerBound }
         #expect(webTiles.count == 2 && webTiles == webTiles.sorted())
         #expect(rail.contains(NoteViewParityTests.flattened(#"""
             let request = SemanticMapRequest(
                 volumeIDs: nil, scopeLabel: nil, lensRawValue: SemanticMapLens.cluster.rawValue,
                 focusDocumentKey: "\(entry.volumeId)/\(entry.documentId)")
             """#)))
-        #expect(reader.contains(NoteViewParityTests.flattened(#"""
-            <Link to="/analytics/semantic" search={{ document: `${volumeId}/${documentId}` }} title={copy.semanticAnalytics.tileHelp}>
-            """#)))
+        // The app's three, in its order, each by its title, which opens the window on the document and turns it to the map.
+        let menu = try SearchSetParityTests.web("reader/OnTheMap.tsx")
+        #expect(rail.contains("ForEach(SeriesViewsModel.Kind.allCases) { map in Button(map.title) {"))
+        #expect(rail.contains("openSemanticMap(map)"))
+        for line in [
+            "label={copy.semanticAnalytics.tile} hint={copy.semanticAnalytics.tileHelp} entries={seriesMaps.map((show) => {",
+            "const place = { to: '/analytics/semantic', search: { document: `${volumeId}/${documentId}`, show } } as const;",
+            "return { kind: 'item', label: copy.seriesMaps.kinds[show ?? 'map'], href: router.buildLocation(place).href, onSelect: () => void navigate(place) };",
+        ] {
+            #expect(menu.contains(line), "OnTheMap.tsx holds \(line)")
+        }
     }
 }

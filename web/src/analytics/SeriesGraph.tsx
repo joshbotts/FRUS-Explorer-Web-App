@@ -52,6 +52,7 @@ import { StepButtons } from '../shell/ViewButtons';
 import { Empty } from './CorpusAnalyticsScreen';
 import { DataTable } from './PersonAnalyticsScreen';
 import type { DrawnView, MapFocus } from './SemanticMap';
+import { type MapNotice, NotOnMap } from './SemanticMapCards';
 import { SemanticMapRenderer } from './semanticMapRenderer';
 import {
   clampCamera,
@@ -182,6 +183,10 @@ export function SeriesCrossReferences({
   drawable,
   webGL2,
   scopeKey,
+  card,
+  onCard,
+  notice,
+  onDismissNotice,
   focus,
   onMove,
   onUnavailable,
@@ -197,6 +202,12 @@ export function SeriesCrossReferences({
   webGL2: boolean;
   /** The scope drawn's value, on the frame as `data-scope`. */
   scopeKey: string;
+  /** The document chosen, by its card: the page's, which keeps it while another map is shown and takes a link's (S42b). */
+  card: SeriesGraphCard | undefined;
+  onCard: (card: SeriesGraphCard | undefined) => void;
+  /** Why a link's page isn't on the graph. */
+  notice?: MapNotice;
+  onDismissNotice: () => void;
   focus?: MapFocus;
   onMove: () => void;
   onUnavailable: (reason: string) => void;
@@ -207,8 +218,8 @@ export function SeriesCrossReferences({
   const { answer, ghost } = graph;
   const client = useQueryClient();
   const keysRef = useRef<HTMLDivElement>(null);
+  const lineRef = useRef<HTMLParagraphElement>(null);
   const cardHeading = useRef<HTMLHeadingElement>(null);
-  const [card, setCard] = useState<SeriesGraphCard | undefined>(undefined);
   const [failure, setFailure] = useState<string | undefined>(undefined);
   const wantsCardFocus = useRef<(() => boolean) | null>(null);
   // Only the latest pick or row lands, and only while the map is shown: a late answer is let go.
@@ -237,7 +248,7 @@ export function SeriesCrossReferences({
       const found = await seriesGraphPick(grid[0], grid[1], tolerance, graph.scope);
       if (mine !== serial.current) return;
       setFailure(undefined);
-      setCard(found);
+      onCard(found);
     } catch (error) {
       if (mine === serial.current) setFailure(errorMessage(error));
     }
@@ -252,7 +263,7 @@ export function SeriesCrossReferences({
       if (mine !== serial.current) return;
       setFailure(undefined);
       wantsCardFocus.current = fromCard ? unmoved : null;
-      setCard(found);
+      onCard(found);
       // From the list box, which keeps the focus, it opens out of hearing too.
       if (!fromCard) announce(copy.said.cardOpen(found.headline));
     } catch (error) {
@@ -262,14 +273,19 @@ export function SeriesCrossReferences({
 
   function dismiss() {
     serial.current += 1;
-    setCard(undefined);
-    keysRef.current?.focus();
+    onCard(undefined);
+    focusGraph();
+  }
+
+  /** The keyboard's place once a card closes: the graph, or where the browser draws none, the line the card stood under. */
+  function focusGraph() {
+    (keysRef.current ?? lineRef.current)?.focus();
   }
 
   function escape(): boolean {
     if (!card) return false;
     serial.current += 1;
-    setCard(undefined);
+    onCard(undefined);
     return true;
   }
 
@@ -321,15 +337,26 @@ export function SeriesCrossReferences({
           />
         )}
         {/* The line under the graph (`SeriesMapsExport.graphSummary`). */}
-        <p className="semantic-map-caveat series-graph-caption">{answer.summary}</p>
+        <p ref={lineRef} tabIndex={-1} className="semantic-map-caveat series-graph-caption">
+          {answer.summary}
+        </p>
         {failure && (
           <div className="analytics-alert" role="alert">
             {failure}
           </div>
         )}
-        {card && (
+        {(card || notice) && (
           <div className="semantic-cards">
-            <GraphCard card={card} headingRef={cardHeading} onDismiss={dismiss} onSelect={(row) => void select(row, true)} />
+            {notice && (
+              <NotOnMap
+                {...notice}
+                onDismiss={() => {
+                  onDismissNotice();
+                  focusGraph();
+                }}
+              />
+            )}
+            {card && <GraphCard card={card} headingRef={cardHeading} onDismiss={dismiss} onSelect={(row) => void select(row, true)} />}
           </div>
         )}
         {children}

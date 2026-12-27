@@ -182,24 +182,25 @@ import Testing
              Self.server, #"picked = SeriesSelection.nearestDay(to: SeriesSelection.day(atColumn: column, of: row), within: reach, in: row)"#),
             (Self.model, #"guard stripWidth > 0, let chronology = wholeChronology ?? chronology,"#,
              Self.server, #"guard let row = whole.rows.first(where: { $0.decade == decade }) else {"#),
-            (Self.model, #"} else { clearDay() }"#, Self.timeline, #"if (found.iso === undefined) { setSelected(undefined); return; }"#),
+            (Self.model, #"} else { clearDay() }"#,
+             Self.timeline, #"if (found.iso !== undefined) client.setQueryData(seriesDayQuery(scope, found.iso).queryKey, found); onSelect(found.iso);"#),
             // A step to the day before or after with documents, in or out of the scope; none, and the card stays. The
             // server takes a browser's quick presses together, each the app's one step.
             (Self.model, #"let next = SeriesSelection.step(from: day, forward: forward, in: chronology) else { return }"#,
              Self.server, #"guard let next = SeriesSelection.step(from: at, forward: step == "next", in: whole) else { break }"#),
             // Each new day's decade into view, the rows moved as little as shows it whole, and not at all where it is in
-            // view, with no movement drawn where the reader's system asks for less. The app opens its strips on the decade
-            // of a day chosen before, which this page lets go with the Timeline.
+            // view, with no movement drawn where the reader's system asks for less, nor as the strips are first drawn with a
+            // day chosen before, a link's or the reader's own, whose decade they open on (S42b).
             (Self.rows, #"return chronology.rows.first { holds($0, day: day) }?.decade"#,
              Self.timeline, #"const at = answer?.rows.findIndex((row) => inDecade(day, row)) ?? -1;"#),
             (Self.rows, #"day >= row.firstDay && Int(day - row.firstDay) < row.dayCount"#,
              Self.rules, #"return day >= row.firstDay && day - row.firstDay < row.dayCount;"#),
             (Self.rows, #".onChange(of: model.selectedDay, initial: true) { previous, day in"#,
-             Self.timeline, #"useEffect(() => { if (selectedDay !== undefined) showDecade(selectedDay); }, [selectedDay]);"#),
+             Self.timeline, #"if (selectedDay !== undefined) showDecade(selectedDay, !opened.current); opened.current = true; }, [drawn, selectedDay]);"#),
             (Self.rows, #"withAnimation(animation) { scroller.scrollTo(decade, anchor: nil) }"#,
              Self.timeline, #"const top = scrollToShow(row.getBoundingClientRect(), frame.getBoundingClientRect());"#),
             (Self.rows, #"let animation: Animation? = previous == day || reduceMotion ? nil : .default"#,
-             Self.timeline, #"if (top !== 0) frame.scrollBy({ top, behavior: reducedMotion ? 'instant' : 'smooth' });"#),
+             Self.timeline, #"if (top !== 0) frame.scrollBy({ top, behavior: atOnce || reducedMotion ? 'instant' : 'smooth' });"#),
             // The card's count, its documents in the scope first, and a document by its volume's topic and tag apart.
             (Self.cards, #"let total = String(format: String(localized: "seriesMaps.card.day.count %@", defaultValue: "%@ dated to this day"), CountCopy.documents(documents.all.count))"#,
              Self.server, #"let total = String(format: appWords("seriesMaps.card.day.count %@", "%@ dated to this day"), CountCopy.documents(documents.all.count, locale: SearchItem.locale))"#),
@@ -484,6 +485,37 @@ import Testing
         ])
     }
 
+    /// A link's document on all three maps (S42b; the app's L147, FRUS-Explorer#2272): its day on the Timeline where the series
+    /// dates it to a single one, and none otherwise; on the graph the document chosen, the camera brought to it, and a frame
+    /// owed to a set let go; once a request, whichever map is shown; and Show's three maps, by the app's values.
+    @Test func aLinksDocumentIsHeldOnEveryMapAsTheApps() throws {
+        let reading = "Sources/FRUSLightAPI/SemanticMapReading.swift"
+        let maps = "web:analytics/semanticMapRules.ts"
+        try ArchivalAndSeriesMirrorParityTests.expect([
+            (Self.model, #"guard request != lastHeldRequest, let parts = SemanticMapReveal.documentKey(key) else { return }"#,
+             Self.screen, #"if (search.document === undefined || heldRequest.current === requestKey) return;"#),
+            (Self.model, #"lastHeldRequest = request"#, Self.screen, #"heldRequest.current = requestKey;"#),
+            (Self.model, #"guard let row = index.row(documentID: held.documentID, volumeID: held.volumeID) else { return }"#,
+             Self.screen, #"if (!reveal.point || !reveal.camera) { setUnshown({ why: 'noPoint', detail: reveal.detail ?? '' }); return; }"#),
+            (Self.model, #"if let days = maps.dates.range(at: row), days.isSingleDay { selectDay(days.first) } else { clearDay() }"#,
+             reading, #"let days = maps.dates.range(at: revealed.selection.row), days.isSingleDay { reveal.day = SeriesMapArtifacts.isoDay(days.first) }"#),
+            (Self.model, #"if let days = maps.dates.range(at: row), days.isSingleDay { selectDay(days.first) } else { clearDay() }"#,
+             Self.screen, #"setDay(reveal.day);"#),
+            (Self.model, #"selectGraphRow(row) dropScopeFrame()"#, Self.screen, #"setGraphCard(card); setGraphOwed(undefined);"#),
+            (Self.model, #"""
+             moveCamera(to: SemanticMapCamera(centre: SIMD2<Float>(Float(place.x), Float(place.y)),
+                                              halfExtent: SemanticMapReveal.documentHalfExtent))
+             """#,
+             Self.screen, #"camera: cameraFrom({ x: card.x, y: card.y, halfExtent: graphHeld.halfExtent }, graphExtent),"#),
+            (Self.model, #"halfExtent: SemanticMapReveal.documentHalfExtent))"#,
+             Self.screen, #"setGraphHeld({ row: reveal.point.row, halfExtent: reveal.camera.halfExtent });"#),
+            (Self.model, #"enum Kind: String, CaseIterable, Identifiable {"#,
+             maps, #"export const seriesMaps = [undefined, ...seriesMapKinds] as const;"#),
+            (Self.model, #"case chronology"#, maps, #"export const seriesMapKinds = ['chronology', 'crossReferences'] as const;"#),
+            (Self.model, #"case crossReferences"#, maps, #"export const seriesMapKinds = ['chronology', 'crossReferences'] as const;"#),
+        ])
+    }
+
     @Test func aDocumentsCardAndTheGraphsExportsAreTheApps() throws {
         try ArchivalAndSeriesMirrorParityTests.expect([
             // A click: the nearest document within the map's reach, among the scope's under a scope; none clears the
@@ -500,7 +532,7 @@ import Testing
             (Self.model, #"clearGraphSelection() return"#, Self.server, #"guard let hit else { return SeriesGraphPickAnswer(card: nil) }"#),
             (Self.model, #"clearGraphSelection() return"#,
              Self.graphApi, #"return (await getJSON<{ card?: SeriesGraphCard | null }>('/api/v1/semantic/series/graph/pick', params, signal)).card ?? undefined;"#),
-            (Self.model, #"clearGraphSelection() return"#, Self.graphView, #"setFailure(undefined); setCard(found); } catch (error) {"#),
+            (Self.model, #"clearGraphSelection() return"#, Self.graphView, #"setFailure(undefined); onCard(found); } catch (error) {"#),
             (Self.model, #"guard let maps, row >= 0, row < graphPositions.count else { return }"#,
              Self.server, #"guard row < graph.positions.count, let key = plane.index.document(at: row) else {"#),
             (Self.model, #"firstHop = SeriesSelection.firstHop(of: row, links: maps.links)"#,

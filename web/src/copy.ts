@@ -3811,9 +3811,9 @@ export const copy = {
       title: 'This page has no point on the map',
       dismiss: 'Dismiss',
     },
+    // The tile is a menu of the series' three maps, each opened on the document (S42b; the app's L147).
     tile: 'On the Map',
-    // The app's tile is a menu of the series' three maps since its L147, and says so; the web's opens the one, which it names.
-    tileHelp: 'Show this document on the semantic map, among the documents most like it in meaning',
+    tileHelp: 'Show this document on one of the series maps: Meaning, Timeline, or Cross-References',
     // The region list's header, the first two sentences of the app's `spokenSummary`: its counts, the scope's under one,
     // in the singular for one. The third, what a point's position means, is the caveat's on the map and the server's on a
     // slice, whose two ends it names (FRUS-Explorer#2185).
@@ -3928,6 +3928,11 @@ export const copy = {
     timeline: {
       name: 'Timeline',
       help: 'Each decade is a strip with a column for every day. With a decade focused, Enter shows its busiest day; with a day shown, the Left and Right arrow keys move to the day before or after with documents, and Escape closes its card. With a pointer, click a strip to show the nearest day with documents.',
+      // Why a document opened here from its page has no day chosen, which the app's window leaves unsaid.
+      noDay: {
+        title: 'This document has no day on the Timeline',
+        detail: 'The Timeline draws only documents dated to a single day. It leaves out those dated to a span of days, months, or years, and those with no date.',
+      },
     },
     day: {
       previous: 'Previous day with documents',

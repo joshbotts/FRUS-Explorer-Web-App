@@ -34,6 +34,7 @@ import { useAddressOf } from '../shell/useAddressOf';
 import { plainTitle, useDocumentTitle } from '../shell/useDocumentTitle';
 import { LinkCard } from './LinkCard';
 import { LookUpDialog } from './LookUpDialog';
+import { OnTheMap } from './OnTheMap';
 import { readerMessage } from './readerMessages';
 import { DocumentChangeBanner, ReviewSheet } from './ReviewSheet';
 import { useReaderHighlights } from './useReaderHighlights';
@@ -467,10 +468,8 @@ export function ReaderScreen() {
             <Link to="/related/$volumeId/$documentId" params={{ volumeId, documentId }} title={copy.related.tileHelp}>
               {copy.related.tile}
             </Link>
-            {/* The rail's On the Map tile (S28c), after Related as the app's: the semantic map, revealing this document. */}
-            <Link to="/analytics/semantic" search={{ document: `${volumeId}/${documentId}` }} title={copy.semanticAnalytics.tileHelp}>
-              {copy.semanticAnalytics.tile}
-            </Link>
+            {/* The rail's On the Map (S28c), after Related as the app's: a menu of the series' three maps, each on this document. */}
+            <OnTheMap volumeId={volumeId} documentId={documentId} />
             {/* The rail's Meanwhile (S42b), after On the Map as the app's: Chronology on the week around this document. */}
             <WeekTile volumeId={volumeId} documentId={documentId} say={setNotice} />
             {keepsUserData && (

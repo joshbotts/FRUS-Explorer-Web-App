@@ -10,7 +10,7 @@
 // renderer stands in, keeping what it was given; the frame's size and the lines' are the stubbed observer's.
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { SemanticMapReadingContext, SemanticMapRegions, SemanticMapScope } from '../api/semanticMap';
+import type { SemanticMapReadingContext, SemanticMapRegions, SemanticMapRequestAnswer, SemanticMapScope } from '../api/semanticMap';
 import type { SeriesGraphAnswer, SeriesGraphCard, SeriesGraphLabels } from '../api/seriesMaps';
 import { hearing, said } from '../test/access';
 import { framesPass, gate } from '../test/held';
@@ -207,6 +207,18 @@ const unserved: SeriesGraphCard = {
   cites: [],
   citedByLine: 'Cited by 1 document',
   citedBy: [{ row: 2, kind: 'text', volumeId: 'frus1961-63v06', documentId: 'd1', topic: 'Kennedy-Khrushchev Exchanges', tag: '1961–63, VI' }],
+};
+
+/** What a link to the most cited is answered (S42b): its point, whose row the graph shares, and the reveal's camera on the map. */
+const linked: SemanticMapRequestAnswer = {
+  lens: 'cluster',
+  reveal: {
+    key: 'frus1961-63v06/d1',
+    revealed: true,
+    point: { row: 2, volumeId: 'frus1961-63v06', documentId: 'd1', x: 120, y: 210, headline: 'Foreign Relations, 1961–1963, Volume VI · d1', ids: 'frus1961-63v06 · d1', volumeName: 'FRUS, 1961–1963, vol. VI', served: true },
+    camera: { x: 120, y: 210, halfExtent: 900 },
+    day: '1960-11-09',
+  },
 };
 
 const octets = (body: ArrayBuffer | Uint8Array<ArrayBuffer>, tag?: string) =>
@@ -579,6 +591,97 @@ describe('Series Maps’ Cross-References', () => {
     frame = await showAgain();
     await waitFor(() => expect(frame.getAttribute('data-scope')).toBe(`set:tag:${tag}`));
     expect(frame.getAttribute('data-view')).toBe('1.000 0 0');
+  });
+
+  it('opens on a link’s document, ringed, with its card and the camera brought to it, and keeps it while another map is shown (S42b)', async () => {
+    sized();
+    const server = serve({ '/api/v1/semantic/map/request': linked });
+    const heard = hearing();
+    renderAt('/analytics/semantic?show=crossReferences&document=frus1961-63v06%2Fd1');
+    let frame = await graphFrame();
+    expect(await screen.findByRole('region', { name: card.headline })).toBeTruthy();
+    // At the reveal's own extent, about the document's place in the graph's layout, not the map's.
+    await waitFor(() => expect(frame.getAttribute('data-view')).toBe('33.333 -300 200'));
+    const opened = `${card.headline}. Its card is open after the map.`;
+    await waitFor(() => expect(heard).toEqual([opened]));
+    const showAgain = async () => {
+      const show = within(screen.getByRole('group', { name: 'Show' }));
+      fireEvent.click(show.getByRole('radio', { name: 'Timeline' }));
+      await waitFor(() => expect(document.querySelector('.series-graph-frame')).toBeNull());
+      fireEvent.click(show.getByRole('radio', { name: 'Cross-References' }));
+      return graphFrame();
+    };
+    frame = await showAgain();
+    expect(screen.getByRole('region', { name: card.headline })).toBeTruthy();
+    await waitFor(() => expect(frame.getAttribute('data-view')).toBe('33.333 -300 200'));
+    // A move of the graph lets the place go, and the document stays.
+    fireEvent.keyDown(screen.getByRole('listbox', { name: 'Cross-reference graph' }), { key: '0' });
+    await waitFor(() => expect(frame.getAttribute('data-view')).toBe('1.000 0 0'));
+    frame = await showAgain();
+    expect(screen.getByRole('region', { name: card.headline })).toBeTruthy();
+    await framesPass();
+    expect(frame.getAttribute('data-view')).toBe('1.000 0 0');
+    expect(heard).toEqual([opened]);
+    expect(asked(server, '/api/v1/semantic/map/request')).toHaveLength(1);
+    expect(asked(server, '/api/v1/semantic/series/graph/card').map((url) => url.searchParams.get('row'))).toEqual(['2']);
+  });
+
+  it.each(['the link', 'its document’s card'])('keeps the document the reader opens before %s has come (S42b)', async (late) => {
+    sized();
+    const coming = gate();
+    const answers: Promise<unknown>[] = [];
+    const held = <Answer,>(answer: Answer) => {
+      const answered = coming.opened.then(() => answer);
+      answers.push(answered);
+      return answered;
+    };
+    serve({
+      '/api/v1/semantic/map/request': () => (late === 'the link' ? held(linked) : linked),
+      '/api/v1/semantic/series/graph/card': (url: URL) => (url.searchParams.get('row') === '3' ? unserved : late === 'the link' ? card : held(card)),
+    });
+    renderAt('/analytics/semantic?show=crossReferences&document=frus1961-63v06%2Fd1');
+    const frame = await graphFrame();
+    await waitFor(() => expect(answers).toHaveLength(1));
+    const keys = screen.getByRole('listbox', { name: 'Cross-reference graph' });
+    fireEvent.focus(keys);
+    fireEvent.keyDown(keys, { key: 'ArrowDown' });
+    fireEvent.keyDown(keys, { key: 'Enter' });
+    expect(await screen.findByRole('region', { name: unserved.headline })).toBeTruthy();
+    coming.open();
+    await Promise.all(answers);
+    await framesPass();
+    expect(screen.getByRole('region', { name: unserved.headline })).toBeTruthy();
+    expect(screen.queryByRole('region', { name: card.headline })).toBeNull();
+    expect(frame.getAttribute('data-view')).toBe('1.000 0 0');
+  });
+
+  it('shows a link’s document in place of the frame of the set it is opened under (S42b)', async () => {
+    sized();
+    const me = { userId: 'owner', displayName: 'Owner', auth: 'none', roles: ['reader', 'curator', 'admin'], userData: true, csrfToken: 't' };
+    const tag = '6F9619FF-8B86-D011-B42D-00C04FC964FF';
+    const bytes = new Uint8Array([10, 0, 0, 0, 3, 0, 0, 0, ...[1, 1, 0, 0, 1, 1, 1, 1, 1, 1], 1, 2, 0]);
+    const framed = gate();
+    const frames: Promise<unknown>[] = [];
+    serve({
+      '/api/v1/me': me,
+      '/api/v1/semantic/map/sets': { tags: [{ id: tag, name: 'Berlin' }], collections: [], workingCorpora: [], savedSearches: [] },
+      '/api/v1/semantic/map/request': linked,
+      '/api/v1/semantic/series/graph': { ...answer, isScoped: true, scopeTag: '"scope-1"' },
+      '/api/v1/semantic/series/graph/scope': () => octets(bytes.slice(), '"scope-1"'),
+      '/api/v1/semantic/series/graph/frame': () => {
+        const paid = framed.opened.then(() => ({ camera: { x: 120, y: 210, halfExtent: 5_000 } }));
+        frames.push(paid);
+        return paid;
+      },
+    });
+    renderAt(`/analytics/semantic?show=crossReferences&scopeRecord=tag%3A${tag}&scopeLabel=Berlin&document=frus1961-63v06%2Fd1`);
+    const frame = await graphFrame();
+    await waitFor(() => expect(frame.getAttribute('data-view')).toBe('33.333 -300 200'));
+    framed.open();
+    await Promise.all(frames);
+    await framesPass();
+    expect(frame.getAttribute('data-view')).toBe('33.333 -300 200');
+    expect(screen.getByRole('region', { name: card.headline })).toBeTruthy();
   });
 
   it('says so when a scope’s bytes are not the graph’s', async () => {

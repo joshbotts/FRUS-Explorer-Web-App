@@ -166,7 +166,15 @@ export interface SemanticMapRequestAnswer {
   lens: string;
   scopeLabel?: string;
   /** A document it reveals; for a page the map has no point for, what the notice says of it. */
-  reveal?: { key: string; revealed: boolean; point?: SemanticMapPoint; camera?: SemanticMapCameraAnswer; detail?: string };
+  reveal?: {
+    key: string;
+    revealed: boolean;
+    point?: SemanticMapPoint;
+    camera?: SemanticMapCameraAnswer;
+    /** Its day on the Timeline, as `yyyy-MM-dd` (S42b): none where the series dates it to no single day. */
+    day?: string;
+    detail?: string;
+  };
   focus?: { region: number; focused: boolean; camera?: SemanticMapCameraAnswer };
 }
 
@@ -351,6 +359,17 @@ export function semanticMapRequest(ask: SemanticMapLinkAsk, signal?: AbortSignal
   if (ask.region !== undefined) params.set('region', String(ask.region));
   if (ask.layout) params.set('layout', ask.layout);
   return getJSON<SemanticMapRequestAnswer>('/api/v1/semantic/map/request', params, signal);
+}
+
+/** The same, asked once for the page's three maps, each of which takes its own of the answer as it is ready to (S42b). */
+export function semanticMapRequestQuery(ask: SemanticMapLinkAsk) {
+  return queryOptions({
+    queryKey: ['semanticMap', 'request', ask],
+    queryFn: ({ signal }) => semanticMapRequest(ask, signal),
+    // Whether its volume is served changes with an import.
+    staleTime: 60_000,
+    retry: false,
+  });
 }
 
 /** A document's place, revealed as a link to it reveals it: its point and the camera brought to it, or none. */

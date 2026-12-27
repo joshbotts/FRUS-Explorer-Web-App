@@ -7,7 +7,8 @@
 // scroll as little as shows the day's decade whole, as the app's do. By keyboard each decade is a button, as the app's
 // row is one element: Enter shows its busiest day, as the app's accessibility action does; the arrow keys step to the day
 // before or after with documents, as the card's buttons do, each press a day, the presses made while a step is on its way
-// sent together after it; and Escape closes the card.
+// sent together after it; and Escape closes the card. The day is the page's, which keeps it while another map is shown and
+// takes a link's document's (S42b), and the rows open on its decade.
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { type KeyboardEvent, type MouseEvent, useEffect, useEffectEvent, useId, useMemo, useRef, useState } from 'react';
@@ -28,6 +29,7 @@ import { copy } from '../copy';
 import { useReducedMotion } from '../shell/useMediaQuery';
 import { Empty } from './CorpusAnalyticsScreen';
 import { DataTable } from './PersonAnalyticsScreen';
+import { type MapNotice, NotOnMap } from './SemanticMapCards';
 import {
   clickedColumn,
   dayFraction,
@@ -99,22 +101,36 @@ export function useTimeline(scope: SemanticMapScopeAsk, lens: string, enabled: b
 
 export type Timeline = ReturnType<typeof useTimeline>;
 
-/** The Timeline, `timeline` as `useTimeline` reads it under `scope`, coloured by `colours`, the lens's opaque colours. */
-export function SeriesTimeline({ scope, timeline, colours }: {
+/**
+ * The Timeline, `timeline` as `useTimeline` reads it under `scope`, coloured by `colours`, the lens's opaque colours, with the
+ * day `selected`, and why a link's document has none.
+ */
+export function SeriesTimeline({ scope, timeline, colours, selected, onSelect, notice, onDismissNotice }: {
   scope: SemanticMapScopeAsk;
   timeline: Timeline;
   colours: readonly (readonly [number, number, number])[] | undefined;
+  /** The day chosen, as `yyyy-MM-dd`. */
+  selected: string | undefined;
+  onSelect: (iso: string | undefined) => void;
+  notice?: MapNotice;
+  onDismissNotice: () => void;
 }) {
   const { answer, days, settled } = timeline;
   const client = useQueryClient();
   const helpId = useId();
-  const [selected, setSelected] = useState<string | undefined>(undefined);
   const [failure, setFailure] = useState<string | undefined>(undefined);
   const card = useQuery({ ...seriesDayQuery(scope, selected ?? ''), enabled: selected !== undefined });
   const shown = selected !== undefined ? card.data : undefined;
   const selectedDay = shown?.day;
   const reducedMotion = useReducedMotion();
+  // Only the latest click or step lands, and only while the Timeline is shown: a late answer is let go.
   const serial = useRef(0);
+  useEffect(
+    () => () => {
+      serial.current += 1;
+    },
+    [],
+  );
   // The presses made while a step is on its way, forward less back, sent together once it comes, as the app's buttons
   // step once a press; and whether a step is on its way.
   const owed = useRef(0);
@@ -123,18 +139,23 @@ export function SeriesTimeline({ scope, timeline, colours }: {
   const rowsRef = useRef<HTMLOListElement>(null);
 
   // A step can leave the decades in view, and the day it finds would be marked where it is not seen: the rows scroll as
-  // little as shows its decade whole, and not at all where it is in view, as after a click.
-  const showDecade = useEffectEvent((day: number) => {
+  // little as shows its decade whole, and not at all where it is in view, as after a click; and at once as they are first
+  // drawn with a day chosen, a link's or one chosen before another map was shown, so that they open on its decade.
+  const showDecade = useEffectEvent((day: number, atOnce: boolean) => {
     const at = answer?.rows.findIndex((row) => inDecade(day, row)) ?? -1;
     const frame = frameRef.current;
     const row = rowsRef.current?.children[at];
     if (!frame || !row) return;
     const top = scrollToShow(row.getBoundingClientRect(), frame.getBoundingClientRect());
-    if (top !== 0) frame.scrollBy({ top, behavior: reducedMotion ? 'instant' : 'smooth' });
+    if (top !== 0) frame.scrollBy({ top, behavior: atOnce || reducedMotion ? 'instant' : 'smooth' });
   });
+  const drawn = answer !== undefined && days !== undefined && colours !== undefined;
+  const opened = useRef(false);
   useEffect(() => {
-    if (selectedDay !== undefined) showDecade(selectedDay);
-  }, [selectedDay]);
+    if (!drawn) return;
+    if (selectedDay !== undefined) showDecade(selectedDay, !opened.current);
+    opened.current = true;
+  }, [drawn, selectedDay]);
 
   /** Shows the day a click or a step finds, its answer kept as the card's, or clears the card where none is found. */
   async function find(ask: SeriesDayAsk) {
@@ -143,12 +164,8 @@ export function SeriesTimeline({ scope, timeline, colours }: {
       const found = await seriesDay(scope, ask);
       if (mine !== serial.current) return;
       setFailure(undefined);
-      if (found.iso === undefined) {
-        setSelected(undefined);
-        return;
-      }
-      client.setQueryData(seriesDayQuery(scope, found.iso).queryKey, found);
-      setSelected(found.iso);
+      if (found.iso !== undefined) client.setQueryData(seriesDayQuery(scope, found.iso).queryKey, found);
+      onSelect(found.iso);
     } catch (error) {
       if (mine === serial.current) setFailure(errorMessage(error));
     }
@@ -157,7 +174,7 @@ export function SeriesTimeline({ scope, timeline, colours }: {
   function select(iso: string) {
     serial.current += 1;
     setFailure(undefined);
-    setSelected(iso);
+    onSelect(iso);
   }
 
   function step(forward: boolean) {
@@ -180,7 +197,7 @@ export function SeriesTimeline({ scope, timeline, colours }: {
         if (mine !== serial.current || found.iso === undefined) break;
         setFailure(undefined);
         client.setQueryData(seriesDayQuery(scope, found.iso).queryKey, found);
-        setSelected(found.iso);
+        onSelect(found.iso);
         at = found.iso;
       } catch (error) {
         if (mine === serial.current) setFailure(errorMessage(error));
@@ -191,14 +208,18 @@ export function SeriesTimeline({ scope, timeline, colours }: {
     stepping.current = false;
   }
 
-  /** Closes the card, the focus back on its decade's strip. */
+  /** Closes the card, the focus back on its decade's strip, or for a link's day from before the first, on the first. */
   function dismiss() {
     const day = shown?.day;
     serial.current += 1;
-    setSelected(undefined);
+    onSelect(undefined);
     setFailure(undefined);
-    const row = day !== undefined ? answer?.rows.find((each) => inDecade(day, each)) : undefined;
-    if (row) rowsRef.current?.querySelector<HTMLButtonElement>(`button[data-decade="${row.decade}"]`)?.focus();
+    focusStrip(day);
+  }
+
+  function focusStrip(day: number | undefined) {
+    const at = day === undefined ? -1 : (answer?.rows.findIndex((row) => inDecade(day, row)) ?? -1);
+    rowsRef.current?.children[Math.max(0, at)]?.querySelector('button')?.focus();
   }
 
   function clicked(event: MouseEvent<HTMLButtonElement>, row: SeriesTimelineRow) {
@@ -225,15 +246,24 @@ export function SeriesTimeline({ scope, timeline, colours }: {
     }
   }
 
+  // Said when a day is shown, in a region of its own that is there before it, and before the strips, as a link's day may be.
+  const saying = (
+    <p className="visually-hidden" role="status">
+      {drawn && shown?.name && shown.count ? `${shown.name}. ${shown.count}` : ''}
+    </p>
+  );
   if (timeline.error) return <Empty failed title={words.unavailable} detail={errorMessage(timeline.error)} />;
   if (!answer || !days || !colours) {
     return (
-      <p className="analytics-loading" role="status">
-        {words.pending}
-      </p>
+      <>
+        {saying}
+        <p className="analytics-loading" role="status">
+          {words.pending}
+        </p>
+      </>
     );
   }
-  return (
+  const layout = (
     <div className="semantic-layout series-timeline">
       <div className="series-timeline-column">
         <div ref={frameRef} className="series-timeline-frame" data-drawn={settled ? answer.countsTag : undefined} aria-busy={!settled || undefined}>
@@ -267,10 +297,6 @@ export function SeriesTimeline({ scope, timeline, colours }: {
         <p className={answer.placed === 0 ? 'series-timeline-caption is-empty' : 'series-timeline-caption'}>{answer.summary}</p>
       </div>
       <div className="series-timeline-side">
-        {/* Said when a day is shown, in a region of its own that is there before it. */}
-        <p className="visually-hidden" role="status">
-          {shown?.name && shown.count ? `${shown.name}. ${shown.count}` : ''}
-        </p>
         {failure && (
           <div className="analytics-alert" role="alert">
             <strong>{words.day.failed}</strong> {failure}
@@ -281,10 +307,25 @@ export function SeriesTimeline({ scope, timeline, colours }: {
             <strong>{words.day.failed}</strong> {errorMessage(card.error)}
           </div>
         )}
+        {notice && (
+          <NotOnMap
+            {...notice}
+            onDismiss={() => {
+              onDismissNotice();
+              focusStrip(undefined);
+            }}
+          />
+        )}
         {shown && shown.day !== undefined && <DayCard day={shown} onStep={step} onDismiss={dismiss} />}
         <DataTable table={answer.table} />
       </div>
     </div>
+  );
+  return (
+    <>
+      {saying}
+      {layout}
+    </>
   );
 }
 

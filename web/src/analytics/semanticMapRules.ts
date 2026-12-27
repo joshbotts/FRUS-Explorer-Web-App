@@ -267,6 +267,9 @@ export interface SemanticSearch {
 export const seriesMapKinds = ['chronology', 'crossReferences'] as const;
 export type SeriesMapKind = (typeof seriesMapKinds)[number];
 
+/** The three maps in the app's order (`SeriesViewsModel.Kind`), each as an address names it: Meaning, by none, then the two. */
+export const seriesMaps = [undefined, ...seriesMapKinds] as const;
+
 /** A set as an address names it: the kit's kind (`SemanticMapScopeRecord.Kind`) and the record's id. */
 const scopeRecordPattern = /^(tag|collection|workingCorpus|savedSearch):[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$/;
 

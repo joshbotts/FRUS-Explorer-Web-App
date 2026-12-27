@@ -366,8 +366,11 @@ import Testing
         let presidency = try #require(kit.administrations.first { $0.id == "nixon" })
         #expect(try await json(SemanticMapRequestAnswer.self, client, path, "administration=nixon").scopeLabel == presidency.president)
 
-        // A served document with a point, and one of a volume the server does not serve: each revealed where the kit puts it.
-        for key in ["frus1961-63v06/d1", "frus1969-76ve09p1/d12", "frus1969-76v12/d45"] {
+        // A served document with a point, and one of a volume the server does not serve: each revealed where the kit puts it,
+        // with its day on the Timeline where the series dates it to a single one (S42b), as d1's telegram of November 9, 1960,
+        // and none for a document dated to a span, as frus1961-63v06/d20 is.
+        for (key, day) in [("frus1961-63v06/d1", "1960-11-09"), ("frus1969-76ve09p1/d12", "1973-04-12"), ("frus1969-76v12/d45", "1969-05-08"),
+                           ("frus1961-63v06/d20", nil)] as [(String, String?)] {
             let answer = try await json(SemanticMapRequestAnswer.self, client, path, "document=\(key)&lens=era")
             let parts = try #require(SemanticMapReveal.documentKey(key))
             let revealed = try #require(SemanticMapReveal.reveal(
@@ -379,6 +382,8 @@ import Testing
             #expect(reveal.point?.served == revealed.selection.isDownloaded && revealed.selection.isDownloaded == served.contains(parts.volumeID))
             #expect(reveal.camera == .init(x: revealed.camera.centre.x, y: revealed.camera.centre.y, halfExtent: revealed.camera.halfExtent))
             #expect(reveal.camera?.halfExtent == SemanticMapReveal.documentHalfExtent)
+            let days = try #require(kit.series.dates.range(at: revealed.selection.row))
+            #expect(days.isDated && reveal.day == day && day == (days.isSingleDay ? SeriesMapArtifacts.isoDay(days.first) : nil), "\(key)")
             #expect(reveal.detail == nil, "a document revealed needs no notice")
         }
         // A document the map has no point for, a chapter's opening, and a key with no document: no place on the map, and

@@ -9,11 +9,13 @@
 // reads, given here to a browser without WebGL2 as their table and a sentence. jsdom draws no canvas, so the strips'
 // context stands in, keeping what was put on each.
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { SemanticMapReadingContext, SemanticMapRegions, SemanticMapScope } from '../api/semanticMap';
-import type { SeriesDayAnswer, SeriesTimelineAnswer } from '../api/seriesMaps';
+import type { SemanticMapReadingContext, SemanticMapRegions, SemanticMapRequestAnswer, SemanticMapScope } from '../api/semanticMap';
+import type { SeriesDayAnswer, SeriesGraphCard, SeriesTimelineAnswer } from '../api/seriesMaps';
+import { said } from '../test/access';
+import { framesPass, gate } from '../test/held';
 import { ProblemAnswer, ready, renderAt, stubServer } from '../test/renderRoute';
 import { SeriesMapsHeader, showsAboutKey } from './SeriesMapsHeader';
 import { decodeCounts, drawStrip, opaqueColours, stripHeight, stripWidth } from './seriesTimelineRules';
@@ -141,6 +143,31 @@ const day: SeriesDayAnswer = {
 };
 
 const next: SeriesDayAnswer = { ...day, day: -3266, iso: '1961-01-22', name: 'January 22, 1961', count: '1 document dated to this day', inScope: [day.inScope[0]!] };
+
+/** What a link to d1 is answered (S42b): its point, whose row the Cross-References share, and its day on the Timeline, if any. */
+function linked(on?: string): SemanticMapRequestAnswer {
+  return {
+    lens: 'cluster',
+    reveal: {
+      key: 'frus1961-63v06/d1',
+      revealed: true,
+      point: { row: 4, volumeId: 'frus1961-63v06', documentId: 'd1', x: 120, y: 210, headline: 'Foreign Relations, 1961–1963, Volume VI · d1', ids: 'frus1961-63v06 · d1', volumeName: 'FRUS, 1961–1963, vol. VI', served: true },
+      camera: { x: 120, y: 210, halfExtent: 900 },
+      day: on,
+    },
+  };
+}
+
+const graphCard: SeriesGraphCard = {
+  row: 4, volumeId: 'frus1961-63v06', documentId: 'd1', topic: 'Kennedy-Khrushchev Exchanges', tag: '1961–63, VI',
+  headline: 'Foreign Relations, 1961–1963, Volume VI, Document 1', served: true, x: -100, y: 100,
+  citesLine: 'Cites 0 documents', cites: [], citedByLine: 'Cited by 0 documents', citedBy: [],
+};
+
+/** The regions now said, each in a region that was there before its words. */
+const told = () => screen.getAllByRole('status').map((region) => region.textContent).filter((words) => words !== '');
+
+const show = (name: string) => fireEvent.click(within(screen.getByRole('group', { name: 'Show' })).getByRole('radio', { name }));
 
 /** A server serving the map's reading and the series maps, with the answers given beside them. */
 function serve(more: Record<string, unknown> = {}) {
@@ -350,6 +377,153 @@ describe('Series Maps', () => {
     // The 1970s have no busiest day: Enter shows nothing.
     fireEvent.click(within(decades).getAllByRole('button')[1]!);
     expect(screen.getByRole('region', { name: 'January 21, 1961' })).toBeTruthy();
+  });
+
+  it('opens on a link’s document’s day, its decade in view at once, and keeps it while another map is shown (S42b)', async () => {
+    const strips = gate();
+    const server = serve({
+      '/api/v1/semantic/map/request': linked('1961-01-21'),
+      '/api/v1/semantic/series/timeline/counts': () => strips.opened.then(() => new Response(counts.slice(), { headers: { 'content-type': 'application/octet-stream' } })),
+    });
+    const scrolls = vi.fn();
+    Object.defineProperty(HTMLElement.prototype, 'scrollBy', { value: scrolls, configurable: true, writable: true });
+    // The frame shows neither decade yet: the 1960s' row ends 125 below it.
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      return this.classList.contains('series-timeline-frame') ? new DOMRect(0, 100, 800, 150) : new DOMRect(16, 300, 768, 75);
+    });
+    renderAt('/analytics/semantic?show=chronology&document=frus1961-63v06%2Fd1');
+    await waitFor(() => expect(asked(server, '/api/v1/semantic/series/timeline/day').map((url) => url.search)).toEqual(['?day=1961-01-21']));
+    await framesPass();
+    expect(told()).toEqual(['Loading the series maps…']);
+    strips.open();
+    expect(await screen.findByRole('region', { name: 'January 21, 1961' })).toBeTruthy();
+    expect(told()).toEqual(['January 21, 1961. 3 documents dated to this day']);
+    expect(scrolls.mock.calls).toEqual([[{ top: 125, behavior: 'instant' }]]);
+    expect(screen.queryByRole('heading', { name: 'This document has no day on the Timeline' })).toBeNull();
+
+    show('Meaning');
+    await waitFor(() => expect(screen.queryByRole('region', { name: 'January 21, 1961' })).toBeNull());
+    show('Timeline');
+    expect(await screen.findByRole('region', { name: 'January 21, 1961' })).toBeTruthy();
+    // Shown again, the rows open on it again, and the link is asked for no more.
+    expect(scrolls.mock.calls).toEqual([[{ top: 125, behavior: 'instant' }], [{ top: 125, behavior: 'instant' }]]);
+    expect(asked(server, '/api/v1/semantic/map/request').map((url) => url.search)).toEqual(['?document=frus1961-63v06%2Fd1']);
+  });
+
+  it('keeps the day the reader chooses before a link’s comes, and while another map is shown (S42b)', async () => {
+    const link = gate();
+    const answers: Promise<unknown>[] = [];
+    serve({
+      '/api/v1/semantic/map/request': () => {
+        const answer = link.opened.then(() => linked('1961-01-22'));
+        answers.push(answer);
+        return answer;
+      },
+      '/api/v1/semantic/series/timeline/day': (url: URL) => (url.searchParams.get('day') === '1961-01-22' ? next : day),
+    });
+    renderAt('/analytics/semantic?show=chronology&document=frus1961-63v06%2Fd1');
+    fireEvent.click(within(await screen.findByRole('list', { name: 'Timeline' })).getAllByRole('button')[0]!);
+    expect(await screen.findByRole('region', { name: 'January 21, 1961' })).toBeTruthy();
+    link.open();
+    await Promise.all(answers);
+    await framesPass();
+    expect(screen.getByRole('region', { name: 'January 21, 1961' })).toBeTruthy();
+    show('Cross-References');
+    await waitFor(() => expect(screen.queryByRole('region', { name: 'January 21, 1961' })).toBeNull());
+    show('Timeline');
+    expect(await screen.findByRole('region', { name: 'January 21, 1961' })).toBeTruthy();
+  });
+
+  it('says so where a link’s document has no single day, until a day is chosen or it is dismissed (S42b)', async () => {
+    serve({ '/api/v1/semantic/map/request': linked(), '/api/v1/semantic/series/graph/card': graphCard });
+    const title = 'This document has no day on the Timeline';
+    const detail = 'The Timeline draws only documents dated to a single day. It leaves out those dated to a span of days, months, or years, and those with no date.';
+    for (const dismissed of [true, false]) {
+      renderAt('/analytics/semantic?show=chronology&document=frus1961-63v06%2Fd1');
+      const notice = await screen.findByRole('region', { name: title });
+      expect(within(notice).getByText(detail)).toBeTruthy();
+      expect(told()).toEqual([title]);
+      const strips = within(screen.getByRole('list', { name: 'Timeline' })).getAllByRole('button');
+      if (dismissed) {
+        fireEvent.click(within(notice).getByRole('button', { name: 'Dismiss' }));
+        expect(document.activeElement).toBe(strips[0]);
+      } else {
+        // The graph has the document, and no notice.
+        show('Cross-References');
+        expect(await screen.findByRole('region', { name: graphCard.headline })).toBeTruthy();
+        expect(screen.queryByRole('region', { name: title })).toBeNull();
+        expect(told()).toEqual([]);
+        show('Timeline');
+        expect(await screen.findByRole('region', { name: title })).toBeTruthy();
+        fireEvent.click(within(await screen.findByRole('list', { name: 'Timeline' })).getAllByRole('button')[0]!);
+        expect(await screen.findByRole('region', { name: 'January 21, 1961' })).toBeTruthy();
+      }
+      expect(screen.queryByRole('region', { name: title })).toBeNull();
+      cleanup();
+    }
+  });
+
+  it('says on each map that a link’s page has no point (S42b)', async () => {
+    const detail =
+      'The map has a point for each document in the series as of October 15, 2026. Front matter, chapter openings, and other pages that aren’t documents have none.';
+    const server = serve({ '/api/v1/semantic/map/request': { lens: 'cluster', reveal: { key: 'frus1961-63v06/ch1', revealed: false, detail } } });
+    renderAt('/analytics/semantic?show=chronology&document=frus1961-63v06%2Fch1');
+    const title = 'This page has no point on the map';
+    expect(within(await screen.findByRole('region', { name: title })).getByText(detail)).toBeTruthy();
+    show('Cross-References');
+    await screen.findByRole('table', { name: 'The series’ most-cited documents' });
+    const notice = screen.getByRole('region', { name: title });
+    expect(told()).toEqual([title]);
+    fireEvent.click(within(notice).getByRole('button', { name: 'Dismiss' }));
+    // This browser draws no graph: the keyboard goes on from the line the notice stood under.
+    expect(document.activeElement?.textContent).toBe('The graph draws no link in this scope.');
+    show('Timeline');
+    await screen.findByRole('list', { name: 'Timeline' });
+    expect(screen.queryByRole('region', { name: title })).toBeNull();
+    expect(asked(server, '/api/v1/semantic/series/timeline/day')).toEqual([]);
+    expect(asked(server, '/api/v1/semantic/series/graph/card')).toEqual([]);
+    cleanup();
+    // Dismissed on Meaning, it is said on neither of the others.
+    renderAt('/analytics/semantic?document=frus1961-63v06%2Fch1');
+    fireEvent.click(within(await screen.findByRole('region', { name: title })).getByRole('button', { name: 'Dismiss' }));
+    show('Timeline');
+    await screen.findByRole('list', { name: 'Timeline' });
+    await framesPass();
+    expect(screen.queryByRole('region', { name: title })).toBeNull();
+    expect(told()).toEqual([]);
+  });
+
+  it('takes the next link’s day in place of what was said of the last (S42b)', async () => {
+    serve({ '/api/v1/semantic/map/request': (url: URL) => (url.searchParams.get('document') === 'frus1961-63v06/d1' ? linked('1961-01-21') : linked()) });
+    const { router } = renderAt('/analytics/semantic?show=chronology&document=frus1961-63v06%2Fd20');
+    const title = 'This document has no day on the Timeline';
+    expect(await screen.findByRole('region', { name: title })).toBeTruthy();
+    await act(() => router.navigate({ to: '/analytics/semantic', search: { show: 'chronology', document: 'frus1961-63v06/d1' } }));
+    expect(await screen.findByRole('region', { name: 'January 21, 1961' })).toBeTruthy();
+    expect(screen.queryByRole('region', { name: title })).toBeNull();
+    // And back: the day the first link chose is let go, for a document with none.
+    await act(() => router.navigate({ to: '/analytics/semantic', search: { show: 'chronology', document: 'frus1961-63v06/d20' } }));
+    expect(await screen.findByRole('region', { name: title })).toBeTruthy();
+    expect(screen.queryByRole('region', { name: 'January 21, 1961' })).toBeNull();
+  });
+
+  it('says why a link’s document could not be read, and opens the map all the same (S42b)', async () => {
+    serve({ '/api/v1/semantic/map/request': new ProblemAnswer(500, 'INTERNAL', 'The document could not be placed: a test.') });
+    renderAt('/analytics/semantic?show=chronology&document=frus1961-63v06%2Fd1');
+    expect((await screen.findByRole('alert')).textContent).toBe('The document could not be placed: a test.');
+    expect(await screen.findByRole('list', { name: 'Timeline' })).toBeTruthy();
+    expect(screen.queryByRole('region', { name: 'This document has no day on the Timeline' })).toBeNull();
+  });
+
+  it('opens a link’s document’s card on the graph in a browser that draws none, and gives the keyboard back (S42b)', async () => {
+    const server = serve({ '/api/v1/semantic/map/request': linked('1961-01-21'), '/api/v1/semantic/series/graph/card': graphCard });
+    renderAt('/analytics/semantic?show=crossReferences&document=frus1961-63v06%2Fd1');
+    const shown = await screen.findByRole('region', { name: graphCard.headline });
+    expect(asked(server, '/api/v1/semantic/series/graph/card').map((url) => url.search)).toEqual(['?row=4']);
+    await waitFor(() => expect(said()).toBe(`${graphCard.headline}. Its card is open after the map.`));
+    fireEvent.click(within(shown).getByRole('button', { name: 'Dismiss' }));
+    expect(screen.queryByRole('region', { name: graphCard.headline })).toBeNull();
+    expect(document.activeElement?.textContent).toBe('The graph draws no link in this scope.');
   });
 
   it('exports the Timeline’s table as the shown map’s CSV', async () => {

@@ -281,13 +281,19 @@ export function PointCard({
   );
 }
 
-/** That a page a link names has no point on the map, and what has one, until the reader picks a point or dismisses it. */
-export function NotOnMap({ detail, onDismiss }: { detail: string; onDismiss: () => void }) {
+/** Why a page a link names isn't on the map it opens: that it has no point, and what has one, or no day on the Timeline (S42b). */
+export interface MapNotice {
+  title: string;
+  detail: string;
+}
+
+/** The notice, until the reader picks a point, a day or a document, or dismisses it. */
+export function NotOnMap({ title = words.notOnMap.title, detail, onDismiss }: Partial<MapNotice> & { detail: string; onDismiss: () => void }) {
   const heading = useId();
   return (
     <section className="semantic-card semantic-card-notice" aria-labelledby={heading}>
       <div className="semantic-card-head">
-        <h2 id={heading}>{words.notOnMap.title}</h2>
+        <h2 id={heading}>{title}</h2>
         <button type="button" className="semantic-card-dismiss" aria-label={words.notOnMap.dismiss} onClick={onDismiss}>
           ×
         </button>
