@@ -36,8 +36,9 @@ describe('a label', () => {
     expect([...crowded.keys()]).toEqual(['centre', 'a', 'b']);
   });
 
-  it('is the centre’s always, whatever it lies over', () => {
-    expect([...placeLabels([label('centre', 100, 100), label('a', 100, 130)], 600).keys()]).toContain('centre');
+  it('is the centre’s always, under its disc, whatever it lies over', () => {
+    const placed = placeLabels([label('centre', 100, 100), label('a', 100, 130)], 600);
+    expect(placed.get('centre')).toEqual({ x: 70, y: 100 + 18 + spacing, width: 60, height: 10 });
   });
 
   it('is moved sideways to stay on the canvas, its left edge first where it is wider', () => {

@@ -77,6 +77,7 @@ describe('a volume’s graph', () => {
     const shown = () => screen.getByTestId('canvas').getAttribute('data-shown');
     fireEvent.click(await screen.findByTestId('disc frus1961-63v05'));
     expect(within(dock()).getByRole('heading', { level: 2, name: 'FRUS, 1961–1963, vol. V' })).toBeTruthy();
+    expect(within(dock()).getByText('Soviet Union')).toBeTruthy();
     expect(within(dock()).getByText('1,070 references to FRUS, 1961–1963, vol. VI')).toBeTruthy();
     expect(within(dock()).getByText('13 references from FRUS, 1961–1963, vol. VI')).toBeTruthy();
     fireEvent.mouseOver(disc('frus1961-63v07'));
@@ -144,6 +145,22 @@ describe('a volume’s graph', () => {
     await waitFor(() => expect(window.document.activeElement).toBe(heading()));
     expect(router.state.location.href).toBe('/graph/frus1961-63v06');
     expect(screen.queryByRole('link', { name: 'Back' })).toBeNull();
+  });
+
+  it('opens a graph with nothing shown, though the volume shown in the one before is in it too', async () => {
+    stubServer({ ...answers, [path('frus1961-63v05')]: { volume: five, partners: [partner(six, 13, 1070), partner(seven, 0, 2)] } });
+    const user = userEvent.setup();
+    renderAt('/graph/frus1961-63v06');
+    fireEvent.click(await screen.findByTestId('disc frus1961-63v05'));
+    await user.click(within(dock()).getByRole('link', { name: 'Explore connections' }));
+    await screen.findByRole('heading', { level: 1, name: 'Volume Connections (FRUS, 1961–1963, vol. V)' });
+    fireEvent.click(screen.getByTestId('disc frus1961-63v07'));
+    expect(within(dock()).getByText('2 references from FRUS, 1961–1963, vol. V')).toBeTruthy();
+    // Back is to a graph already read, which is drawn at once in place of this one.
+    await user.click(screen.getByRole('link', { name: 'Back' }));
+    await screen.findByRole('heading', { level: 1, name: 'Volume Connections (FRUS, 1961–1963, vol. VI)' });
+    expect(screen.getByTestId('disc frus1961-63v07')).toBeTruthy();
+    expect(dock().textContent).toBe(unselected);
   });
 
   it('keeps the way it came in the address, but not what isn’t a volume’s id, and no more than fifty of them', async () => {

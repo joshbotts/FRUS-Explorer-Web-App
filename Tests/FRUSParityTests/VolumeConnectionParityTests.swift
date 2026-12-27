@@ -172,7 +172,7 @@ import Testing
     /// What the browser app mirrors of the app's canvas, and of the kit's rule for its labels. The layout is the network of
     /// people's, whose own lines `PersonAndCrossReferenceMirrorParityTests` holds: here, that the volumes' still has the same.
     @Test func theBrowsersMirrorsAreTheAppsAndTheKits() throws {
-        let view = try Self.app(Self.view), labels = try Self.kit("Analytics/GraphNodeLabels.swift"), window = try Self.app(Self.window)
+        let view = try Self.app(Self.view), labels = try Self.kit("FRUSCoreKit/Analytics/GraphNodeLabels.swift"), window = try Self.app(Self.window)
         let layout = try Self.web("analytics/personReferenceRules.ts"), rules = try Self.web("graph/volumeGraphRules.ts")
         let placement = try Self.web("graph/labelPlacement.ts"), canvas = try Self.web("graph/VolumeCanvas.tsx")
         let screen = try Self.web("graph/VolumeGraphScreen.tsx"), picker = try Self.web("graph/GraphPicker.tsx")
