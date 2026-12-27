@@ -4139,6 +4139,14 @@ export const copy = {
    */
   chronology: {
     title: 'Chronology',
+    /** The reader's way here (S42b), the app's rail's tile of the name: the week around a document, or why there is none. */
+    tile: {
+      label: 'Meanwhile',
+      help: 'Show the documents dated within a week of this one, in Chronology',
+      undated: 'This document has no date, so there’s no week to show',
+      /** The app's says to index the volume, which a reader here can't. */
+      unindexed: 'This server hasn’t indexed this volume, so there’s no week to show',
+    },
     from: 'From',
     to: 'To',
     show: 'Show',

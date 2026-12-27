@@ -452,6 +452,59 @@ func servingSyntheticExport(volumes: [String] = [], edits: String? = nil, includ
         }
     }
 
+    /// The days the reader's Meanwhile opens Chronology on (S42b), given with the document: a week either side of its own,
+    /// the whole of a span's; or why there are none, a page the index gives no date, or one of a volume it does not hold.
+    @Test func aDocumentGivesTheWeekAroundItsOwnDaysOrWhyItHasNone() async throws {
+        func week(_ id: String, volume: String = "frus1961-63v06", _ client: any TestClientProtocol) async throws -> DocumentWeek {
+            try decode(DocumentDetail.self, try await client.execute(uri: "/api/v1/volumes/\(volume)/documents/\(id)", method: .get)).week
+        }
+        // d2 dated to a span, as an editorial note is; and a volume whose TEI is here and whose documents the index lacks.
+        let fixture = try await servingSyntheticExport(volumes: ["frus1961-63v06", "frus1969-76ve09p1"], edits: """
+            UPDATE document_dates SET date_iso = '1961-02-22', date_iso_max = '1961-03-09', date_precision = 'range'
+            WHERE volume_id = 'frus1961-63v06' AND document_id = 'd2';
+            """)
+        try await fixture.app.test(.router) { client in
+            #expect(try await week("d1", client) == DocumentWeek(from: "1960-11-02", to: "1960-11-16"))
+            #expect(try await week("d2", client) == DocumentWeek(from: "1961-02-15", to: "1961-03-16"))
+            #expect(try await week("persons", client) == DocumentWeek(missing: .undated), "a list of names has no date")
+            #expect(try await week("d1", volume: "frus1969-76ve09p1", client) == DocumentWeek(missing: .unindexed))
+            // As the page reads it: the days it opens, or the word it says why by.
+            let sent = String(buffer: try await client.execute(uri: "/api/v1/volumes/frus1961-63v06/documents/persons", method: .get).body)
+            #expect(sent.contains(#""week":{"missing":"undated"}"#), "\(sent)")
+        }
+        let undated = try await servingSyntheticExport(volumes: ["frus1961-63v06"], edits: """
+            UPDATE document_dates SET date_iso = NULL, date_iso_max = NULL WHERE document_id = 'd1';
+            DELETE FROM document_dates WHERE document_id = 'd2';
+            """)
+        try await undated.app.test(.router) { client in
+            for id in ["d1", "d2"] { #expect(try await week(id, client) == DocumentWeek(missing: .undated), "\(id)") }
+        }
+        // The reader without an index, which reads the volume's TEI.
+        let unindexed = try await ServerFixture(volumes: ["frus1961-63v06"])
+        try await unindexed.app.test(.router) { client in
+            #expect(try await week("d1", client) == DocumentWeek(missing: .unindexed))
+        }
+    }
+
+    /// The app's own cases for the days around a document (`ChronologyAroundDocumentTests`): a month's and a year's end, a
+    /// leap day, a span in either order, and what is no day.
+    @Test func theDaysAroundADocumentAreTheApps() {
+        func days(_ first: String, _ last: String? = nil) -> [String?] {
+            let week = DocumentWeek.around(firstISO: first, lastISO: last)
+            return [week.from, week.to]
+        }
+        #expect(days("1960-11-09", "1960-11-09") == ["1960-11-02", "1960-11-16"] && days("1960-11-09") == ["1960-11-02", "1960-11-16"])
+        #expect(days("1962-01-01") == ["1961-12-25", "1962-01-08"])
+        #expect(days("1964-03-03") == ["1964-02-25", "1964-03-10"] && days("1963-03-03") == ["1963-02-24", "1963-03-10"])
+        #expect(days("1962-10-01", "1963-12-20") == ["1962-09-24", "1963-12-27"])
+        #expect(days("1962-10-28", "1962-10-22") == ["1962-10-15", "1962-11-04"])
+        for first in ["", "1962-13-01", "undated"] {
+            #expect(DocumentWeek.around(firstISO: first, lastISO: "1962-01-01") == DocumentWeek(missing: .undated), "\(first)")
+        }
+        #expect(days("1962-01-01", "") == ["1961-12-25", "1962-01-08"])
+        #expect(days("1962-01-01T12:00:00-05:00") == ["1961-12-25", "1962-01-08"])
+    }
+
     @Test func browsingADocumentWaitsForAnIndex() async throws {
         let fixture = try await ServerFixture()
         try await fixture.app.test(.router) { client in

@@ -276,19 +276,24 @@ enum CatalogRoutes {
                 // alone. A chapter that prints only its heading is not in it, so its page has none, in
                 // the app as here; an order that cannot be read leaves none.
                 let browse = parsed?.opens(documentId) == true ? try? await VolumeBrowse(volumeId, served: served) : nil
-                return try await fromTEI(otherwise: APIProblem(.notFound, code: "DOCUMENT_NOT_FOUND",
-                                                               detail: "The index holds no document \(documentId) in \(volumeId)."),
-                                         browse: browse)
+                var detail = try await fromTEI(otherwise: APIProblem(.notFound, code: "DOCUMENT_NOT_FOUND",
+                                                                     detail: "The index holds no document \(documentId) in \(volumeId)."),
+                                               browse: browse)
+                // A page of a volume the index holds is one it gives no date.
+                if (served.corpus.documentsByVolume[volumeId] ?? 0) > 0 { detail.week = .none(.undated) }
+                return detail
             }
             let browse = try await VolumeBrowse(volumeId, served: served)
             let (previous, next) = browse.neighbours(of: entry.documentId, readable: parsed)
-            let date = try await served.reading.datesByDocumentKey([(volumeId: volumeId, documentId: entry.documentId)])
+            let dates = try await served.reading.dateMetadataByDocumentKey([(volumeId: volumeId, documentId: entry.documentId)])
+            let date = dates["\(volumeId)/\(entry.documentId)"]
             let classification = try await served.reading.effectiveIsEditorialNote(volumeId: volumeId, documentId: entry.documentId)
-            var document = DocumentEntry(entry, inIndex: true, dateISO: date["\(volumeId)/\(entry.documentId)"])
+            var document = DocumentEntry(entry, inIndex: true, dateISO: date?.dateISO)
             document.classify(asEditorialNote: classification ?? entry.isEditorialNote)
             return DocumentDetail(document: document,
                                   canonicalURL: resources.canonicalURL(volumeId: volumeId, documentId: entry.documentId),
-                                  previous: previous, next: next, teiAvailable: teiAvailable)
+                                  previous: previous, next: next, teiAvailable: teiAvailable,
+                                  week: date.map { .around(firstISO: $0.dateISO, lastISO: $0.dateISOMax) } ?? .none(.undated))
         }
     }
 }
@@ -540,6 +545,8 @@ public struct DocumentDetail: Codable, Equatable, Sendable {
     public var previous: Neighbour?
     public var next: Neighbour?
     public var teiAvailable: Bool
+    /// The days the reader's Meanwhile opens Chronology on, or why there are none (S42b).
+    public var week: DocumentWeek
 }
 
 /// How an entry the index does not hold is named from the TEI. A document with a number is named as
@@ -592,6 +599,7 @@ extension DocumentDetail {
         if let title = parsedTitle(of: ast) { document.displayTitle = title }
         canonicalURL = FRUSCanonicalURL.string(volumeId: volumeId, documentId: ast.documentId)
         teiAvailable = true
+        week = .none(.unindexed)
     }
 }
 

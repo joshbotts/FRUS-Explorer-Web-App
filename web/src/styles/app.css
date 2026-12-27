@@ -1224,6 +1224,19 @@ button.facet-row:hover {
   margin: 0.75rem 0;
 }
 
+/* Meanwhile for a document with no week to open (PLAN's S42b), dimmed as a button that is off; while its answer comes, a link as
+   the ones beside it. */
+.toolbar a[aria-disabled='true'] {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.toolbar a[data-loading] {
+  text-decoration: underline;
+  cursor: pointer;
+  opacity: 1;
+}
+
 .notice {
   min-height: 1.5em;
   margin: 0;

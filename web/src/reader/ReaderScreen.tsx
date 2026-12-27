@@ -37,6 +37,7 @@ import { LookUpDialog } from './LookUpDialog';
 import { readerMessage } from './readerMessages';
 import { DocumentChangeBanner, ReviewSheet } from './ReviewSheet';
 import { useReaderHighlights } from './useReaderHighlights';
+import { WeekTile } from './WeekTile';
 
 const route = getRouteApi('/doc/$volumeId/$documentId');
 
@@ -470,6 +471,8 @@ export function ReaderScreen() {
             <Link to="/analytics/semantic" search={{ document: `${volumeId}/${documentId}` }} title={copy.semanticAnalytics.tileHelp}>
               {copy.semanticAnalytics.tile}
             </Link>
+            {/* The rail's Meanwhile (S42b), after On the Map as the app's: Chronology on the week around this document. */}
+            <WeekTile volumeId={volumeId} documentId={documentId} say={setNotice} />
             {keepsUserData && (
               <button
                 ref={researchToggle}

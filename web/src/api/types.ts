@@ -251,6 +251,16 @@ export interface ReaderLinkTarget {
   brokenReference?: { target: string; reason: string; resolvedVolume?: string; resolvedAnchor?: string };
 }
 
+/**
+ * The days the reader's Meanwhile opens Chronology on (PLAN's S42b), a week either side of a document's own, as ISO days; or
+ * why there are none: its volume is indexed with no date for it, or this server hasn't indexed its volume.
+ */
+export interface DocumentWeek {
+  from?: string;
+  to?: string;
+  missing?: 'undated' | 'unindexed';
+}
+
 export interface DocumentDetail {
   document: DocumentEntry;
   /** Its page on history.state.gov; absent for a side-loaded volume's (PLAN's S21e). */
@@ -258,6 +268,7 @@ export interface DocumentDetail {
   previous?: Neighbour;
   next?: Neighbour;
   teiAvailable: boolean;
+  week?: DocumentWeek;
 }
 
 export type DocumentType = 'all' | 'documentsOnly' | 'editorialNotesOnly';
