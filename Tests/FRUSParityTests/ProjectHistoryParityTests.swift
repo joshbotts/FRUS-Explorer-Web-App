@@ -140,12 +140,10 @@ import Testing
              "Tags are labels you apply to research notes and documents. They work in every project.", "settings",
              "tagsFooter: 'Tags are labels you apply to research notes and documents. They work in every project.'"),
             (settings, "SettingsView", "settings.tags.merge.title", "Merge Tag", "mergeTag", "title: 'Merge Tag'"),
-            // The web's names no saved search: `UserStore.mergeTag` moves the tag on notes and documents, and a saved search
-            // that filters by it keeps it.
             (settings, "SettingsView", "settings.tags.merge.explanation",
              #"The app switches every note, document, and saved search that uses “\(name)” to the tag you choose. Then it deletes “\(name)”."#,
              "mergeTag",
-             "`The app switches every note and document that uses “${name}” to the tag you choose. Then it deletes “${name}”.`"),
+             "`The app switches every note, document, and saved search that uses “${name}” to the tag you choose. Then it deletes “${name}”.`"),
             (home, "ProjectHomeView", "project.home.title", "Project Home", "projectHome", "title: 'Project Home'"),
             (home, "ProjectHomeView", "project.home.missing.title", "No Project Selected", "projectHome", "missingTitle: 'No Project Selected'"),
             (home, "ProjectHomeView", "project.home.missing.detail", "Choose a project from the project picker to see its workspace.",
@@ -343,7 +341,7 @@ import Testing
         // A name's closing quotation mark takes the comma or the period after it, in the two merges' explanations.
         #expect(settings.contains(#"SemanticMapPlateScope.insideQuotes(String(localized: "settings.tags.merge.explanation","#))
         #expect(try Self.web("settings/ProjectsSettings.tsx").contains("{insideQuotes(copy.projects.mergeExplanation(source.name))}"))
-        #expect(try Self.web("settings/TagEditor.tsx").contains("{[insideQuotes(copy.mergeTag.explanation(source.name)), searchesLine].filter(Boolean).join(' ')}"))
+        #expect(try Self.web("settings/TagEditor.tsx").contains("{insideQuotes(copy.mergeTag.explanation(source.name))}"))
         // So does one saved search's, in the question about a tag; and the question names every search that filters by it.
         #expect(questions.contains(#"parts.append(SemanticMapPlateScope.insideQuotes(String(format: String(localized: "tag.delete.savedSearch %@","#))
         NoteViewParityTests.expect(try Self.web("settings/TagEditor.tsx"), holds: [

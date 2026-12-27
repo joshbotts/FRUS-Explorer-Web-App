@@ -3938,12 +3938,9 @@ export const copy = {
   mergeTag: {
     title: 'Merge Tag',
     into: (name: string) => `Merge “${name}” into:`,
-    /**
-     * Read through `insideQuotes`, whose period goes inside the name's quotation marks. The app switches the saved searches
-     * that filter by the tag too. This server leaves them, so the page says what they come to (`tagEditor.deleteSearch`).
-     */
+    /** Read through `insideQuotes`, whose period goes inside the name's quotation marks. */
     explanation: (name: string) =>
-      `The app switches every note and document that uses “${name}” to the tag you choose. Then it deletes “${name}”.`,
+      `The app switches every note, document, and saved search that uses “${name}” to the tag you choose. Then it deletes “${name}”.`,
     cancel: 'Cancel',
     confirm: 'Merge',
   },

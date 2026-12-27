@@ -3,10 +3,12 @@
 // the Mac's columns. The store keeps the rows and their identity; what the columns hold is the API's,
 // which writes a row as the import writes one from a Mac's file (`MacImport`) and reads one as the
 // export reads it (`ResearchExport`), both held to the app's source by the parity tests, since a
-// search's parameters, a watermark and a corpus's capture are values of the kit's, which this module
-// does not compile.
+// search's parameters, a watermark and a corpus's capture are values of the kit's. One change to what
+// a row holds is made here, in the store's own transaction: a merged tag's searches filter by the tag
+// it joins (S42a).
 
 import Foundation
+import FRUSCoreKit
 
 /// One of the three tables a search is saved as, or runs inside.
 public enum SearchSetTable: String, Sendable, CaseIterable {
@@ -93,5 +95,57 @@ extension RelationalUserStore: SearchSetStore {
             try Self.recordDeleted(.savedSearch, key, of: user, in: db)
             return true
         }
+    }
+}
+
+// MARK: - A merged tag's searches
+
+extension RelationalUserStore {
+    /// Re-points each of the user's saved searches that filters by the tag `source` to `target`, in the merge's own
+    /// transaction, as the app's `SavedSearch.repointTag(from:to:in:)` does. The id is replaced where it stands, each tag
+    /// once. The count its last run took goes, and so do those of the runs a team's members keep: they are of the merged
+    /// tag's documents, so against them the surviving tag's would read as new ones. When it was run stays. A search
+    /// changed is modified at `now` and moves to its next version, changed by `edit`, as a note the merge re-tags does.
+    /// One whose parameters do not decode is left as it is: it is read from its columns, which hold no tag of the user's.
+    /// Answers how many changed.
+    static func repointSavedSearches(from source: String, to target: String, for user: String, at now: Date,
+                                     by edit: RecordEdit, _ db: UserStoreTransaction) throws -> Int {
+        let rows = try db.query(
+            """
+            SELECT id, parameters_data, freshness_data FROM saved_searches
+                WHERE user_id = ? AND \(db.dialect.position(of: "?", in: "upper(parameters_data)")) > 0
+            """, [.text(user), .text(source)])
+        var changed = 0
+        for row in rows {
+            guard let id = row[0].text, let stored = row[1].text,
+                  var parameters = try? JSONDecoder().decode(SearchParameters.self, from: Data(stored.utf8)),
+                  let tags = TagReferences.replacing(source, with: target, in: parameters.userTagIds) else { continue }
+            parameters.userTagIds = tags
+            let rewritten = String(decoding: try JSONEncoder().encode(parameters), as: UTF8.self)
+            _ = try db.query(
+                "UPDATE saved_searches SET parameters_data = ?, freshness_data = ?, last_modified = ? WHERE user_id = ? AND id = ?",
+                [.text(rewritten), withoutCounts(row[2]), .text(UserStoreDate.text(now)), .text(user), row[0]])
+            let runs = try db.query(
+                "SELECT member_id, freshness_data FROM member_search_runs WHERE space_id = ? AND upper(search_id) = upper(?)",
+                [.text(user), row[0]])
+            for run in runs {
+                _ = try db.query(
+                    "UPDATE member_search_runs SET freshness_data = ? WHERE space_id = ? AND member_id = ? AND upper(search_id) = upper(?)",
+                    [withoutCounts(run[1]), .text(user), run[0], row[0]])
+            }
+            try recordChanged(.savedSearch, id, of: user, by: edit, in: db)
+            changed += 1
+        }
+        return changed
+    }
+
+    /// A run's mark with no count of what it found, for the next look to count afresh; one that does not decode, or none,
+    /// as it is.
+    private static func withoutCounts(_ stored: SQLiteValue) -> SQLiteValue {
+        guard let text = stored.text, var mark = SavedSearchFreshness.decoded(from: Data(text.utf8)) else { return stored }
+        mark.matchCountAtLastRun = nil
+        mark.countedByPerson = nil
+        mark.deviceCounts = nil
+        return mark.encoded.map { .text(String(decoding: $0, as: UTF8.self)) } ?? stored
     }
 }

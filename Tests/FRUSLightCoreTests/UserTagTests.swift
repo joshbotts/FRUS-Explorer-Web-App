@@ -143,6 +143,71 @@ import Testing
         #expect(throws: TagStoreError.tagNotFound(source.id)) { try store.mergeTag(other.id, into: source.id, for: "owner", at: Self.later) }
     }
 
+    /// The app's `SavedSearch.repointTag`: a saved search that filtered by the source filters by the target, once and
+    /// where it stood, in the tags' own space alone, since an import can leave one id in two. The counts of its runs go,
+    /// a member's too, and when it was run stays. It moves to its next version, changed by whoever merged, so a page that
+    /// read it before is refused. One by another tag, and one whose parameters don't decode, are as they were.
+    @Test(arguments: UserStoreKind.available) func aMergedTagsSavedSearchesFilterByTheTagItJoins(_ kind: UserStoreKind) async throws {
+        let (store, rows, test) = try await UserTeamTests.open(kind)
+        defer { withExtendedLifetime(test) {} }
+        let team = try store.makeTeam(named: "Cuba Desk", manager: "erin", makingManager: false, at: Self.created).id
+        try UserTeamTests.addMember("frank", to: team, as: .editor, rows)
+        let source = try store.createTag(named: "Cold War", for: team, at: Self.created)
+        let target = try store.createTag(named: "Cold war", for: team, at: Self.created)
+        let other = try store.createTag(named: "Berlin", for: team, at: Self.created)
+        let run = SavedSearchFreshness(lastRunAt: Self.created, matchCountAtLastRun: 7, indexedVolumeCountAtLastRun: 3,
+                                       countedByPerson: true, deviceCounts: [.init(device: "here", matchCount: 7)])
+        let mark = String(decoding: try #require(run.encoded), as: UTF8.self)
+        func json(_ tags: [String]) throws -> String {
+            var parameters = SearchParameters(keywords: "wheat")
+            parameters.userTagIds = tags
+            return String(decoding: try JSONEncoder().encode(parameters), as: UTF8.self)
+        }
+        func add(_ id: String, _ parameters: String, to space: String) throws {
+            var values = UserSearchSetTests.savedSearch(id, "Held")
+            values["parameters_data"] = .text(parameters)
+            values["freshness_data"] = .text(mark)
+            try store.addSearchSet(.savedSearches, values, for: space)
+        }
+        func held(_ id: String, of space: String) throws -> (tags: [String]?, run: SavedSearchFreshness?, modified: String?) {
+            let values = try #require(try store.searchSet(.savedSearches, id: id, of: space)).values
+            let parameters = values["parameters_data"]?.text.flatMap { try? JSONDecoder().decode(SearchParameters.self, from: Data($0.utf8)) }
+            return (parameters?.userTagIds, SavedSearchFreshness.decoded(from: values["freshness_data"]?.text.map { Data($0.utf8) }),
+                    values["last_modified"]?.text)
+        }
+        let ids = (1...4).map { "5A000000-0000-4000-8000-00000000000\($0)" }
+        try add(ids[0], json([source.id, other.id]), to: team)
+        try add(ids[1], json([other.id, source.id.lowercased(), target.id]), to: team)
+        try add(ids[2], json([other.id]), to: team)
+        let broken = "{\"userTagIds\":[\"\(source.id)\""
+        try add(ids[3], broken, to: team)
+        try add(ids[0], json([source.id, other.id]), to: "erin")
+        try store.keepMemberSearchRun(mark, of: ids[0], by: "frank", in: team)
+
+        let change = try store.mergeTag(source.id, into: target.id, for: team, at: Self.later, by: RecordEdit(by: "frank", at: Self.later))
+        #expect(change == TagChange(documents: [], notes: 0, projects: 0, searches: 2))
+        let counted = SavedSearchFreshness(lastRunAt: Self.created, matchCountAtLastRun: nil, indexedVolumeCountAtLastRun: 3)
+        let first = try held(ids[0], of: team)
+        #expect(first.tags == [target.id, other.id], "where the source stood")
+        #expect(first.run == counted && first.modified == Self.laterText)
+        #expect(try held(ids[1], of: team).tags == [other.id, target.id], "a search by both, by the target once")
+        let members = try store.memberSearchRun(of: ids[0], by: "frank", in: team)
+        #expect(SavedSearchFreshness.decoded(from: members.map { Data($0.utf8) }) == counted, "a member's own run too")
+        let version = try store.recordVersion(.savedSearch, ids[0], of: team)
+        #expect(version.number == 2 && version.changedBy?.id == "frank")
+        #expect(throws: RecordChanged.self, "a page that read the search before the merge") {
+            try store.deleteSearchSet(.savedSearches, id: ids[0], for: team, by: UserRecordVersionTests.erin(from: 1))
+        }
+
+        let unrelated = try held(ids[2], of: team)
+        #expect(unrelated.tags == [other.id] && unrelated.run == run && unrelated.modified != Self.laterText)
+        #expect(try store.searchSet(.savedSearches, id: ids[3], of: team)?.values["parameters_data"] == .text(broken))
+        let elsewhere = try held(ids[0], of: "erin")
+        #expect(elsewhere.tags == [source.id, other.id] && elsewhere.run == run, "the same id in another space is another tag")
+        for id in [ids[2], ids[3]] { #expect(try store.recordVersion(.savedSearch, id, of: team).number == 1) }
+        #expect(try store.recordVersion(.savedSearch, ids[0], of: "erin").number == 1)
+    }
+
     /// The picker's Done: the document carries exactly the tags asked for, one assignment each, and
     /// a tag it kept keeps its assignment.
     @Test(arguments: UserStoreKind.available) func aDocumentsTagsAreSetOneAssignmentEach(_ kind: UserStoreKind) async throws {
