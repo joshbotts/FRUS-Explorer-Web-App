@@ -8,8 +8,9 @@
 // a Method Appendix, the kit's Markdown table and CSV of every search the trail holds, each its own
 // link, since a browser saves one file at a time; or the app's line while no search is recorded. From S26d, after
 // it, the app's Semantic Match Feedback, the verdicts on Related Documents' semantic matches (SemanticFeedbackSection).
-// In a team's space (S39a) the pane is the team's: its notes, for every member, and the JSON export and the import, which
-// its managers alone may do; the query log and the feedback are the reader's, and a link leads to them in their own space.
+// In a team's space (S39a) the pane is the team's: its notes, for every member, and the JSON export, the import and, from
+// S39c, the erasure of all it keeps (EraseTeamSection), which its managers alone may do; the query log and the feedback are the
+// reader's, and a link leads to them in their own space.
 import { useQuery } from '@tanstack/react-query';
 import { errorMessage } from '../api/client';
 import { servedPath } from '../api/base';
@@ -20,6 +21,7 @@ import { useHeadingReady } from '../shell/headingFocus';
 import { useManagerClient } from '../shell/role';
 import { addressIn, useSpace } from '../shell/space';
 import { useDocumentTitle } from '../shell/useDocumentTitle';
+import { EraseTeamSection } from './EraseTeamSection';
 import { ExportSection } from './ExportSection';
 import { ImportSection } from './ImportSection';
 import { SemanticFeedbackSection } from './SemanticFeedbackSection';
@@ -78,6 +80,7 @@ export function DataSettingsScreen() {
           </>
         )}
         {keepsUserData && manager && <ImportSection manager={manager} />}
+        {manager && team && <EraseTeamSection manager={manager} team={team} />}
       </>
     );
   }

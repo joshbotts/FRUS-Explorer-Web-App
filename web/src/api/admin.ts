@@ -322,8 +322,8 @@ export async function eraseResearch(client: QueryClient, counted: ResearchHoldin
   return erased;
 }
 
-/** After a change of a team's, the switcher's list too, since the admin may be in it (S39a). */
-function teamsChanged(client: QueryClient) {
+/** After a change of a team's, or of who is in it (S39c), the switcher's list too, since whoever made it may be in the team (S39a). */
+export function teamsChanged(client: QueryClient) {
   changed(client);
   void client.invalidateQueries({ queryKey: spacesQuery.queryKey });
 }
@@ -339,6 +339,13 @@ export async function renameTeam(client: QueryClient, id: string, name: string):
   const renamed = await change<AdminTeam>(client, 'PATCH', `/api/v1/admin/teams/${userSegment(id)}`, { name });
   teamsChanged(client);
   return renamed;
+}
+
+/** Makes `manager` a manager of the team `id`, beside those it has, someone in it already or new to it (S39c). */
+export async function nameManager(client: QueryClient, id: string, manager: string): Promise<AdminTeam | null> {
+  const team = await change<AdminTeam>(client, 'POST', `/api/v1/admin/teams/${userSegment(id)}/managers`, { manager });
+  teamsChanged(client);
+  return team;
 }
 
 /** Deletes the team if it still holds what `counted` says; the answer is what it held. */

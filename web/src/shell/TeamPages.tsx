@@ -9,6 +9,7 @@ import { sessionQuery } from '../api/auth';
 import { errorMessage } from '../api/client';
 import { readinessQuery } from '../api/endpoints';
 import { type SpaceRole, spacesQuery, type TeamSpace } from '../api/spaces';
+import { hasLeft } from '../api/team';
 import { meQuery } from '../api/userData';
 import { copy } from '../copy';
 import { announce, sayNoMore } from './announce';
@@ -136,7 +137,7 @@ function TeamGone({ team }: { team: TeamSpace }) {
   return (
     <section className="screen team-gone">
       <h1 tabIndex={-1}>{words.goneTitle(team.name)}</h1>
-      <p>{words.goneBody}</p>
+      <p>{hasLeft() ? words.leftBody : words.goneBody}</p>
       {texts.length > 0 && (
         <>
           <h2>{words.goneWords}</h2>

@@ -34,6 +34,12 @@ export function noteFocus(): () => boolean {
   return () => focusIsAt(from);
 }
 
+/** Moves focus to `target` after a request, only while focus is within `area` or nowhere. */
+export function focusAfterRequest(area: HTMLElement | null, target: HTMLElement | null | undefined): void {
+  const active = document.activeElement;
+  if (!active || active === document.body || area?.contains(active)) target?.focus();
+}
+
 /**
  * Gives the focus to what `target` finds if nothing has it: now, and over the next two frames, by which React has drawn
  * what a request's answer changed. The query client tells the page of an answer in a task of its own, which the browser

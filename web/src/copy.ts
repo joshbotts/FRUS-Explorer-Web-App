@@ -160,6 +160,8 @@ export const copy = {
     /** In the place of a team's page whose reader is in the team no longer (S39c), with the words they were writing on it. */
     goneTitle: (name: string) => `You’re no longer in ${name}`,
     goneBody: 'You left the team, you were removed from it, or it was deleted. This page can’t show you its research any more.',
+    /** The same for one who has just left it, here. */
+    leftBody: 'You left the team. What you added to its research stays with the team.',
     goneWords: 'What You Were Writing',
     goneWordsBody: 'These words aren’t saved anywhere. Copy what you want to keep before you leave this page.',
     goneText: (number: number, of: number) => (of === 1 ? 'Your text' : `Text ${number} of ${of}`),
@@ -182,7 +184,16 @@ export const copy = {
     },
     /** Settings' second list in a team's space, under the team's own, which has the team's name. */
     ownSettings: 'Yours in Every Space',
-    managersData: 'Only the team’s managers can export its research as JSON or import into it.',
+    managersData: 'Only the team’s managers can export its research as JSON, import into it, or erase it.',
+    /** Settings ▸ Data's erasure of all that a team keeps (S39c), its managers', in the words of Administration's erasure of a user's. */
+    erase: 'Erase the Team’s Research',
+    eraseLead: 'Erase everything the team keeps here, for every member. The team, its members, and their roles stay.',
+    eraseAction: 'Erase Research…',
+    eraseTitle: (name: string) => `Erase the research of ${name}?`,
+    eraseMessage: 'All of it is erased, for every member, and can’t be brought back but from a backup. The team, its members, and their roles stay.',
+    eraseChanged: 'What the team holds changed since it was counted, so nothing was erased. Here is what it holds now.',
+    erased: (name: string, count: number) =>
+      `Erased ${count.toLocaleString('en-US')} ${count === 1 ? 'record' : 'records'} of ${name}’s research.`,
     ownData: 'Your query log and your match feedback are yours, not the team’s.',
     toOwnData: 'Open Settings ▸ Data in Your Own Space',
     ownHistory: 'This is your own history, from every space you work in. The others in the team can’t see it.',
@@ -4114,6 +4125,50 @@ export const copy = {
     none: 'This server has no sign-in: you’re its one user, and no one else sees your name.',
     userDataOff: 'This server keeps no user data, so it keeps no name of yours to show.',
   },
+  /**
+   * Settings ▸ Members (PLAN's S39c), the web's own, in a team's space: who is in the team, for each of them; what its managers
+   * do there; and leaving it. A person is named as Administration ▸ Teams names them.
+   */
+  members: {
+    title: 'Members',
+    roles:
+      'Viewers can read the team’s research. Editors can also add to it, change it, and delete from it. Managers can also add and remove members, set roles, and export, import, or erase the team’s research.',
+    loading: 'Loading the team’s members…',
+    caption: (team: string) => `The members of ${team}, by name`,
+    name: 'Name',
+    role: 'Role',
+    actions: 'Actions',
+    /** The reader's own row. */
+    you: (name: string) => `${name}, you`,
+    /** A role as a sentence names it. */
+    asRole: { viewer: 'a viewer', editor: 'an editor', manager: 'a manager' },
+    roleSet: (name: string, role: string) => `${name} is now ${role}.`,
+    remove: 'Remove…',
+    removeA11y: (name: string) => `Remove ${name}`,
+    removeTitle: (name: string, team: string) => `Remove ${name} from ${team}?`,
+    removeMessage: 'They can’t open the team’s research from then on. What they added to it stays with the team.',
+    removeConfirm: 'Remove',
+    removed: (name: string, team: string) => `Removed ${name} from ${team}.`,
+    add: 'Add a Member',
+    addLocal: 'The name of their account on this server.',
+    addHeader: 'The name the proxy signs them in by. If the server doesn’t hold that person yet, it makes their user.',
+    addAction: 'Add Member',
+    added: (name: string, role: string) => `Added ${name} as ${role}.`,
+    already: (name: string) => `${name} is already in the team. Set their role in the list.`,
+    leave: 'Leave the Team',
+    leaveLead: 'What you added to the team’s research stays with the team.',
+    leaveAction: 'Leave…',
+    leaveA11y: (team: string) => `Leave ${team}`,
+    leaveTitle: (team: string) => `Leave ${team}?`,
+    leaveMessage: 'You can’t open the team’s research from then on, unless one of its managers adds you again. What you added to it stays with the team.',
+    leaveConfirm: 'Leave',
+    /** In place of another role and a way out, whose absence would puzzle the one who runs the team. */
+    onlyManager:
+      'You’re the team’s only manager, and a team always has one. To leave, or to give yourself another role, make someone else a manager first.',
+    /** To what else a manager does, in Settings ▸ Data. */
+    data: 'To export, import, or erase the team’s research, open',
+    toData: 'Settings ▸ Data',
+  },
   /** Settings ▸ Data, the web's own pane, with the app's Markdown export in its words. */
   dataSettings: {
     title: 'Data',
@@ -5009,6 +5064,15 @@ export const copy = {
       member: (name: string, role: string) => `${name}, ${role}`,
       rename: 'Rename…',
       renameA11y: (name: string) => `Rename ${name}`,
+      /** Another manager beside those the team has (S39c), someone in it already or new to it. */
+      manage: 'Add a Manager…',
+      manageA11y: (name: string) => `Add a Manager to ${name}`,
+      manageTitle: (name: string) => `Add a manager to ${name}`,
+      manageMessage: 'A member you name becomes a manager. Someone who isn’t in the team yet joins it as one.',
+      manageField: 'Manager’s name',
+      manageSave: 'Add Manager',
+      managed: (name: string, team: string) => `${name} is now a manager of ${team}.`,
+      managesAlready: (name: string, team: string) => `${name} is already a manager of ${team}.`,
       delete: 'Delete…',
       deleteA11y: (name: string) => `Delete ${name}`,
       make: 'Make a Team',

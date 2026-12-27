@@ -11,12 +11,12 @@ beforeEach(() => {
 
 afterEach(() => {
   stop();
-  document.body.innerHTML = '';
+  document.body.replaceChildren();
 });
 
 /** Puts `html` on the page, and gives the field `at` the focus. */
 function shown(html: string, at = 'textarea, input'): HTMLInputElement {
-  document.body.innerHTML = html;
+  document.body.replaceChildren(...new DOMParser().parseFromString(html, 'text/html').body.childNodes);
   const field = document.querySelector<HTMLInputElement>(at)!;
   field.focus();
   return field;

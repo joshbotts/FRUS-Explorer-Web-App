@@ -1,5 +1,5 @@
 // Administration ▸ Teams (PLAN's S38b): the teams with their members, a team made with its first manager and a refusal
-// said, a team renamed, a team deleted after a question that names what it holds, counted again when it changed, and a
+// said, a team renamed, another manager named (S39c), a team deleted after a question that names what it holds, counted again when it changed, and a
 // server with no sign-in, which has none.
 import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -170,6 +170,49 @@ describe('Administration ▸ Teams', () => {
     // Left on Rename, the focus goes back to the name to change.
     await userEvent.click(rename);
     await waitFor(() => expect(document.activeElement).toBe(field));
+  });
+
+  it('names another manager of a team, who may be in it already, and says who can’t be, and who is one (S39c)', async () => {
+    let teams = [
+      team(cuba, 'Cuba Desk', [
+        { id: 'alice', displayName: 'Alice', role: 'manager' },
+        { id: 'frank', displayName: 'Frank Hill', role: 'viewer' },
+      ]),
+    ];
+    const fetch = stubServer({
+      '/readyz': ready,
+      '/api/v1/me': alice,
+      '/api/v1/admin/teams': () => ({ auth: 'local', teams }),
+      [`POST /api/v1/admin/teams/${cuba}/managers`]: (_url: URL, init?: RequestInit) => {
+        const { manager } = JSON.parse(String(init?.body)) as { manager: string };
+        if (manager !== 'frank') return new ProblemAnswer(400, 'INVALID_FIELD', `manager: There is no account named ${manager}: make it in Administration ▸ Users first.`);
+        teams = [{ ...teams[0]!, members: [teams[0]!.members[0]!, { ...teams[0]!.members[1]!, role: 'manager' }] }];
+        return teams[0];
+      },
+    });
+    renderAt('/admin/teams');
+    const open = await screen.findByRole('button', { name: 'Add a Manager to Cuba Desk' });
+    await userEvent.click(open);
+    const dialog = within(await screen.findByRole('dialog', { name: 'Add a manager to Cuba Desk' }));
+    const field = dialog.getByLabelText('Manager’s name');
+    expect(document.activeElement).toBe(field);
+    expect(document.getElementById(field.getAttribute('aria-describedby')!)!.textContent).toBe('The name of their account on this server.');
+    const add = dialog.getByRole('button', { name: 'Add Manager' });
+    expect(add.getAttribute('aria-disabled')).toBe('true');
+    await userEvent.type(field, 'alice{Enter}');
+    expect(dialog.getByRole('alert').textContent).toBe('Alice (alice) is already a manager of Cuba Desk.');
+    expect(sent(fetch, 'POST', '/managers')).toHaveLength(0);
+    await userEvent.clear(field);
+    await userEvent.type(field, 'grace{Enter}');
+    expect(await dialog.findByText('manager: There is no account named grace: make it in Administration ▸ Users first.')).toBeTruthy();
+    await waitFor(() => expect(document.activeElement).toBe(field));
+    await userEvent.clear(field);
+    await userEvent.type(field, ' frank ');
+    await userEvent.click(add);
+    expect(await screen.findByText('Frank Hill (frank) is now a manager of Cuba Desk.')).toBeTruthy();
+    expect(sent(fetch, 'POST', '/managers').map(([, init]) => JSON.parse(String(init?.body)) as unknown)).toEqual([{ manager: 'grace' }, { manager: 'frank' }]);
+    expect(document.activeElement).toBe(open);
+    await waitFor(() => expect(screen.getAllByRole('listitem').map((item) => item.textContent)).toEqual(expect.arrayContaining(['Frank Hill (frank), Manager'])));
   });
 
   it('deletes a team after a question that names what it holds, counting again when it changed, the focus then on the list', async () => {

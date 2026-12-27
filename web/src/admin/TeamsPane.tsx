@@ -1,22 +1,21 @@
 // Administration ▸ Teams (PLAN's S38b): the teams the server holds, each with its members and their roles. An admin
-// makes a team with its first manager, renames one, and deletes one after a question that names what the team holds, in
-// the export sheet's words, as Users' Erase Research… does: the server deletes it only while that is still what it holds,
-// and the question counts again when it changed. An admin sees a team's name and members, and reads its records only as
+// makes a team with its first manager, renames one, names another manager beside those it has (S39c), and deletes one after a
+// question that names what the team holds, in the export sheet's words, as Users' Erase Research… does: the server deletes it
+// only while that is still what it holds, and the question counts again when it changed. An admin sees a team's name and members, and reads its records only as
 // a member, so the pane shows nothing else of it. With no sign-in there are no teams, and the pane says so. What each
 // change did is said in a status line, and a refusal in an alert, both always on the page; focus goes back after a
 // request only while the admin has left it in the place the request came from, or nowhere, and after a deletion, whose
 // row goes, to the list (S36c).
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, useId, useRef, useState } from 'react';
-import { type AdminTeam, deleteTeam, makeTeam, renameTeam, teamHoldings, teamsQuery } from '../api/admin';
-import { ApiError, errorMessage } from '../api/client';
+import { type AdminTeam, deleteTeam, makeTeam, nameManager, renameTeam, teamHoldings, teamsQuery } from '../api/admin';
+import { errorMessage } from '../api/client';
 import { copy } from '../copy';
-import { useAnswerSaid } from '../shell/announce';
-import { noteFocus, restoreFocus } from '../shell/focus';
+import { ClearingDialog } from '../shell/ClearingDialog';
+import { focusAfterRequest, noteFocus } from '../shell/focus';
 import { HeldButton } from '../shell/HeldButton';
 import { closeAtOnce, Modal } from '../shell/Modal';
 import { AdminFrame, useAdmin } from './AdminPanes';
-import { focusAfterRequest, holdingLines } from './UsersPane';
 
 const words = copy.admin.teams;
 
@@ -55,7 +54,7 @@ export function TeamsScreen() {
             {feedback?.kind === 'failed' ? feedback.message : ''}
           </p>
         </div>
-        <TeamTable teams={teams.data.teams} onFeedback={setFeedback} />
+        <TeamTable teams={teams.data.teams} auth={auth} onFeedback={setFeedback} />
         <MakeTeam auth={auth} onFeedback={setFeedback} />
       </>
     );
@@ -63,9 +62,9 @@ export function TeamsScreen() {
   return <AdminFrame title={words.title}>{body}</AdminFrame>;
 }
 
-type Dialog = { kind: 'rename' | 'delete'; team: AdminTeam } | null;
+type Dialog = { kind: 'rename' | 'manage' | 'delete'; team: AdminTeam } | null;
 
-function TeamTable({ teams, onFeedback }: { teams: AdminTeam[]; onFeedback: (feedback: Feedback) => void }) {
+function TeamTable({ teams, auth, onFeedback }: { teams: AdminTeam[]; auth: string; onFeedback: (feedback: Feedback) => void }) {
   const [dialog, setDialog] = useState<Dialog>(null);
   const area = useRef<HTMLDivElement>(null);
 
@@ -118,6 +117,15 @@ function TeamTable({ teams, onFeedback }: { teams: AdminTeam[]; onFeedback: (fee
                     </button>
                     <button
                       type="button"
+                      data-action="manage"
+                      data-team={team.id}
+                      aria-label={words.manageA11y(team.name)}
+                      onClick={() => setDialog({ kind: 'manage', team })}
+                    >
+                      {words.manage}
+                    </button>
+                    <button
+                      type="button"
                       className="destructive"
                       data-action="delete"
                       data-team={team.id}
@@ -144,6 +152,18 @@ function TeamTable({ teams, onFeedback }: { teams: AdminTeam[]; onFeedback: (fee
           onCancel={() => close('rename', dialog.team)}
         />
       )}
+      {dialog?.kind === 'manage' && (
+        <ManagerDialog
+          key={`manage:${dialog.team.id}`}
+          team={dialog.team}
+          auth={auth}
+          onDone={(message) => {
+            onFeedback({ kind: 'done', message });
+            close('manage', dialog.team);
+          }}
+          onCancel={() => close('manage', dialog.team)}
+        />
+      )}
       {dialog?.kind === 'delete' && (
         <DeleteDialog
           key={`delete:${dialog.team.id}`}
@@ -159,27 +179,100 @@ function TeamTable({ teams, onFeedback }: { teams: AdminTeam[]; onFeedback: (fee
   );
 }
 
-/** A team's new name, sent with Rename, which waits for the change sent; a name another team has is refused, and said. */
+/** A team's new name, sent with Rename; a name another team has is refused, and said. */
 function RenameDialog({ team, onDone, onCancel }: { team: AdminTeam; onDone: (message: string) => void; onCancel: () => void }) {
   const client = useQueryClient();
-  const [name, setName] = useState(team.name);
+  return (
+    <NameDialog
+      title={words.renameTitle(team.name)}
+      label={words.renameField}
+      start={team.name}
+      action={words.renameSave}
+      send={async (name) => {
+        const renamed = await renameTeam(client, team.id, name);
+        onDone(words.renamed(team.name, renamed?.name ?? name));
+      }}
+      onCancel={onCancel}
+    />
+  );
+}
+
+/**
+ * Another manager of a team's, by their name, sent with Add Manager: a member has the role from then on, and someone new joins
+ * with it, whom the server makes a user behind a proxy if it holds none of the name.
+ */
+function ManagerDialog({ team, auth, onDone, onCancel }: { team: AdminTeam; auth: string; onDone: (message: string) => void; onCancel: () => void }) {
+  const client = useQueryClient();
+  const called = (name: string, members: AdminTeam['members']) => {
+    const member = members.find(({ id }) => id === name);
+    return member ? words.named(member.displayName, member.id) : name;
+  };
+  return (
+    <NameDialog
+      title={words.manageTitle(team.name)}
+      message={words.manageMessage}
+      label={words.manageField}
+      note={auth === 'header' ? copy.members.addHeader : copy.members.addLocal}
+      action={words.manageSave}
+      refuse={(name) => (team.members.some(({ id, role }) => id === name && role === 'manager') ? words.managesAlready(called(name, team.members), team.name) : null)}
+      send={async (name) => {
+        const managed = await nameManager(client, team.id, name);
+        onDone(words.managed(called(name, managed?.members ?? []), team.name));
+      }}
+      onCancel={onCancel}
+    />
+  );
+}
+
+/** A name asked for in a dialog and sent with `action`, which waits for the answer; what the server refuses is said, and the name can be changed. */
+function NameDialog({
+  title,
+  message,
+  label,
+  note,
+  start = '',
+  action,
+  refuse,
+  send,
+  onCancel,
+}: {
+  title: string;
+  message?: string;
+  label: string;
+  note?: string;
+  /** The name the field holds at first, which is no name to send. */
+  start?: string;
+  action: string;
+  /** Why a name isn't to be sent, where the page knows. */
+  refuse?: (name: string) => string | null;
+  /** Sends the name, and closes the dialog once it is taken. */
+  send: (name: string) => Promise<void>;
+  onCancel: () => void;
+}) {
+  const [name, setName] = useState(start);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const field = useRef<HTMLInputElement>(null);
   const headingId = useId();
   const fieldId = useId();
-  const unchanged = name.trim() === '' || name.trim() === team.name;
+  const typed = name.trim();
+  const unchanged = typed === '' || typed === start;
 
   async function save(event: FormEvent) {
     event.preventDefault();
     if (busy || unchanged) return;
+    const refused = refuse?.(typed) ?? null;
+    if (refused !== null) {
+      setFailure(refused);
+      field.current?.focus();
+      return;
+    }
     setBusy(true);
     setFailure(null);
     // The field has the focus back on a refusal only where the admin left it, or where it went with nothing.
     const unmoved = noteFocus();
     try {
-      const renamed = await renameTeam(client, team.id, name.trim());
-      onDone(words.renamed(team.name, renamed?.name ?? name.trim()));
+      await send(typed);
     } catch (error) {
       setFailure(errorMessage(error));
       setBusy(false);
@@ -191,21 +284,30 @@ function RenameDialog({ team, onDone, onCancel }: { team: AdminTeam; onDone: (me
     <Modal className="confirm admin-dialog" labelledBy={headingId} initial={field} busy={busy} onCancel={() => !busy && onCancel()} onClose={onCancel}>
       <form onSubmit={(event) => void save(event)}>
         <h2 id={headingId} tabIndex={-1}>
-          {words.renameTitle(team.name)}
+          {title}
         </h2>
+        {message && <p>{message}</p>}
         <div className="admin-fields">
-          <label htmlFor={fieldId}>{words.renameField}</label>
+          <label htmlFor={fieldId}>{label}</label>
           <input
             id={fieldId}
             ref={field}
             value={name}
             required
             autoComplete="off"
+            autoCapitalize={note === undefined ? undefined : 'off'}
+            spellCheck={note === undefined ? undefined : false}
+            aria-describedby={note === undefined ? undefined : `${fieldId}-note`}
             onChange={(event) => {
               setName(event.target.value);
               setFailure(null);
             }}
           />
+          {note !== undefined && (
+            <p id={`${fieldId}-note`} className="note">
+              {note}
+            </p>
+          )}
         </div>
         {failure && (
           <p className="error" role="alert">
@@ -217,7 +319,7 @@ function RenameDialog({ team, onDone, onCancel }: { team: AdminTeam; onDone: (me
             {copy.admin.cancel}
           </button>
           <HeldButton type="submit" off={busy || unchanged}>
-            {words.renameSave}
+            {action}
           </HeldButton>
         </div>
       </form>
@@ -225,116 +327,27 @@ function RenameDialog({ team, onDone, onCancel }: { team: AdminTeam; onDone: (me
   );
 }
 
-/**
- * "Delete the team Cuba Desk?": what it holds, counted as the dialog opens, then Delete Team and Cancel, which wait for the
- * deletion sent; when what it holds changed meanwhile, the server deletes nothing, and the dialog counts again, says so,
- * and asks once more, the focus where it was.
- */
+/** "Delete the team Cuba Desk?", with what it holds, which goes with it. */
 function DeleteDialog({ team, onDone, onCancel }: { team: AdminTeam; onDone: (message: string) => void; onCancel: () => void }) {
   const client = useQueryClient();
-  const counted = useQuery({
-    queryKey: ['admin', 'teamHoldings', team.id],
-    queryFn: ({ signal }) => teamHoldings(team.id, signal),
-    staleTime: 0,
-    gcTime: 0,
-    retry: false,
-    refetchOnWindowFocus: false,
-  });
-  const [busy, setBusy] = useState(false);
-  const [failure, setFailure] = useState<string | null>(null);
-  const [changed, setChanged] = useState(false);
-  /** How often it has been counted again, for what it then holds to be said each time. */
-  const [recounts, setRecounts] = useState(0);
-  const cancel = useRef<HTMLButtonElement>(null);
-  const deleter = useRef<HTMLButtonElement>(null);
-  const headingId = useId();
-  const messageId = useId();
-
-  async function remove() {
-    if (busy || !counted.data || counted.isFetching) return;
-    setBusy(true);
-    setFailure(null);
-    setChanged(false);
-    try {
-      const deleted = await deleteTeam(client, counted.data);
-      onDone(words.deleted(team.name, deleted?.total ?? counted.data.total));
-    } catch (error) {
-      if (error instanceof ApiError && error.code === 'RESEARCH_CHANGED') {
-        await counted.refetch();
-        closeAtOnce(() => {
-          setChanged(true);
-          setRecounts((times) => times + 1);
-          setBusy(false);
-        });
-        // A reader who has gone on to Cancel meanwhile stays there.
-        restoreFocus(() => deleter.current ?? cancel.current);
-      } else {
-        setFailure(errorMessage(error));
-        setBusy(false);
-      }
-    }
-  }
-
-  const holds = counted.data;
-  // The question, which the dialog opens without: the count comes after it, and Delete Team with it.
-  useAnswerSaid(
-    String(recounts),
-    !holds || counted.isFetching
-      ? undefined
-      : holds.total === 0
-        ? `${words.deleteNothing(team.name)} ${words.deleteMessage}`
-        : `${words.deleteHolds(team.name)} ${holdingLines(holds).join(', ')}. ${words.deleteMessage}`,
-    { fromTheFirst: true },
-  );
   return (
-    <Modal className="confirm admin-dialog" role="alertdialog" labelledBy={headingId} describedBy={messageId} initial={cancel} busy={busy} onCancel={() => !busy && onCancel()} onClose={onCancel}>
-      <h2 id={headingId} tabIndex={-1}>
-        {words.deleteTitle(team.name)}
-      </h2>
-      <div id={messageId}>
-        {counted.isError ? (
-          <p className="error" role="alert">
-            {errorMessage(counted.error)}
-          </p>
-        ) : !holds ? (
-          <p role="status">{words.deleteLoading}</p>
-        ) : (
-          <>
-            <p className="error" role="alert">
-              {changed ? words.deleteChanged : ''}
-            </p>
-            {holds.total === 0 ? (
-              <p>{words.deleteNothing(team.name)}</p>
-            ) : (
-              <>
-                <p>{words.deleteHolds(team.name)}</p>
-                <ul className="erase-holdings">
-                  {holdingLines(holds).map((line) => (
-                    <li key={line}>{line}</li>
-                  ))}
-                </ul>
-              </>
-            )}
-            <p>{words.deleteMessage}</p>
-          </>
-        )}
-      </div>
-      {failure && (
-        <p className="error" role="alert">
-          {failure}
-        </p>
-      )}
-      <div className="actions">
-        <button ref={cancel} type="button" aria-disabled={busy} onClick={() => !busy && onCancel()}>
-          {copy.admin.cancel}
-        </button>
-        {holds && (
-          <button ref={deleter} type="button" className="destructive" aria-disabled={busy || counted.isFetching} onClick={() => void remove()}>
-            {words.deleteConfirm}
-          </button>
-        )}
-      </div>
-    </Modal>
+    <ClearingDialog
+      counting={['admin', 'teamHoldings', team.id]}
+      read={(signal) => teamHoldings(team.id, signal)}
+      clear={(counted) => deleteTeam(client, counted)}
+      emptyToo
+      words={{
+        title: words.deleteTitle(team.name),
+        loading: words.deleteLoading,
+        holds: words.deleteHolds(team.name),
+        nothing: words.deleteNothing(team.name),
+        message: words.deleteMessage,
+        changed: words.deleteChanged,
+        confirm: words.deleteConfirm,
+      }}
+      onDone={(records) => onDone(words.deleted(team.name, records))}
+      onCancel={onCancel}
+    />
   );
 }
 
