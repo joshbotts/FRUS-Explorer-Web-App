@@ -1,9 +1,10 @@
 // Teams in the store (PLAN's S38b), on every store `UserStoreKind.available` names: migration 12's kind, members, runs
 // and the space of a stopped send, and a store at 11 brought to 12 on each; a team made with its first manager, renamed,
-// given members with their roles (S38c), and deleted with everything that names it; no one signs in as a team, and no list of accounts names one; what each
-// member keeps in a team, through a project's deletion and merge and a saved search's; an erasure of a team's research
-// and of a member's; the tables that name a user, each followed by a deletion and an erasure, held to the schema; and a
-// backup with teams restored.
+// given members with their roles (S38c), a member taken out of it, or two managers at once (S39c), and deleted with
+// everything that names it; no one signs in as a team, and no list of accounts names one; what each member keeps in a
+// team, through a project's deletion and merge and a saved search's; an erasure of a team's research and of a member's;
+// the tables that name a user, each followed by a deletion and an erasure, held to the schema; and a backup with teams
+// restored.
 
 @testable import FRUSLightCore
 import FRUSCoreKit
@@ -24,7 +25,7 @@ import Testing
         return (store, rows, test)
     }
 
-    /// Adds `person` to `team` as `role`, as S39c's team page will.
+    /// Adds `person` to `team` as `role`, as `setMember` does.
     static func addMember(_ person: String, to team: String, as role: TeamRole, _ rows: UserStoreRows) throws {
         try rows.run("INSERT INTO members (space_id, member_id, role, added_at) VALUES (?, ?, ?, ?)",
                      [.text(team), .text(person), .text(role.rawValue), .text(UserStoreDate.text(created))])
@@ -279,6 +280,121 @@ import Testing
         #expect(handed.members.map { "\($0.id) \($0.role.rawValue)" } == ["erin viewer", "frank manager", "grace viewer"])
         #expect(try store.memberships(of: "frank").map(\.role) == [.manager, .manager])
         #expect(try store.teams().map(\.id).sorted() == [berlin.id, cuba.id].sorted(), "no team made")
+    }
+
+    /// A member taken out of a team, or leaving it (PLAN's S39c), takes what they keep there for themselves: their role, the
+    /// project they work in, their last run of each saved search and their stopped sends of its records. What they added
+    /// stays the team's, under the name they show, and their own space is as it was. A send of theirs that was under way
+    /// keeps nothing of the team after, and is none of its members' again when they are added once more. Someone who is no
+    /// member of the team, and no team at all, are refused.
+    @Test(arguments: UserStoreKind.available) func aMemberTakenOutTakesWhatTheyKeepThere(_ kind: UserStoreKind) async throws {
+        let (store, rows, test) = try await Self.open(kind)
+        defer { withExtendedLifetime(test) {} }
+        let team = try store.makeTeam(named: "Cuba Desk", manager: "erin", makingManager: false, at: Self.created).id
+        let other = try store.makeTeam(named: "Berlin Desk", manager: "frank", makingManager: false, at: Self.created).id
+        try store.setMember("frank", role: .editor, in: team, makingPerson: false, at: Self.created)
+        // What frank added to the team, and what frank and erin each keep in it for themselves.
+        let tag = try store.createTag(named: "Missiles", for: team, at: Self.created)
+        let project = "5E000000-0000-4000-8000-000000000001", search = "5E000000-0000-4000-8000-000000000002"
+        for space in [team, other] {
+            try rows.addProject(project, user: space)
+            try store.addSearchSet(.savedSearches, Self.savedSearch(search), for: space)
+        }
+        let progress = try UserZoteroSendTests.progress(account: 4210, written: UserZoteroSendTests.documents(2))
+        let stopped = StoppedZoteroSend(progress: progress, reason: nil, recordedItemCount: 2)
+        for person in ["erin", "frank"] {
+            try store.setSecret([1, 2, 3], keyID: "k", named: SecretName.zotero.rawValue, of: .user(person), at: Self.created)
+            for space in try store.memberships(of: person).map(\.spaceID) {
+                try store.setActiveProject(project, of: person, in: space)
+                try store.keepMemberSearchRun("{}", of: search, by: person, in: space)
+                #expect(try store.keepZoteroSend(stopped, of: UserZoteroSendTests.collection, in: space, keyUpdatedAt: Self.created, for: person))
+            }
+            #expect(try store.keepZoteroSend(stopped, of: UserZoteroSendTests.collection, in: person, keyUpdatedAt: Self.created, for: person))
+        }
+        func kept(_ person: String) throws -> [String] {
+            try ["members WHERE member_id", "member_search_runs WHERE member_id", "zotero_sends WHERE user_id"].flatMap { table in
+                try rows.column("SELECT space_id FROM \(table) = ? ORDER BY space_id", [.text(person)]).map { "\(table.prefix { $0 != " " }) \($0)" }
+            }
+        }
+        let erins = try kept("erin")
+        #expect(try kept("frank").count == 7, "a role, a run and a stopped send in each team, and a send of their own")
+
+        #expect(throws: TeamStoreError.notAMember(person: "owner", space: team)) { try store.removeMember("owner", from: team) }
+        #expect(throws: TeamStoreError.notAMember(person: "grace", space: team)) { try store.removeMember("grace", from: team) }
+        #expect(throws: TeamStoreError.notFound("frank")) { try store.removeMember("erin", from: "frank") }
+        let nobody = SpaceIDs.newTeam()
+        #expect(throws: TeamStoreError.notFound(nobody)) { try store.removeMember("frank", from: nobody) }
+
+        try store.removeMember("frank", from: team)
+        #expect(try store.role(of: "frank", in: team) == nil && store.memberships(of: "frank").map(\.spaceID) == [other])
+        #expect(try store.team(team)?.members.map(\.id) == ["erin"])
+        let left = ["members \(other)", "member_search_runs \(other)"] + ["frank", other].sorted().map { "zotero_sends \($0)" }
+        #expect(try kept("frank") == left, "what they keep elsewhere, and their own, as it was")
+        #expect(try kept("erin") == erins, "and another member's")
+        #expect(try store.tags(of: team).map(\.id) == [tag.id], "what they added stays the team's")
+        #expect(throws: TeamStoreError.notAMember(person: "frank", space: team)) { try store.removeMember("frank", from: team) }
+
+        // Their send under way as they were taken out ends after, and keeps nothing; and added again, they start afresh.
+        #expect(try !store.keepZoteroSend(stopped, of: UserZoteroSendTests.collection, in: team, keyUpdatedAt: Self.created, for: "frank"))
+        #expect(try kept("frank") == left)
+        try store.setMember("frank", role: .viewer, in: team, makingPerson: false, at: Self.later)
+        #expect(try store.activeProjectId(of: "frank", in: team) == nil && store.memberSearchRun(of: search, by: "frank", in: team) == nil)
+        #expect(try store.stoppedZoteroSend(of: UserZoteroSendTests.collection, in: team, to: 4210, for: "frank", at: Self.created) == nil)
+        #expect(try store.keepZoteroSend(stopped, of: UserZoteroSendTests.collection, in: team, keyUpdatedAt: Self.created, for: "frank"),
+                "a member's own once more")
+    }
+
+    /// A team always has a manager: its last one is neither taken out nor given another role, and once another is made one,
+    /// either may go.
+    @Test(arguments: UserStoreKind.available) func aTeamsLastManagerStays(_ kind: UserStoreKind) async throws {
+        let (store, _, test) = try await Self.open(kind)
+        defer { withExtendedLifetime(test) {} }
+        let team = try store.makeTeam(named: "Cuba Desk", manager: "erin", makingManager: false, at: Self.created).id
+        try store.setMember("frank", role: .editor, in: team, makingPerson: false, at: Self.created)
+        #expect(throws: TeamStoreError.lastManager("erin")) { try store.removeMember("erin", from: team) }
+        try store.removeMember("frank", from: team)
+        #expect(throws: TeamStoreError.lastManager("erin"), "alone in the team") { try store.removeMember("erin", from: team) }
+        try store.setMember("frank", role: .manager, in: team, makingPerson: false, at: Self.later)
+        try store.removeMember("erin", from: team)
+        #expect(throws: TeamStoreError.lastManager("frank")) { try store.removeMember("frank", from: team) }
+        #expect(throws: TeamStoreError.lastManager("frank")) {
+            try store.setMember("frank", role: .viewer, in: team, makingPerson: false, at: Self.later)
+        }
+        #expect(try store.team(team)?.members.map { "\($0.id) \($0.role.rawValue)" } == ["frank manager"])
+    }
+
+    /// Two managers who leave at once, or who each give up the role as the other leaves, leave one of them: each change
+    /// reads who manages the team in its own transaction, which the other's waits for.
+    @Test(arguments: UserStoreKind.available) func twoManagersLeavingAtOnceLeaveOne(_ kind: UserStoreKind) async throws {
+        let (store, _, test) = try await Self.open(kind)
+        defer { withExtendedLifetime(test) {} }
+        let team = try store.makeTeam(named: "Cuba Desk", manager: "erin", makingManager: false, at: Self.created).id
+        for round in 0..<20 {
+            for person in ["erin", "frank"] { try store.setMember(person, role: .manager, in: team, makingPerson: false, at: Self.created) }
+            let refused = await withTaskGroup(of: String?.self) { group in
+                for person in ["erin", "frank"] {
+                    group.addTask {
+                        do {
+                            try await Blocking.run {
+                                if round.isMultiple(of: 2) || person == "erin" {
+                                    try store.removeMember(person, from: team)
+                                } else {
+                                    try store.setMember(person, role: .viewer, in: team, makingPerson: false, at: Self.later)
+                                }
+                            }
+                            return nil
+                        } catch TeamStoreError.lastManager(let who) {
+                            return who
+                        } catch {
+                            return "\(person): \(error)"
+                        }
+                    }
+                }
+                return await group.reduce(into: [String]()) { found, one in if let one { found.append(one) } }
+            }
+            let managers = try #require(try store.team(team)).members.filter { $0.role == .manager }.map(\.id)
+            #expect(managers.count == 1 && refused == managers, "round \(round): refused \(refused), managed by \(managers)")
+        }
     }
 
     /// No one signs in as a team: a proxy's name of a team's id's form, in any case, or a row that is not a person's, is

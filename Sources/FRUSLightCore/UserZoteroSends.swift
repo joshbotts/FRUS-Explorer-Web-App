@@ -86,9 +86,10 @@ public protocol ZoteroSendStore: Sendable {
                            at now: Date) throws -> StoppedZoteroSend?
     /// Keeps `record` as `user`'s stopped send of `subject` in `space` to its progress's account, sent with their stored
     /// Zotero key of `keyUpdatedAt` (`ZoteroSendProgressStore.save`), in place of the one kept; a record whose progress holds
-    /// nothing to finish is dropped instead. It is kept only while `user` keeps a Zotero key, read in the transaction
-    /// that writes it, which a key's removal and an erasure wait for as it waits for them: a send whose key was taken
-    /// away keeps nothing after, as the key's removal took the user's stopped sends with it. Gives whether it was kept.
+    /// nothing to finish is dropped instead. It is kept only while `user` keeps a Zotero key and, for a team's `space`, is a
+    /// member of it, each read in the transaction that writes it, which a key's removal, a member's (S39c) and an erasure
+    /// wait for as it waits for them: a send whose key was taken away, or whose sender left the team, keeps nothing after,
+    /// as the removal took their stopped sends with it. Gives whether it was kept.
     @discardableResult
     func keepZoteroSend(_ record: StoppedZoteroSend, of subject: ZoteroSendSubject, in space: String, keyUpdatedAt: Date,
                         for user: String) throws -> Bool
@@ -137,6 +138,7 @@ extension RelationalUserStore: ZoteroSendStore {
         return try writing(outsideSearch: true) { db in
             guard try db.scalar("SELECT 1 FROM secrets WHERE user_id = ? AND name = ?",
                                 [.text(user), .text(SecretName.zotero.rawValue)]) != nil else { return false }
+            guard try space == user || Self.isMember(user, of: space, in: db) else { return false }
             _ = try db.query("DELETE FROM zotero_sends WHERE user_id = ? AND space_id = ? AND subject = ? AND zotero_user_id = ?",
                              [.text(user), .text(space), .text(subject.key), .integer(account)])
             _ = try db.query("""

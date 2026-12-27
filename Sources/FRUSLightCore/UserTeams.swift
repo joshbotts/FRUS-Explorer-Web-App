@@ -4,7 +4,8 @@
 // `member_search_runs`, when they last ran each of the team's saved searches. An admin makes a team with its first
 // manager, renames it and deletes it (Administration ▸ Teams). Since S38c a manager makes a person a member with a role,
 // or gives a member another (`setMember`), and the guard before a team's routes reads a member's role at each request;
-// the rest of the team's page is S39c's. Written once, on `RelationalUserStore`, in SQL both stores read.
+// since S39c a manager takes a member out of the team, or a member leaves it (`removeMember`), and an admin names another
+// manager. A team always has a manager. Written once, on `RelationalUserStore`, in SQL both stores read.
 
 import Foundation
 
@@ -151,6 +152,13 @@ public protocol TeamStore: Sendable {
     /// manager, `lastManager`. Gives the team as it then stands.
     @discardableResult
     func setMember(_ person: String, role: TeamRole, in space: String, makingPerson: Bool, at time: Date) throws -> Team
+    /// Takes `person` out of the team `space`, as a manager asks or as they leave (PLAN's S39c), with what they keep there
+    /// for themselves: their role, the project they work in there, their last run of each of its saved searches, and their
+    /// sends to Zotero of its records that stopped part-way. What they added stays the team's, under their name. A team
+    /// always has a manager, so its last one stays, `lastManager`, as `setMember` keeps their role, each read in the
+    /// change's own transaction. A team the store doesn't hold is `notFound`, and someone who is no member of it
+    /// `notAMember`.
+    func removeMember(_ person: String, from space: String) throws
     /// The role `person` holds in `space`, or nil when they are not a member of it.
     func role(of person: String, in space: String) throws -> TeamRole?
     /// The spaces `person` is a member of, by name.
@@ -251,13 +259,8 @@ extension RelationalUserStore: TeamStore {
             default:
                 throw TeamStoreError.noSuchMember(person)
             }
-            let held = try db.scalar("SELECT role FROM members WHERE space_id = ? AND member_id = ?", [.text(space), .text(person)])?
-                .text.flatMap(TeamRole.init(rawValue:))
-            if held == .manager, role != .manager {
-                let managers = try db.scalar("SELECT count(*) FROM members WHERE space_id = ? AND role = 'manager'", [.text(space)])?
-                    .integer ?? 0
-                guard managers > 1 else { throw TeamStoreError.lastManager(person) }
-            }
+            let held = try Self.role(of: person, in: space, db)
+            if held == .manager, role != .manager { try Self.requireAnotherManager(than: person, in: space, db) }
             if held == nil {
                 _ = try db.query("INSERT INTO members (space_id, member_id, role, added_at) VALUES (?, ?, ?, ?)",
                                  [.text(space), .text(person), .text(role.rawValue), .text(UserStoreDate.text(time))])
@@ -270,11 +273,20 @@ extension RelationalUserStore: TeamStore {
         }
     }
 
-    public func role(of person: String, in space: String) throws -> TeamRole? {
-        try reading { db in
-            try db.scalar("SELECT role FROM members WHERE space_id = ? AND member_id = ?", [.text(space), .text(person)])?
-                .text.flatMap(TeamRole.init(rawValue:))
+    public func removeMember(_ person: String, from space: String) throws {
+        try writing(outsideSearch: true) { db in
+            guard try Self.kind(of: space, in: db) == .team else { throw TeamStoreError.notFound(space) }
+            guard let held = try Self.role(of: person, in: space, db) else { throw TeamStoreError.notAMember(person: person, space: space) }
+            if held == .manager { try Self.requireAnotherManager(than: person, in: space, db) }
+            // Their row holds the role and the project they work in, and their runs follow it (ON DELETE CASCADE). A stopped
+            // send names them and the team apart, so it is taken here.
+            _ = try db.query("DELETE FROM members WHERE space_id = ? AND member_id = ?", [.text(space), .text(person)])
+            _ = try db.query("DELETE FROM zotero_sends WHERE space_id = ? AND user_id = ?", [.text(space), .text(person)])
         }
+    }
+
+    public func role(of person: String, in space: String) throws -> TeamRole? {
+        try reading { db in try Self.role(of: person, in: space, db) }
     }
 
     public func memberships(of person: String) throws -> [Membership] {
@@ -362,9 +374,23 @@ extension RelationalUserStore: TeamStore {
     }
 
     private static func requireMember(_ member: String, of space: String, in db: UserStoreTransaction) throws {
-        guard try db.scalar("SELECT 1 FROM members WHERE space_id = ? AND member_id = ?", [.text(space), .text(member)]) != nil else {
-            throw TeamStoreError.notAMember(person: member, space: space)
-        }
+        guard try isMember(member, of: space, in: db) else { throw TeamStoreError.notAMember(person: member, space: space) }
+    }
+
+    /// Whether `member` is in the team `space`, whatever their role.
+    static func isMember(_ member: String, of space: String, in db: UserStoreTransaction) throws -> Bool {
+        try db.scalar("SELECT 1 FROM members WHERE space_id = ? AND member_id = ?", [.text(space), .text(member)]) != nil
+    }
+
+    private static func role(of person: String, in space: String, _ db: UserStoreTransaction) throws -> TeamRole? {
+        try db.scalar("SELECT role FROM members WHERE space_id = ? AND member_id = ?", [.text(space), .text(person)])?
+            .text.flatMap(TeamRole.init(rawValue:))
+    }
+
+    /// Refuses a change that takes the role of `person`, a manager of `space`, unless another manages it too.
+    private static func requireAnotherManager(than person: String, in space: String, _ db: UserStoreTransaction) throws {
+        guard try db.scalar("SELECT 1 FROM members WHERE space_id = ? AND role = 'manager' AND member_id <> ?",
+                            [.text(space), .text(person)]) != nil else { throw TeamStoreError.lastManager(person) }
     }
 
     /// Refuses `name` when a team other than `takenBesides` has it, in any case, compared here rather than in SQL, whose

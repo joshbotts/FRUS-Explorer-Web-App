@@ -567,6 +567,15 @@ enum ZoteroRoutes {
         }
     }
 
+    /// Stops each send of `person`'s from the team `space` that waits or runs, as `by` asked, once they are no longer in the
+    /// team (PLAN's S39c): it reads the team's records, and the store keeps nothing of it after.
+    static func stopSends(of person: PersonID, from space: String, by: String?, in queue: any JobQueue) async {
+        for job in await queue.jobs() where job.kind == .zoteroSend && !job.state.isFinished && job.requestedBy == person.id
+            && self.space(ofJob: job.subject) == space {
+            _ = try? await queue.cancel(job.id, by: by)
+        }
+    }
+
     /// Whether a send from the team `space` waits or runs, which its deletion waits for (PLAN's S38c).
     static func sending(from space: String, in queue: any JobQueue) async -> Bool {
         await queue.jobs().contains { $0.kind == .zoteroSend && !$0.state.isFinished && self.space(ofJob: $0.subject) == space }

@@ -1,13 +1,16 @@
 // /api/v1/admin/teams (PLAN's S38b): the teams the store holds, each with its members and their roles, and an admin's
-// changes to them: make a team and name its first manager, rename it, and delete it, after a confirmation that names
-// what it holds, which the deletion is refused unless it still holds. An admin sees a team's name and its members, and
+// changes to them: make a team and name its first manager, name another (PLAN's S39c), as when its managers have gone,
+// rename it, and delete it, after a confirmation that names what it holds, which the deletion is refused unless it still
+// holds. An admin sees a team's name and its members, and
 // reads its records only as a member (PLAN, Decided for phase 6), so no route here reads them but to count them. A
 // server with no sign-in makes no team. Behind a proxy, a manager who has not signed in yet is made a user, as the
 // proxy's first sign-in would make them (the owner's answer of 13 December); with accounts, the manager is an account
-// the server holds. What a team's page does with its members is S39c's. An admin's, behind `AdminRoutes`' guard.
+// the server holds. What else is done with a team's members is its managers', on the team's page (Spaces.swift). An
+// admin's, behind `AdminRoutes`' guard.
 //   GET    /api/v1/admin/teams                    every team
 //   POST   /api/v1/admin/teams                    {"name", "manager"}
 //   PATCH  /api/v1/admin/teams/{id}               {"name"}
+//   POST   /api/v1/admin/teams/{id}/managers      {"manager"}
 //   GET    /api/v1/admin/teams/{id}/research      what a deletion would remove, table by table
 //   DELETE /api/v1/admin/teams/{id}               {"expected": {table: count}}
 
@@ -50,6 +53,10 @@ enum AdminTeamRoutes {
         let name: String
     }
 
+    struct NewManager: Decodable {
+        let manager: String
+    }
+
     struct Deletion: Decodable {
         let expected: [String: Int]
     }
@@ -82,8 +89,7 @@ enum AdminTeamRoutes {
             do {
                 made = try await Blocking.run { try store.makeTeam(named: name, manager: manager, makingManager: making, at: time) }
             } catch TeamStoreError.noSuchPerson(let name) {
-                throw APIProblem(.badRequest, code: "INVALID_FIELD",
-                                 detail: "manager: There is no account named \(name): make it in Administration ▸ Users first.")
+                throw noAccount(name)
             } catch let error as TeamStoreError {
                 throw problem(error)
             }
@@ -109,6 +115,27 @@ enum AdminTeamRoutes {
             return EditedResponse(headers: [.cacheControl: "no-store"], response: team(renamed))
         }
 
+        // Another manager beside those the team has: a member given the role, or someone who joins with it.
+        admin.post("teams/:teamId/managers") { request, context -> EditedResponse<AdminTeam> in
+            try FormQuery(request.uri.query).refuseUnknown([])
+            let id = try teamID(context)
+            let body = try await JSONBody.decode(NewManager.self, from: request, fields: ["manager"])
+            let manager = try checked(AccountNames.person(body.manager), field: "manager")
+            let making = services.auth == .header
+            let time = now()
+            let managed: Team
+            do {
+                managed = try await Blocking.run { try store.setMember(manager, role: .manager, in: id, makingPerson: making, at: time) }
+            } catch TeamStoreError.noSuchMember(let name) {
+                throw noAccount(name)
+            } catch let error as TeamStoreError {
+                throw problem(error)
+            }
+            let by = try context.requireUser().id
+            context.logger.info("\(by) made \(manager) a manager of the team \(id)")
+            return EditedResponse(headers: [.cacheControl: "no-store"], response: team(managed))
+        }
+
         admin.get("teams/:teamId/research") { request, context -> EditedResponse<ResearchHoldings> in
             try FormQuery(request.uri.query).refuseUnknown([])
             let id = try teamID(context)
@@ -125,38 +152,15 @@ enum AdminTeamRoutes {
             let id = try teamID(context)
             let body = try await JSONBody.decode(Deletion.self, from: request, fields: ["expected"])
             guard try await Blocking.run({ try store.team(id) }) != nil else { throw notFound(id) }
-            // A send to Zotero from the team's space under way would keep its progress there (PLAN's S38c): the deletion is
-            // refused while one waits or runs, as a person's erasure is while one of theirs does.
-            guard await !ZoteroRoutes.sending(from: id, in: services.jobs) else {
-                throw APIProblem(.conflict, code: "ZOTERO_SEND_IN_PROGRESS",
-                                 detail: "A send to Zotero from the team's space is queued or running: delete the team once it has ended, or cancel its job first.")
-            }
-            // An import into the team under way would write after the deletion: the deletion waits for none, and is
-            // refused while one is queued or running, as an erasure is; and no import begins while it deletes.
-            guard await services.imports.beginErasure(of: id) else {
-                throw APIProblem(.conflict, code: "IMPORT_IN_PROGRESS",
-                                 detail: "An import into the team is queued or running: delete the team once it has ended, or cancel its job first.")
-            }
-            let outcome: Result<[String: Int], any Error>
+            let by = try context.requireUser().id
+            let removed: ResearchHoldings
             do {
-                outcome = .success(try await Blocking.run { try store.deleteTeam(id, expected: body.expected) })
-            } catch {
-                outcome = .failure(error)
-            }
-            await services.imports.endErasure(of: id)
-            let held: [String: Int]
-            do {
-                held = try outcome.get()
+                removed = try await TeamClearing.deletion.run(id, by: by, services: services) {
+                    try store.deleteTeam(id, expected: body.expected)
+                }
             } catch let error as TeamStoreError {
                 throw problem(error)
-            } catch ResearchErasureError.changed {
-                throw APIProblem(.conflict, code: "RESEARCH_CHANGED",
-                                 detail: "What the team holds changed since it was counted, so it was not deleted: count it again, then confirm what it holds now.")
             }
-            let removed = AdminUserRoutes.holdings(held, of: id)
-            let by = try context.requireUser().id
-            // A send asked for from the team while it was deleted, after the refusal's look, stops: its space is gone.
-            await ZoteroRoutes.stopSends(from: id, by: by, in: services.jobs)
             context.logger.info("\(by) deleted the team \(id): \(removed.total) rows")
             return EditedResponse(headers: [.cacheControl: "no-store"], response: removed)
         }
@@ -185,6 +189,12 @@ enum AdminTeamRoutes {
 
     private static func notFound(_ id: String) -> APIProblem {
         APIProblem(.notFound, code: "TEAM_NOT_FOUND", detail: "There is no team \(id).")
+    }
+
+    /// The refusal of a manager who holds no account, on a server whose accounts are its own.
+    private static func noAccount(_ name: String) -> APIProblem {
+        APIProblem(.badRequest, code: "INVALID_FIELD",
+                   detail: "manager: There is no account named \(name): make it in Administration ▸ Users first.")
     }
 
     private static func problem(_ error: TeamStoreError) -> APIProblem {

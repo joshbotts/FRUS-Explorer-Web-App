@@ -245,10 +245,15 @@ enum SpaceCensus {
         get("/zotero/sends/{jobId}", viewer, .spaceAndPerson),
     ]
 
-    /// A team's own, under /api/v1/spaces/{spaceId} alone. Removing a member and the team's page are S39c's.
+    /// A team's own, under /api/v1/spaces/{spaceId} alone: who is in it, which a manager changes and any member may leave,
+    /// and what it holds, which a manager erases (PLAN's S39c).
     static let team: [Route] = [
         get("", viewer, .space),
+        get("/holdings", manager, .space),
+        post("/holdings/erase", manager, .space),
+        post("/leave", viewer, .space),
         post("/members", manager, .space),
+        delete("/members/{memberId}", manager, .space),
     ]
 
     /// A person's own, under /api/v1/me alone, whichever space they read in.
@@ -460,6 +465,7 @@ enum SpaceCensus {
         post("/api/v1/admin/teams", .admin, .server),
         delete("/api/v1/admin/teams/{teamId}", .admin, .server),
         patch("/api/v1/admin/teams/{teamId}", .admin, .server),
+        post("/api/v1/admin/teams/{teamId}/managers", .admin, .server),
         get("/api/v1/admin/teams/{teamId}/research", .admin, .server),
         get("/api/v1/admin/users", .admin, .server),
         post("/api/v1/admin/users", .admin, .server),
