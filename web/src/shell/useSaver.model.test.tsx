@@ -7,15 +7,21 @@
 // typed, and sends it, though the field goes; never undoes someone else's change before its reader has been told of it, nor
 // is refused twice for one; says what the record reads now only once the page has read it; sends nothing the record holds, nor
 // what was refused just as it was; says that something is unsaved for no longer than something is; and has the page say, once
-// the field has gone, a refusal it hadn't said itself. A seed that fails says what was done, to be made a test of its own in
-// useSaver.test.tsx.
+// the field has gone, a refusal it hadn't said itself. And once someone else may have been at the page (S39a's follow-up), what
+// was typed before that, which may be theirs, is never sent until its reader types there again or asks for it, by Enter or a
+// button; the field says so, for as long as that is so, or the page does once the field has gone; and it is held for no one then.
+// A seed that fails says what was done, to be made a test of its own in useSaver.test.tsx.
 import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { fromVersion, noteNamed } from '../api/recordVersions';
+import { NeverSent } from '../api/changes';
 import { ApiError } from '../api/client';
+import { forgetTheReader, noteOthersMayHaveBeen, noteReader } from '../api/reader';
+import { copy } from '../copy';
 import { numbers } from '../test/random';
 import { forgetWords, wordsLeft } from './unsaved';
 import { useSavedText } from './useSaver';
+import { doneWith } from './whoseWords';
 
 /** What the page's announcer was given. */
 const announced = vi.hoisted((): string[] => []);
@@ -50,13 +56,21 @@ const met = {
   others: 0,
   goneRefused: 0,
   goneSilent: 0,
+  neverSent: 0,
+  kept: 0,
+  keptThenSaved: 0,
+  goneKept: 0,
+  goneHeldForNoOne: 0,
+  goneThenDoubted: 0,
+  goneByDone: 0,
 };
 
 /**
  * How a save is answered: `lost`, the server took it and its answer never came; `unsent`, it never came to the server; `failed`,
- * the server didn't take it, and says only that something went wrong.
+ * the server didn't take it, and says only that something went wrong; `neverSent`, the page kept it back as it waited its turn, since
+ * someone else may have been there.
  */
-type How = 'taken' | 'busy' | 'tooLong' | 'failed' | 'lost' | 'unsent';
+type How = 'taken' | 'busy' | 'tooLong' | 'failed' | 'lost' | 'unsent' | 'neverSent';
 const refusals = { busy: [503, 'STORE_BUSY', 'Busy.'], tooLong: [400, 'NAME_TOO_LONG', 'Too long.'], failed: [500, 'INTERNAL_ERROR', 'Failed.'] } as const;
 /** Which typing was refused, and how and in what words. */
 interface Refused {
@@ -111,13 +125,24 @@ async function play(seed: number, kind: 'typed' | 'left'): Promise<string | null
   const doubted = (value: string) => unclear.some((each) => drawn.version <= each.from && !same(each.value, value));
   const id = `P${seed}${kind}`;
   announced.length = 0;
+  /**
+   * How many times someone else may have been at the page; and how many of them were before the words were last typed, or asked for,
+   * and before the save on its way was sent.
+   */
+  let [turns, claimed, sentAt] = [0, 0, 0];
+  /** Whether what was typed may be someone else's. */
+  const doubtful = () => typed !== null && claimed !== turns;
+  forgetTheReader();
+  noteReader('eli');
 
   function save(value: string, version: number | undefined): Promise<unknown> {
     if (answers.length > 0) fault('two saves were on their way at once');
     if (typed === null || !same(value, typed)) fault(`it sent ${JSON.stringify(value)}, which wasn't typed last`);
+    if (doubtful()) fault(`it sent ${JSON.stringify(value)}, which someone else may have typed`);
     if (theirs.held !== null && drawn.version >= theirs.version && same(value, theirs.held) && !doubted(value)) fault(`it sent ${JSON.stringify(value)}, which the record holds`);
     if (!acted && (refused?.how === 'tooLong' || refused?.how === 'busy') && refused.typing === typings) fault(`it sent ${JSON.stringify(value)} again just as it was refused`);
     sent = typings;
+    sentAt = turns;
     sending = value;
     cameOfIt = null;
     const refusedAs = (refuse: (error: Error) => void, how: How | 'stale', error: Error, from: number) => {
@@ -145,6 +170,10 @@ async function play(seed: number, kind: 'typed' | 'left'): Promise<string | null
             }
             if (how === 'unsent') {
               refusedAs(refuse, how, new TypeError('No connection.'), from);
+              return;
+            }
+            if (how === 'neverSent') {
+              refusedAs(refuse, how, new NeverSent(), from);
               return;
             }
             if (from !== server.version) {
@@ -199,6 +228,11 @@ async function play(seed: number, kind: 'typed' | 'left'): Promise<string | null
   };
 
   const settle = () => act(async () => void (await vi.advanceTimersByTimeAsync(0)));
+  /** How the save on its way is answered, if there is one. */
+  const answered = (): How =>
+    sentAt !== turns && below(3) === 0
+      ? 'neverSent'
+      : (['taken', 'taken', 'taken', 'taken', 'busy', 'tooLong', 'failed', 'lost', 'unsent'] as const)[below(9)]!;
   const things: [number, () => void | Promise<void>][] = [
     [5, () => {
       const value = words[below(words.length)]!;
@@ -209,6 +243,7 @@ async function play(seed: number, kind: 'typed' | 'left'): Promise<string | null
       if (answers.length === 0 && same(value, drawn.held) && theirs.held !== null && !same(value, theirs.held)) met.putBackInDoubt += 1;
       if (answers.length === 0 && same(value, drawn.held) && theirs.held === null) met.putBackBehind += 1;
       typed = value;
+      claimed = turns;
       // The same as is on its way is that typing again.
       typings = again ? sent : typings + 1;
       leftSince = false;
@@ -228,8 +263,21 @@ async function play(seed: number, kind: 'typed' | 'left'): Promise<string | null
       await act(async () => void (await vi.advanceTimersByTimeAsync(pause)));
       if (kind === 'typed') leftSince = true;
     }],
+    [2, async () => {
+      const how = below(3) > 0 ? 'enter' : 'press Done';
+      done.push(how);
+      acted = true;
+      leftSince = true;
+      claimed = turns;
+      await act(async () => (how === 'enter' ? field().submit() : void field().saved(true)));
+    }],
+    [2, () => {
+      done.push('someone else may have been there');
+      turns += 1;
+      noteOthersMayHaveBeen();
+    }],
     [5, async () => {
-      const how = (['taken', 'taken', 'taken', 'taken', 'busy', 'tooLong', 'failed', 'lost', 'unsent'] as const)[below(9)]!;
+      const how = answered();
       const answer = answers.shift();
       if (!answer) return;
       done.push(how);
@@ -259,6 +307,14 @@ async function play(seed: number, kind: 'typed' | 'left'): Promise<string | null
   /** What holds after every step. */
   function check() {
     const { text, unsaved, failure, nowReads } = field();
+    // What someone else may have typed is said to be, and nothing else is; and it takes the place of what was said before, which is
+    // said again should it be sent and refused again.
+    if (failure === copy.whosePage.keptTyped) {
+      met.kept += 1;
+      if (!doubtful()) fault(`it says that ${JSON.stringify(text)} may be someone else’s, which was typed since`);
+      if (cameOfIt === 'stale') cameOfIt = null;
+      if (refused) refused = { ...(refused as Refused), said: failure };
+    }
     // What the reader sees of the record: in the field, or beside it.
     if (same(text, drawn.held) || nowReads !== null) seen.add(drawn.version);
     // The words typed stand until they are saved, or put back, and any are shown as saved only where the record was left with them.
@@ -276,7 +332,8 @@ async function play(seed: number, kind: 'typed' | 'left'): Promise<string | null
     if (nowReads !== null && (drawn.version < told || !same(nowReads, drawn.held))) fault(`it says the record now reads ${JSON.stringify(nowReads)}, which the page has yet to read`);
     if (nowReads === null && unsaved && cameOfIt === 'stale' && drawn.version >= told && !same(text, drawn.held)) fault('it was refused as the record had changed, and doesn’t say what it now reads');
     if (!unsaved && wordsLeft().length > 0) fault(`it holds ${JSON.stringify(wordsLeft())}, with nothing unsaved`);
-    if (unsaved && !blank(text) && !wordsLeft().includes(text)) fault(`it doesn't hold ${JSON.stringify(text)}, which is unsaved`);
+    if (unsaved && !blank(text) && !doubtful() && !wordsLeft().includes(text)) fault(`it doesn't hold ${JSON.stringify(text)}, which is unsaved`);
+    if (doubtful() && wordsLeft().length > 0) fault(`it offers ${JSON.stringify(wordsLeft())}, which someone else may have typed`);
   }
 
   for (let step = 0; step < steps && wrong === null; step += 1) {
@@ -291,29 +348,66 @@ async function play(seed: number, kind: 'typed' | 'left'): Promise<string | null
   // then the record's is held for the page to offer; and the page says each refusal but one that the field had said of the same
   // words.
   if (wrong === null && random() < 0.3) {
-    done.push('gone');
+    const byDone = random() < 0.3;
+    done.push(byDone ? 'gone by its sheet’s Done' : 'gone');
     const last = field().unsaved && !blank(field().text) ? field().text : null;
     acted = true;
-    unmount();
+    if (byDone) {
+      if (doubtful()) met.goneByDone += 1;
+      claimed = turns;
+      act(() => doneWith(unmount));
+    } else unmount();
+    /** How many times the page has said that what may be someone else's has gone with its field. */
+    let saidGone = 0;
+    const saysGone = () => {
+      saidGone += announced.filter((text) => text === copy.whosePage.goneTyped).length;
+      announced.splice(0, Infinity, ...announced.filter((text) => text !== copy.whosePage.goneTyped));
+    };
+    saysGone();
+    if (announced.length > 0) fault(`the page said ${JSON.stringify(announced)} as it went`);
     while (answers.length > 0) {
       const before = refused as Refused | null;
+      if (random() < 0.2) {
+        done.push('someone else may have been there');
+        turns += 1;
+        noteOthersMayHaveBeen();
+      }
       // Often as the last was, which a server that is busy or out of reach goes on being.
-      const again = before !== null && before.how !== 'stale' && random() < 0.5 ? before.how : null;
-      const how = again ?? (['taken', 'taken', 'busy', 'tooLong', 'failed', 'lost', 'unsent'] as const)[below(7)]!;
+      const again = before !== null && before.how !== 'stale' && before.how !== 'neverSent' && random() < 0.5 ? before.how : null;
+      const how = again ?? answered();
       done.push(how);
       const answer = answers.shift()!;
       await act(async () => answer(how));
       await settle();
       const now = refused as Refused | null;
-      const news = now !== before && !(before?.typing === now?.typing && before?.said === now?.said) ? [now!.said] : [];
+      const news = now !== before && now!.how !== 'neverSent' && !(before?.typing === now?.typing && before?.said === now?.said) ? [now!.said] : [];
       if (now !== before) met[news.length > 0 ? 'goneRefused' : 'goneSilent'] += 1;
+      saysGone();
       if (JSON.stringify(announced) !== JSON.stringify(news)) fault(`the page said ${JSON.stringify(announced)}, for ${JSON.stringify(news)}`);
       announced.length = 0;
     }
     const saved = last === null || (theirs.held !== null && same(theirs.held, last));
-    if (!saved && sent < typings && waiting < typings) fault(`${JSON.stringify(last)} was never sent`);
-    if (!saved && !wordsLeft().includes(last)) fault(`${JSON.stringify(last)} was neither saved nor held`);
-    if (wordsLeft().length > 0 && (cameOfIt === 'taken' || (sent < typings && waiting < typings))) fault(`it holds ${JSON.stringify(wordsLeft())}, with nothing refused`);
+    // Whoever may have been there by then, long after the field went.
+    if (!doubtful() && random() < 0.2) {
+      if (!saved) met.goneThenDoubted += 1;
+      done.push('someone else may have been there');
+      turns += 1;
+      noteOthersMayHaveBeen();
+    }
+    if (doubtful()) {
+      // It went with its field, and the page has said so, once, unless it was sent before that, or had been refused as the record had
+      // changed, which was said of it.
+      if (saidGone > 1) fault(`the page said ${saidGone} times that ${JSON.stringify(last)} had gone`);
+      if (!saved && saidGone === 0 && cameOfIt !== 'taken' && (cameOfIt === 'neverSent' || (sent < typings && waiting < typings))) fault(`${JSON.stringify(last)} went, and nothing was said of it`);
+      if (wordsLeft().length > 0) fault(`it holds ${JSON.stringify(wordsLeft())}, which someone else may have typed`);
+      if (saidGone > 0) met.goneKept += 1;
+      else if (!saved) met.goneHeldForNoOne += 1;
+    } else {
+      if (saidGone > 0) fault(`the page said that ${JSON.stringify(last)} may be someone else’s, which its reader typed`);
+      if (!saved && sent < typings && waiting < typings) fault(`${JSON.stringify(last)} was never sent`);
+      if (!saved && !wordsLeft().includes(last)) fault(`${JSON.stringify(last)} was neither saved nor held`);
+      if (wordsLeft().length > 0 && (cameOfIt === 'taken' || (sent < typings && waiting < typings))) fault(`it holds ${JSON.stringify(wordsLeft())}, with nothing refused`);
+    }
     forgetWords();
     return wrong;
   }
@@ -346,6 +440,26 @@ async function play(seed: number, kind: 'typed' | 'left'): Promise<string | null
     if (unsaved && blank(text) && leftSince) fault(`left empty, it doesn't show ${JSON.stringify(server.held)}, which the record holds`);
     if (unsaved && !sinceTyped() && failure === null) fault(`it says ${JSON.stringify(text)} is unsaved, and not why`);
     if (unsaved && !sinceTyped() && answers.length === 0 && failure === null) fault('nothing is on its way, and nothing was refused');
+  }
+  // Asked for, what was kept is theirs who asks, and is saved; or, over someone else's change, once it is asked for again.
+  if (wrong === null && field().failure === copy.whosePage.keptTyped) {
+    const kept = field().text;
+    const asks = async (how: 'enter' | 'press Done') => {
+      done.push(how, 'taken');
+      acted = true;
+      claimed = turns;
+      await act(async () => (how === 'enter' ? field().submit() : void field().saved(true)));
+      if (answers.length !== 1) fault(`asked for, ${JSON.stringify(kept)} wasn't sent`);
+      for (const answer of answers.splice(0)) await act(async () => answer('taken'));
+      await settle();
+      page = { ...server, readAt: later() };
+      draw();
+      check();
+    };
+    await asks(random() < 0.5 ? 'enter' : 'press Done');
+    if (field().unsaved) await asks('press Done');
+    if (field().unsaved || !same(server.held, kept)) fault(`asked for, ${JSON.stringify(kept)} wasn't saved`);
+    met.keptThenSaved += 1;
   }
   acted = true;
   unmount();

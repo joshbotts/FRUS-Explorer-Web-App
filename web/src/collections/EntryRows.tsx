@@ -507,6 +507,8 @@ export function ProseRow({ entry, actions, autoFocus }: { entry: CollectionEntry
                     onChange={(runs) => save({ text: runsText(runs), runs })}
                     onDiscard={() => {
                       saver.flush();
+                      // It says that they aren't saved, and stays with them until Done is pressed.
+                      if (saver.inDoubt()) return;
                       setEditing(false);
                       handBack(() => editButton.current);
                     }}
@@ -519,7 +521,7 @@ export function ProseRow({ entry, actions, autoFocus }: { entry: CollectionEntry
           <button
             type="button"
             onClick={() => {
-              saver.flush();
+              saver.submit();
               setEditing(false);
               setPlain(null);
               handBack(() => editButton.current);

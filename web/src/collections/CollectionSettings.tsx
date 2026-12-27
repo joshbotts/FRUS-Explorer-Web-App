@@ -52,6 +52,7 @@ import { useActiveProjectId } from '../shell/ProjectPicker';
 import { focusIsAt, handBack, noteFocus, restoreFocus, useKeptFocus } from '../shell/focus';
 import { whose } from '../shell/space';
 import { sameTrimmed, useSavedText, useSaver } from '../shell/useSaver';
+import { doneWith } from '../shell/whoseWords';
 import { ChosenCheckbox, ChosenSelect } from './chosen';
 import { bodyDepthChoices, printsASummary } from './collectionRules';
 
@@ -299,7 +300,7 @@ export function CollectionSettings({ editor: client, detail, onClose }: { editor
         <h2 id={headingId} tabIndex={-1}>
           {words.title}
         </h2>
-        <button ref={done} type="button" className="primary" onClick={close}>
+        <button ref={done} type="button" className="primary" onClick={() => doneWith(close)}>
           {words.done}
         </button>
       </div>
@@ -740,6 +741,7 @@ function YourTemplates({
           <input
             id={`${fieldId}-name`}
             type="text"
+            autoComplete="off"
             value={draft}
             placeholder={words.templateNamePrompt}
             // The field opens where its button was, and takes the keyboard's focus as the app's does as it appears.
@@ -1567,6 +1569,7 @@ function WordingField({
       <input
         id={id}
         type="text"
+        autoComplete="off"
         value={saved.text}
         data-unsaved={saved.unsaved}
         placeholder={label.appWord}

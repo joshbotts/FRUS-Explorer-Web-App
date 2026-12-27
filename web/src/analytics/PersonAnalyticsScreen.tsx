@@ -542,11 +542,11 @@ function AddPerson({
       <input
         id={fieldId}
         type="search"
+        autoComplete="off"
         value={text}
         ref={field}
         maxLength={longestName}
         placeholder={placeholder}
-        autoComplete="off"
         // Read-only at the cap rather than disabled, so the field keeps the focus a pick or a chip gave it.
         readOnly={disabled}
         aria-disabled={disabled || undefined}

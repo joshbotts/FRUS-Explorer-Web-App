@@ -15,7 +15,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getRouteApi, Link, useNavigate } from '@tanstack/react-router';
 import { useId, useRef, useState } from 'react';
-import { underWay } from '../api/changes';
+import { ifStillTheirs, underWay } from '../api/changes';
 import { errorMessage } from '../api/client';
 import { dismissLead, findingLeads, projectHomeQuery, type ProjectHome, refreshLeads, updateProject } from '../api/research';
 import type { EditorClient } from '../api/roles';
@@ -312,10 +312,11 @@ function FocusTagsEditor({
     setFailure(null);
     const { current } = saving;
     current.count += 1;
+    const sends = ifStillTheirs((next: string[]) => updateProject(client, projectId, { defaultUserTagIds: next }, read.current));
     const save = async () => {
       const next = [...held.current.filter((each) => each !== id), ...(on ? [id] : [])];
       try {
-        await updateProject(client, projectId, { defaultUserTagIds: next }, read.current);
+        await sends(next);
         held.current = next;
       } catch (error) {
         setFailure(errorMessage(error));

@@ -10,17 +10,21 @@
 // A value the record holds needs no save, put back to it or made so by someone else, and nothing refused before is then wanted
 // of the field; until then what was typed is noted for as long as the page is open, though the field goes (S39c, `unsaved.ts`).
 // A save that got no answer may have been taken all the same, and a refusal may tell of a change the page has yet to read, so
-// what is put back after either is a change like any other.
+// what is put back after either is a change like any other. And what was typed before someone else may have been at the page
+// waits as a refusal has it wait, since it may be theirs (whoseWords.ts): for a keystroke, or for Enter or a button that asks for it.
 // What was typed, what is on its way and what was refused are kept together here, apart from the screen, for every order they
 // come in (useSaver.model.test.tsx).
 import { useEffect, useLayoutEffect, useState, useSyncExternalStore } from 'react';
+import { NeverSent } from '../api/changes';
 import { ApiError, errorMessage } from '../api/client';
+import { readersTurns } from '../api/reader';
 import { versionNamed } from '../api/recordVersions';
 import { copy } from '../copy';
 import { announce } from './announce';
 import { useSentOnLeaving } from './leaving';
 import { changedRecordOf } from './recordChanged';
 import { holdWords, letGoWords } from './unsaved';
+import { goesByDone, refusalOfWords } from './whoseWords';
 
 /** How long the typing pauses before the field saves, in milliseconds. */
 export const saveDelay = 500;
@@ -96,6 +100,8 @@ function savingOf<T extends Typed>(save: Save<T>, to: SavedTo<T>) {
   let timer: ReturnType<typeof setTimeout> | undefined;
   /** Whether the field is on the page: one gone before its save was refused says so through the page's announcer. */
   let onPage = false;
+  /** How many times the page's reader had gone from it or come back, or may have, as what is typed was last typed or asked for. */
+  let claimed = 0;
   let saving: Saving = { pending: false, failure: null, stale: false, ahead: false };
   const field = {};
   const told = new Set<() => void>();
@@ -103,13 +109,21 @@ function savingOf<T extends Typed>(save: Save<T>, to: SavedTo<T>) {
   function tell(): void {
     const now = {
       pending: typed !== null,
-      failure: refusal && (refusal.stale ? `${refusal.said} ${copy.recordChanged.keptTyped}` : refusal.said),
+      failure: refusal && (refusal.stale ? `${refusal.said} ${copy.recordChanged.keptTyped}` : refusalOfWords(refusal.error)),
       stale: refusal !== null && refusal.stale && !isBehind(),
       ahead: left !== null || isBehind(),
     };
     if (now.pending === saving.pending && now.failure === saving.failure && now.stale === saving.stale && now.ahead === saving.ahead) return;
     saving = now;
     for (const each of [...told]) each();
+  }
+
+  /** Whether what was typed may be someone else's, who may have been at the page since. */
+  const inDoubt = (): boolean => claimed !== readersTurns();
+  /** Has it be theirs who type it now, or ask for it to be saved, and says no more that it may be someone else's. */
+  function claim(): void {
+    claimed = readersTurns();
+    if (refusal?.error instanceof NeverSent) refusal = null;
   }
 
   const isSame = (one: T, other: T): boolean => (to.same ?? Object.is)(one, other);
@@ -151,10 +165,21 @@ function savingOf<T extends Typed>(save: Save<T>, to: SavedTo<T>) {
       due = !isCertain();
       if (!due) settle();
     } else if (!heldBack) {
-      onItsWay = typed;
-      answered = attempt(typed);
+      if (inDoubt()) keep(typed);
+      else {
+        onItsWay = typed;
+        answered = attempt(typed);
+      }
     }
     tell();
+  }
+
+  /** Keeps what was typed in the field, which says that it isn't saved: someone else may have typed it. */
+  function keep(doubtful: { value: T }): void {
+    const error = new NeverSent();
+    refusal = { of: doubtful, error, said: error.message, stale: false };
+    // It goes with its field, which has nowhere of its own to say so.
+    if (!onPage) announce(copy.whosePage.goneTyped);
   }
 
   async function attempt(sent: { value: T }): Promise<void> {
@@ -168,23 +193,35 @@ function savingOf<T extends Typed>(save: Save<T>, to: SavedTo<T>) {
         letGoWords(wordsOf(sent.value));
       }
     } catch (error) {
-      const record = changedRecordOf(error);
-      if (record && to.version !== undefined) {
-        toldOf = read = record.version.number;
-        left = null;
+      if (!(error instanceof NeverSent)) refused(sent, error);
+      // It waited its turn, and someone else may have been at the page by then.
+      else if (typed === sent && inDoubt()) keep(sent);
+      else {
+        // What is there now was typed since, by who is there, the same words too, and goes by itself.
+        refusal = null;
+        due ||= typed === sent;
       }
-      if (mayBeTaken(error)) perhaps.push({ value: sent.value, from: versionNamed(error) ?? read, at: Date.now() });
-      const said = errorMessage(error);
-      // What the field said of these words before it went isn't said again.
-      if (!onPage && (refusal?.of !== sent || refusal.said !== said)) announce(said);
-      refusal = { of: sent, error, said, stale: record !== null };
-      heldBack = record !== null;
     }
     onItsWay = null;
     // What was typed meanwhile may be what the record now has, or has still.
     if (typed && isHeld(typed.value)) settle();
     else if (due) send();
     tell();
+  }
+
+  /** Notes why a save wasn't taken, or may not have been, which the field says, or the page once it has gone. */
+  function refused(sent: { value: T }, error: unknown): void {
+    const record = changedRecordOf(error);
+    if (record && to.version !== undefined) {
+      toldOf = read = record.version.number;
+      left = null;
+    }
+    if (mayBeTaken(error)) perhaps.push({ value: sent.value, from: versionNamed(error) ?? read, at: Date.now() });
+    const said = errorMessage(error);
+    // What the field said of these words before it went isn't said again.
+    if (!onPage && (refusal?.of !== sent || refusal.said !== said)) announce(said);
+    refusal = { of: sent, error, said, stale: record !== null };
+    heldBack = record !== null;
   }
 
   return {
@@ -207,7 +244,8 @@ function savingOf<T extends Typed>(save: Save<T>, to: SavedTo<T>) {
       clearTimeout(timer);
       // The same as is on its way needs no save of its own.
       typed = onItsWay && isSame(onItsWay.value, value) ? onItsWay : { value };
-      holdWords(field, wordsOf(value));
+      claim();
+      holdWords(field, wordsOf(value), inDoubt);
       heldBack = false;
       due = false;
       if (!onItsWay && isHeld(value)) settle();
@@ -215,16 +253,27 @@ function savingOf<T extends Typed>(save: Save<T>, to: SavedTo<T>) {
       tell();
     },
     send,
+    /** Enter, or a button, asks for what was typed to be saved: it is theirs who pressed it, and goes as it does once the field is left. */
+    submit(): void {
+      claim();
+      send();
+    },
     async sendAndWait(anyway = false): Promise<unknown> {
-      if (anyway) heldBack = false;
+      if (anyway) {
+        heldBack = false;
+        claim();
+      }
       send();
       while (onItsWay) await answered;
       return refusal?.error ?? null;
     },
     /** The field goes, or its page: what was typed is sent, but not a name just as the server refused it a moment ago. */
     sendAsItGoes(): void {
+      if (goesByDone()) claim();
       if (to.pause !== null || refusal?.of !== typed || mayBeTaken(refusal?.error)) send();
     },
+    /** Whether what is still to be saved may be someone else's, so that it waits for whoever is there. */
+    inDoubt: () => typed !== null && inDoubt(),
     /** Whether the field holds words that no save on its way takes. */
     holdsUnsent: () => typed !== null && typed !== onItsWay && !to.needless?.(typed.value),
     standsOnPage(): () => void {
@@ -249,8 +298,12 @@ export function useSaver<T extends Typed>(
   change: (value: T) => void;
   /** Saves the value waiting, now: the field was left. */
   flush: () => void;
+  /** The same, asked for by Enter or a button: it is theirs who pressed it. */
+  submit: () => void;
   /** Saves it, and gives why it isn't saved, or null once it is; `anyway`, though it waits for the reader's next keystroke. */
   saved: (anyway?: boolean) => Promise<unknown>;
+  /** Whether what is still to be saved may be someone else's, who has been at the page since it was typed. */
+  inDoubt: () => boolean;
 } {
   const [field] = useState(() => savingOf(save, to));
   // As the page is drawn, before anything more is typed.
@@ -259,7 +312,7 @@ export function useSaver<T extends Typed>(
   const saving = useSyncExternalStore(field.subscribe, field.now);
   // A field that goes, its row deleted, its dialog closed or its page left, sends what it was given.
   useSentOnLeaving(field.sendAsItGoes, field.holdsUnsent);
-  return { ...saving, change: field.change, flush: field.send, saved: field.sendAndWait };
+  return { ...saving, change: field.change, flush: field.send, submit: field.submit, saved: field.sendAndWait, inDoubt: field.inDoubt };
 }
 
 /** Whether two texts are one to a record that keeps a text without the spaces at its ends. */
@@ -293,6 +346,8 @@ export function useSavedText({
       saver.change(words);
     },
     leave: saver.flush,
+    submit: saver.submit,
     saved: saver.saved,
+    inDoubt: saver.inDoubt,
   };
 }

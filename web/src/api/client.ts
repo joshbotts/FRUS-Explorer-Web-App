@@ -3,6 +3,7 @@
 // since S38d the version of the record it was made from, which the server holds it to.
 import { request } from './base';
 import { counted, outliving } from './changes';
+import { noteNoOne, noteSomeoneElse } from './reader';
 import { noteRecordAt } from './recordVersions';
 import type { ChangedRecord, Problem } from './types';
 
@@ -43,6 +44,16 @@ export function onTeamGone(told: () => void): () => void {
 }
 
 /**
+ * How a request refused because someone else has signed in at this browser since the page was opened is said (`api/reader.ts`),
+ * which `shell/ReaderChanged.tsx` gives: a read's as a change's.
+ */
+let readerChangedLine: string | null = null;
+
+export function sayReaderChangedWith(line: string) {
+  readerChangedLine = line;
+}
+
+/**
  * And how a request that needs more than the person's role in the team is said to have been refused (S39c), by the team's name;
  * and what is told of each. A page offers its reader nothing their role doesn't let them do (api/roles.ts), so such a refusal
  * says that the role has changed since the page read it.
@@ -68,10 +79,12 @@ export class ApiError extends Error {
   constructor(status: number, problem: Problem | null) {
     const changed = problem?.code === 'RECORD_CHANGED' ? problem.record : undefined;
     const gone = problem?.code === 'SPACE_NOT_FOUND';
+    const another = problem?.code === 'READER_CHANGED';
     const role = problem?.code === 'ROLE_REQUIRED' ? problem.teamRole : undefined;
     super(
       (changed && changedRecordLine?.(changed)) ||
         (gone && teamGoneLine?.()) ||
+        (another && readerChangedLine) ||
         (role && roleNeededLine?.(role)) ||
         (problem?.detail ?? `The server answered ${status}.`),
     );
@@ -99,6 +112,9 @@ export class ApiError extends Error {
         problem = null;
       }
     }
+    // Someone else is signed in now, which the page says over what is on it (`shell/ReaderChanged.tsx`).
+    if (problem?.code === 'READER_CHANGED') noteSomeoneElse();
+    if (problem?.code === 'NOT_SIGNED_IN') noteNoOne();
     // A change refused because its record changed (S38d): what the page noted of its own moves of it is held to the
     // record as it now stands.
     if (problem?.code === 'RECORD_CHANGED' && problem.record) {
@@ -122,10 +138,10 @@ export function mayNoLonger(error: unknown): boolean {
 
 /**
  * What a failed request says on a screen that has words of its own for any failure, the app's `words`: a refusal for what the reader
- * is in the team says that in their place (S39c), and so does one of the screen's own, `code`.
+ * is in the team says that in their place (S39c), and so do one for who is signed in by now and one of the screen's own, `code`.
  */
 export function failureMessage(error: unknown, words: string, code: string): string {
-  return mayNoLonger(error) || (error instanceof ApiError && error.code === code) ? errorMessage(error) : words;
+  return mayNoLonger(error) || (error instanceof ApiError && [code, 'READER_CHANGED'].includes(error.code ?? '')) ? errorMessage(error) : words;
 }
 
 /**

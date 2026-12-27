@@ -417,27 +417,28 @@ export async function dismissLead(client: EditorClient, projectId: string, leadI
   await client.invalidateQueries({ queryKey: ['projectHome', projectId] });
 }
 
-/** A document the reader opened, which the trail records while Log Research Sessions is on. */
-export async function recordVisit(client: QueryClient, volumeId: string, documentId: string): Promise<void> {
-  await noteForReader(client, '/api/v1/me/history/documents', { volumeId, documentId });
-  trailChanged(client);
+/** A document the reader opened, at `address`, which the trail records while Log Research Sessions is on. */
+export async function recordVisit(client: QueryClient, volumeId: string, documentId: string, address: string): Promise<void> {
+  if (await noteForReader(client, '/api/v1/me/history/documents', { volumeId, documentId }, address)) trailChanged(client);
 }
 
 /**
- * A search the screen ran, recorded as the Mac's search window records one, with its anchor; with `within`, a layer of
- * Search Within These Results inside the list it names, whose engine the list decides (S27e).
+ * A search the screen ran at `address`, recorded as the Mac's search window records one, with its anchor; with `within`, a layer
+ * of Search Within These Results inside the list it names, whose engine the list decides (S27e). Null where the reader didn't
+ * choose the address.
  */
 export async function recordSearch(
   client: QueryClient,
+  address: string,
   search: string,
   anchor?: SearchAnchor,
   engine: 'keywords' | 'meaning' = 'keywords',
   within?: string,
-): Promise<RecordedSearchRun> {
+): Promise<RecordedSearchRun | null> {
   // A search by meaning is recorded as one, its list whole under the Meaning route's signature (S27d).
   const body = { search, anchor, ...(engine === 'meaning' ? { mode: engine } : {}), ...(within !== undefined ? { within } : {}) };
-  const run = (await noteForReader<RecordedSearchRun>(client, '/api/v1/me/history/searches', body))!;
-  if (run.outcome === 'inserted' || run.outcome === 'refreshed') trailChanged(client);
+  const run = await noteForReader<RecordedSearchRun>(client, '/api/v1/me/history/searches', body, address);
+  if (run?.outcome === 'inserted' || run?.outcome === 'refreshed') trailChanged(client);
   return run;
 }
 

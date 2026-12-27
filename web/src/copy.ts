@@ -137,6 +137,26 @@ export const copy = {
     help: 'An admin makes each account, and sets a new password for one whose password is forgotten.',
   },
   /**
+   * What a page says once someone else has signed in at the browser it is open in (S39a's follow-up), and where whose page it is
+   * could not be read. The web's own, since the app has one reader.
+   */
+  whosePage: {
+    changed: (name: string) => `Someone else has signed in at this browser since ${name} opened this page.`,
+    changedBody: 'Nothing on this page can be saved now. What was written here is still here, so copy what you want to keep before you reload it.',
+    reload: 'Reload Page',
+    /** What a request refused for it says, where the page shows its refusals. */
+    refused: 'Someone else has signed in at this browser since this page was opened.',
+    /** And of what was asked for on the page, and waited so long to be sent that they may have been there in the meantime. */
+    neverSent: 'Someone else may have used this page before this could be sent, so it wasn’t. If you asked for it, try again.',
+    /** Beside it, under a field that saves by itself. */
+    keptTyped: 'What was typed here isn’t saved. Once you’re signed in, type in the field again to save it.',
+    /** And of what goes with such a field, as its sheet is closed or its page is left. */
+    goneTyped: 'What was typed there wasn’t saved, since someone else may have used this page. If it was yours, type it again.',
+    unreadTitle: 'Your account could not be read',
+    unreadBody: 'This tab kept something from before, such as a search or a citation, and shows it only to the person it belongs to. Try again, or open the page without it.',
+    openWithout: 'Open Without It',
+  },
+  /**
    * The spaces a person works in, their own and their teams' (PLAN's S39a): the header's switcher, which someone in no team
    * never sees, and what a page says at the address of a team that isn't theirs, or is theirs no longer. The web's own, since
    * the app has one library, its reader's.

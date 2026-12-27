@@ -102,6 +102,18 @@ describe('the words that are saved nowhere', () => {
     expect(unsavedWords()).toEqual([]);
   });
 
+  it('are none while someone else may have typed them, of a field that has gone too, until they are typed again', () => {
+    const field = {};
+    let inDoubt = false;
+    holdWords(field, 'Vienna', () => inDoubt);
+    holdWords({}, 'Berlin');
+    expect(wordsLeft()).toEqual(['Vienna', 'Berlin']);
+    inDoubt = true;
+    expect([wordsLeft(), unsavedWords()]).toEqual([['Berlin'], ['Berlin']]);
+    inDoubt = false;
+    expect(wordsLeft()).toEqual(['Vienna', 'Berlin']);
+  });
+
   it('are none once they are another’s to read, nor of a field that was emptied', () => {
     holdWords({}, 'Vienna');
     holdWords({}, ' ');

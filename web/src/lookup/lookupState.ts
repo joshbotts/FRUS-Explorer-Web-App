@@ -6,6 +6,7 @@
 // `refreshed(forPaste:mode:parser:)` whenever the paste or the mode changes.
 import { useSyncExternalStore } from 'react';
 import { spaceKey } from '../api/base';
+import { keepInTheTab } from '../api/reader';
 import type { CitationFields, CitationLookupMode } from '../api/types';
 import type { CitationFormRequest } from '../api/endpoints';
 
@@ -52,11 +53,7 @@ const listeners = new Set<() => void>();
 
 function update(next: LookupState) {
   state = next;
-  try {
-    window.sessionStorage.setItem(storageKey, JSON.stringify(state));
-  } catch {
-    // A browser that keeps no session storage keeps the form until the page goes.
-  }
+  keepInTheTab(storageKey, state);
   for (const listener of listeners) listener();
 }
 

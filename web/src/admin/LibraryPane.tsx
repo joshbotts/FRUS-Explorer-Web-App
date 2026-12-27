@@ -204,7 +204,7 @@ function Library({ library }: { library: AdminLibrary }) {
       </p>
       <div className="library-filters">
         <label htmlFor={filterId}>{words.filter}</label>
-        <input id={filterId} type="search" value={filter} onChange={(event) => setFilter(event.target.value)} />
+        <input id={filterId} type="search" autoComplete="off" value={filter} onChange={(event) => setFilter(event.target.value)} />
         <label htmlFor={shownId}>{words.show}</label>
         <select id={shownId} value={shown} onChange={(event) => setShown(event.target.value as LibraryStatus | 'all')}>
           <option value="all">{words.showAll}</option>

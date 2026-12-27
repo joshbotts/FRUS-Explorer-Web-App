@@ -317,6 +317,7 @@ function HiddenWords({
         <input
           id={fieldId}
           type="text"
+          autoComplete="off"
           autoCapitalize="none"
           autoCorrect="off"
           spellCheck={false}

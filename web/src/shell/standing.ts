@@ -2,12 +2,14 @@
 // the person's teams makes theirs, so nothing of a team's is asked for or drawn before the list is read. A team that leaves
 // the list while its page is open, the person removed from it or the team deleted, takes everything of its own off the page
 // (S39c), which says so and keeps what they were writing, at whatever address of the team's, for as long as it is open.
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { focusManager, type QueryClient, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useEffectEvent, useState } from 'react';
 import { pageSpace } from '../api/base';
 import { onRoleNeeded, onTeamGone } from '../api/client';
+import { hasAccounts, someoneElseReads } from '../api/reader';
 import { isTeamGone, spacesQuery, type TeamSpace } from '../api/spaces';
 import { meQuery } from '../api/userData';
+import { stillTheReader } from './leaving';
 import { forgetWords } from './unsaved';
 
 export type Standing =
@@ -26,12 +28,35 @@ export type Standing =
 /** How often a page in view that shows what a team has asks whether its reader is still in the team, and in what role, in milliseconds. */
 const askingAgain = 60_000;
 
+/**
+ * Has the list of the reader's teams read again; but not once someone else is at the browser, which behind a proxy is asked first:
+ * one that passes on nothing of whose page asks would have their teams given, and the page would let go of its reader's (S39a's
+ * follow-up).
+ */
+async function askAgainForTeams(client: QueryClient): Promise<void> {
+  if (someoneElseReads() || !(hasAccounts() || (await stillTheReader()))) return;
+  await client.invalidateQueries({ queryKey: spacesQuery.queryKey });
+}
+
+/** Has it so again and again, while the page is in view, for as long as it is `followed`. */
+function useTeamsFollowed(followed: boolean): void {
+  const client = useQueryClient();
+  useEffect(() => {
+    if (!followed) return;
+    const timer = setInterval(() => {
+      if (focusManager.isFocused()) void askAgainForTeams(client);
+    }, askingAgain);
+    return () => clearInterval(timer);
+  }, [client, followed]);
+}
+
 /** The list of the teams the person is in, asked for once it is known that the server can have any; `followed`, again and again. */
 function useTeamList(entered: boolean, followed = false) {
   const me = useQuery({ ...meQuery, enabled: entered });
   // A server with no sign-in has one user, and one that keeps no user data has no one's records: neither has teams.
   const hasTeams = me.data?.userData === true && me.data.auth !== 'none';
-  const list = useQuery({ ...spacesQuery, enabled: entered && hasTeams, refetchInterval: followed ? askingAgain : false });
+  const list = useQuery({ ...spacesQuery, enabled: entered && hasTeams });
+  useTeamsFollowed(entered && hasTeams && followed);
   return { me, hasTeams, list };
 }
 
@@ -42,7 +67,8 @@ function useTeamList(entered: boolean, followed = false) {
  * was last given by any that reads it, and a page the browser kept whole reads again whatever goes out of date (leaving.ts).
  */
 export function useTeamsAskedAgain(hasShown: boolean): void {
-  useQuery({ ...spacesQuery, enabled: hasShown, refetchInterval: askingAgain });
+  useQuery({ ...spacesQuery, enabled: hasShown });
+  useTeamsFollowed(hasShown);
 }
 
 /** Whether the person works in more spaces than their own, as far as this page knows: at a team's address they do. */
@@ -88,7 +114,7 @@ export function useStanding(entered: boolean): { standing: Standing; teams: Team
   // Any request the server refuses because the team is gone, or because the person's role there has changed, a read or a change,
   // has the list read again, which says so.
   const askAgain = useEffectEvent(() => {
-    if (standing.kind === 'team') void client.invalidateQueries({ queryKey: spacesQuery.queryKey });
+    if (standing.kind === 'team') void askAgainForTeams(client);
   });
   useEffect(() => onTeamGone(() => askAgain()), []);
   useEffect(() => onRoleNeeded(() => askAgain()), []);
