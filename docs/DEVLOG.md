@@ -671,7 +671,7 @@ The fifth found the tests' stand-in for the server too strict: it refused every 
 - **A sign-out's answer that comes late,** within ten seconds, clears the browser's cookie, so whoever has signed in meanwhile in another tab is asked to sign in again. It was so before.
 
 **Found in `main` too, and left:**
-- **A press as a dialog closes is lost.** The browser gives the focus back to what opened a dialog a moment before it tells the page that the dialog has closed. An Enter in that moment asks for a dialog that counts as open already, and the late word then takes it away (`shell/Modal.tsx`). It is a millisecond as a rule, and was 80 in the first run of the smoke test, on a busy machine, which failed two of `states.spec.ts`'s tests by it. S39c's build and this one lose as many: 46 and 41 of 120 Enters pressed straight after Escape. A session of its own has begun to mend it.
+- **A press as a dialog closes is lost.** The browser gives the focus back to what opened a dialog a moment before it tells the page that the dialog has closed. An Enter in that moment asks for a dialog that counts as open already, and the late word then takes it away (`shell/Modal.tsx`). It is a millisecond as a rule, and was 80 in the first run of the smoke test, on a busy machine, which failed two of `states.spec.ts`'s tests by it. S39c's build and this one lose as many: 46 and 41 of 120 Enters pressed straight after Escape. It is mended since, the same day, in [#245](https://github.com/joshbotts/FRUS-Explorer-Web-App/pull/245) (Session 36c, follow-up).
 - **Try Again,** where the list of the reader's teams couldn't be read, lets the focus go to the page's body while the list is asked for again (`TeamsUnread` in `shell/TeamPages.tsx`).
 
 SPEC's Local accounts, The spaces in the browser and The user have what is so by now, and INSTALL's API section, Upgrading, Signing in through the proxy and Accounts what an admin and a reader need of it.
@@ -1728,6 +1728,38 @@ The review also noted that `ReusedExports` is keyed by the pin's build rather th
 - **S34d,** Series Maps' Timeline. The copy pass rewords `SeriesMapsExport`: the Timeline's dating and reading sentences, the files' own sentence, now in the reader's locale, the graph's footnote line, and `openingDayName(_:locale:)`, which gives a span's first day its comma, "January 20, 1961," before "to …". The Timeline's figure prints the short plate Copy-3 gave the three maps (#2191), and its method goes into its CSV and its file, which the web's figures write since this row: the plate's answer carries `method` and `software`, and `web/src/analytics/figureFile.ts` writes them, as About the Series' eleven figures, with Copy-5's plates, already do. The row's two retired lines, the menu's and the window's *Semantic Analytics* for *Series Maps* (#2152), stay retired: Copy-6m moved neither into the kit.
 
 **Next:** S33c, a document's and a section's settings, beside S34d, Series Maps' Timeline, two at once with the Collections track setting the pace, to start on the owner's word: by the owner's choice of 13 December, phase 5 holds after this row until the owner says to resume. Each brief is to be revised for this pin by the notes above.
+
+## Session 36c, follow-up: a press as a dialog closes
+
+27 December 2026 · branch `claude/inspiring-maxwell-65e841` · [#245](https://github.com/joshbotts/FRUS-Explorer-Web-App/pull/245) · upstream `c43039b7`, unchanged
+
+Escape and then, quickly, Enter on the button that had opened a dialog opened nothing. The shared-browser fix (Session 39a, follow-up) met it in two of `states.spec.ts`'s tests on a busy machine, and left it to a change of its own. It is mended in `web/src/shell/Modal.tsx`, for all 74 places that use it, and none of them had to change. There is no server change, no migration, no pin move and no upstream pull request.
+
+**The fault.** As a browser closes a dialog it gives the focus back to what opened it, but it fires the dialog's `close` event only later, Chromium at its next frame: two or three milliseconds as a rule, and up to 96 in the runs below. The page heard of the close by that event alone. Until it came the page still had the dialog down as open, so a press on the button changed nothing, and then the event took the dialog away. S36c had mended the other half of this, a Tab undone in the same moment, by putting the focus back after the event.
+
+**The mend.** The page now hears of the close as the `open` attribute leaves the dialog, which is part of the close itself, through a `MutationObserver`. The browser tells one before it goes on to its next task, so before it takes another key, and the page is drawn without the dialog there and then. Nothing can come in between any more, so S36c's step that put the Tab's place back is gone. A dialog the browser closes by itself is heard of in the same way. One that stays open on Escape, one that is opened again as its parent hears of the close, as the note editor is over changes, and one that goes still open with what drew it all do as they did.
+
+**For a later row's dialog:** `onClose` runs once for each close, before the next key. It runs before a request's answer has drawn the page again, too, since the query client tells the page of an answer in a task of its own. So it leaves to `handBack` where the focus goes, which looks again once the page is drawn.
+
+**One screen gains by it.** Deleting one of a visit's priority tiers was to give the focus to the tier after it, or to the one before where it was the last. Where the sheet had been drawn without the tier by the time the event came, the tier's place was not found and the focus went to *Add a priority tier*. On `main`'s build it did 4 times of 5 in Chromium, 5 of 5 in Firefox and none of 5 in WebKit. On this one it went to the next tier every time in all three.
+
+**Shown:**
+- **In Chromium,** 120 presses of Enter straight after Escape on *Delete Corpus*, at each of three speeds. `main`'s build lost 30 with four CPUs, 33 with one and 54 with half of one. This one lost none.
+- **With the moment made long,** each `close` event held back for half a second, on two dialogs in Chromium, Firefox and WebKit: `main`'s build lost all 48 presses, and this one none. A Tab pressed there kept its place in both.
+- **Where the browser closes a dialog by itself,** as Chromium and WebKit do at a second request to close with nothing of the reader's between: the note editor, over changes, opens again and asks, its text kept, and asks again at the next Escape. Each step is the same on both builds.
+- **By a browser test,** new in `states.spec.ts`. Its second press comes before the browser's next frame every time, where `opened`'s comes that soon only on a busy machine. It fails on `main`'s build in all three browsers.
+- **By unit tests.** Five are new, four in `focus.test.tsx` and one in `Visits.test.tsx`, and two there were hold more than they did. With `main`'s `Modal` put back, six of the seven fail. The seventh holds what was so before: a dialog that goes still open says nothing.
+- **By breaking it.** The parent told, but the page left to be drawn a task later: five tests fail. Told by the `close` event as well: one. Never told: eleven, in those two files alone.
+
+**The stand-in for a dialog in the unit tests** (`web/src/test/setup.ts`) now fires its `close` event in a task of its own, as browsers do, where it had fired it as soon as the code that closed the dialog was done. The whole unit suite passes where it never fires it, too: nothing in the app waits for that event any more, `Modal.tsx` holding its only `<dialog>`.
+
+**A cold review,** by a fresh subagent given the diff and none of the session's reasoning, went through the 74 places and found none made worse. It found the tiers' gain, which no test held; two tests of a closing dialog that would have passed with the dialog still in the page, since jsdom hides one that isn't open; and three comments that said more, or other, than the code does. Each is mended.
+
+**Runs.** The typecheck, the linter, the browser app's 1,731 unit tests, where `main` had 1,726, and its build are clean. `scripts/compose-smoke --e2e` passes every step, with 274 of the browser suite's tests at the root and 153 under a path. `main` was merged once after that, for S39a's follow-up (#243), whose line on this fault now says it is mended. On the two together the typecheck, the linter, the unit tests, 2,372 now, and the build are clean too, as the typecheck and the unit tests are with S42d (#244) as well, and the smoke test is left to CI. No Swift changed, so its tests are left to CI.
+
+SPEC's *Where the focus goes* says when a page lets a closed dialog go.
+
+**Next:** S39c's follow-up, on the words of a field that is refused as its page goes, is under way. So is phase 6's wave 6: S39b, copies and the inbox, with S40c and S42b to come beside it.
 
 ## Session 36c: the accessibility audit and check 11
 
