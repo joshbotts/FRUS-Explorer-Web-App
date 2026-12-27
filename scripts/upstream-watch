@@ -280,6 +280,10 @@ cmd_test() {
     echo "| Target | | Result | Skips | Summary |"
     echo "| --- | --- | --- | --- | --- |"
   } >>"$out/tests.md"
+  # Swift Testing's width, as scripts/swift and CI's Test step set it: twice the CPUs, or the caller's own. Without it a
+  # target's tests all start together, and suites that pass at the pin fail for want of time (the log's "CI follow-up: the
+  # swift job under load").
+  export SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH=${SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH:-$((2 * $(nproc)))}
   local t kind rc result summary skips failures="" expected=""
   while read -r t kind; do
     echo "== $t ($kind)"
