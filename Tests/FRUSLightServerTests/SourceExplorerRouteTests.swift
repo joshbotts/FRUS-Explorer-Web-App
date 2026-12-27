@@ -278,8 +278,9 @@ import Testing
     }
 
     /// An address kept from an earlier release (PLAN's S38a): a record's id is its lot's key or its name's, by rules the app's
-    /// data can change, so an id the authority has given up is read by the rules as they are now, and the refusal names the
-    /// record they lead to. An id that they leave as it is, or that leads to no record, is refused as any other is.
+    /// data can change, so an id the authority has given up goes to the record that the release named for it, or is read by the
+    /// rules as they are now, and the refusal names the record they lead to. An id that neither leads on is refused as any
+    /// other is.
     @Test func anAddressAnUpdateChanged() async throws {
         let fixture = try await UserDataFixture(indexed: true)
         defer { withExtendedLifetime(fixture) {} }
@@ -293,6 +294,10 @@ import Testing
                 ("lot:64D563FILESOFTHEPOLICYPLANNINGSTAFF", APIProblem.Successor(id: "lot:64D563", name: "PPS Files, Lot 64 D 563")),
                 // An abbreviation's stops are no part of a name's key.
                 ("txt:|j.c.s. file", APIProblem.Successor(id: "txt:|jcs file", name: "JCS Files")),
+                // Two that no rule leads on: a file by its abbreviation that joined its lot's record, and a lot whose number was
+                // typed with the word before it.
+                ("txt:|cfm file", APIProblem.Successor(id: "lot:M88", name: "CFM Files, Lot M–88")),
+                ("lot:FILE66D329", APIProblem.Successor(id: "lot:66D329", name: "ARA/PAN Files: Lot 66 D 329")),
             ] {
                 #expect(authority.record(id: id) == nil && authority.record(id: successor.id)?.name == successor.name, "\(id)")
                 for uri in [address("archival-collection", "id", id), address("archival-neighbors", "collection", id)] {
@@ -300,7 +305,8 @@ import Testing
                     #expect(refused.code == "COLLECTION_NOT_FOUND" && refused.successor == successor, "\(uri)")
                 }
             }
-            for id in ["txt:|cfm file", "lot:FILE66D329", "nowhere"] {
+            // Two that stand for nothing now, and one that never stood for anything.
+            for id in ["lot:77D351", "txt:|kissinger", "nowhere"] {
                 #expect(authority.record(id: id) == nil, "\(id)")
                 let refused = try problem(try await client.execute(uri: address("archival-collection", "id", id), method: .get), .notFound)
                 #expect(refused.code == "COLLECTION_NOT_FOUND" && refused.successor == nil, "\(id)")

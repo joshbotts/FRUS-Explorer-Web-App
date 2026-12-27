@@ -296,11 +296,13 @@ extension ServerResources {
         return problem
     }
 
-    /// The record an id that has left the authority now stands for: a record's id is `lot:` and its lot's norm, or `txt:`,
-    /// its repository's, a bar and its name's, and a release can change how either norm is made. So the id's own lot or
-    /// name goes through the kit's rule again, and the record under that id, if there is one, is its successor. None where
-    /// the rule leaves the id as it is, or leads to no record: the app keeps no list of the ids it has given up.
+    /// The record an id that has left the authority now stands for: the one that a release named when it gave the id up
+    /// (`RetiredCollections`), or else the one that the kit's rules lead to. A record's id is `lot:` and its lot's norm, or
+    /// `txt:`, its repository's, a bar and its name's, and a release can change how either norm is made. So the id's own lot
+    /// or name goes through the kit's rule again, and the record under that id, if there is one, is its successor. None where
+    /// the rule leaves the id as it is, or leads to no record.
     func collectionAuthoritySuccessor(of id: String) -> AuthorityCollectionRecord? {
+        if let named = RetiredCollections.successors[id].flatMap({ collectionAuthority?.record(id: $0) }) { return named }
         let current: String
         if id.hasPrefix("lot:") {
             current = "lot:" + SourceNoteParser.lotFileNorm(String(id.dropFirst(4)))
