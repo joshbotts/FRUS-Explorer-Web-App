@@ -309,6 +309,30 @@ import Testing
         }
     }
 
+    /// A collection's notes are those chosen for its documents, though it prints none; and all of a document's where it prints
+    /// them and the only one its entry names, by an earlier version's link, is gone. They stay and are counted, or go with it.
+    @Test func aCollectionsNotesAreThoseChosenForItAndThoseItPrints() async throws {
+        let fixture = try await CastFixture(.sqlite)
+        defer { withExtendedLifetime(fixture) {} }
+        var linked = Self.entry(521, "d1")
+        linked.researchNoteId = Self.id(999)
+        var unprinting = CollectionExport(id: Self.id(510), name: "Prints none", projectIds: [], entries: [Self.entry(511, "d2", notes: [Self.id(5)])])
+        unprinting.includeNotes = false
+        var printing = CollectionExport(id: Self.id(520), name: "Links to one gone", projectIds: [], entries: [linked])
+        printing.includeNotes = true
+        try Self.bring(Self.envelope(notes: Self.printed.notes, collections: [unprinting, printing]), into: "maren", of: fixture)
+        try await fixture.app.test(.router) { client in
+            func said(_ collection: Int, withNotes: Bool) async throws -> String {
+                let body = Self.body("collection", Self.id(collection), #""space": "\#(fixture.cuba)", "notes": \#(withNotes)"#)
+                return Self.said(try decode(CopyOutcome.self, try await fixture.ask(client, "maren", .post, "/api/v1/me/copies", body)))
+            }
+            #expect(try await said(510, withNotes: false) == "Prints none | with  | found  | made  | left , 1 notes")
+            #expect(try await said(510, withNotes: true) == "Prints none | with note 1/0 | found  | made  | left , 0 notes")
+            #expect(try await said(520, withNotes: false) == "Links to one gone | with  | found  | made  | left , 2 notes")
+            #expect(try await said(520, withNotes: true) == "Links to one gone | with note 2/0 | found  | made  | left , 0 notes")
+        }
+    }
+
     // MARK: What is refused
 
     /// A body that names no record of a kind that can be copied, or nowhere for it to go, and a query, are refused; a record
