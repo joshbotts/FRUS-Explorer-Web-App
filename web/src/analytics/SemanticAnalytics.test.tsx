@@ -401,6 +401,8 @@ describe('Series Maps’ Meaning, the semantic map', () => {
 
   it('says it on the Timeline too, and on neither once it is dismissed on one, or the reader chooses something on one (S42b)', async () => {
     drawing();
+    // jsdom captures no pointer.
+    Object.defineProperty(HTMLElement.prototype, 'setPointerCapture', { value: () => undefined, configurable: true, writable: true });
     serve({
       ...aTimeline,
       '/api/v1/semantic/map/request': { lens: 'cluster', reveal: { key: 'frus1961-63v06/ch1', revealed: false, detail: 'Chapter openings have none.' } },
@@ -420,7 +422,11 @@ describe('Series Maps’ Meaning, the semantic map', () => {
         'pressing Escape': () => press('Escape'),
         'opening a region': () => press('Enter'),
         'picking a point': async () => {
-          fireEvent.click(document.querySelector('.semantic-map-frame')!, { clientX: 5, clientY: 5 });
+          const frame = document.querySelector('.semantic-map-frame')!;
+          const at = { pointerId: 1, pointerType: 'mouse', button: 0, clientX: 5, clientY: 5 };
+          fireEvent.pointerDown(frame, { ...at, buttons: 1 });
+          fireEvent.pointerUp(frame, at);
+          fireEvent.click(frame, at);
           await screen.findByRole('region', { name: point.headline });
         },
       },
