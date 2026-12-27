@@ -83,9 +83,10 @@ async function play(seed: number, seen: { out: number; early: number }): Promise
   let wrong: string | null = null;
   const fault = (what: string) => void (wrong ??= `seed ${seed}: ${what}, after: ${done.join(', ')}`);
 
-  // The server, and what it has yet to answer, each asked after how many of the page's comings back.
+  // The server, which can't answer at times, or won't; and what it has yet to answer, each asked after how many of the page's
+  // comings back.
   let teams = [berlin!, cuba!];
-  let fails = false;
+  let fails: { status: number; code: string } | null = null;
   let backs = 0;
   const waiting: { name: string; since: number; answer: () => void }[] = [];
   const answerTo = (path: string): object => {
@@ -97,14 +98,14 @@ async function play(seed: number, seen: { out: number; early: number }): Promise
   vi.stubGlobal('fetch', (path: string, init?: RequestInit) =>
     new Promise<Response>((take, refuse) => {
       const name = path.replace(/^.*\//, '');
-      const body = JSON.stringify(fails ? { status: 503, code: 'USER_DATA_UNAVAILABLE', detail: 'Busy.' } : answerTo(path));
       const failed = fails;
+      const body = JSON.stringify(failed ? { ...failed, detail: 'No.' } : answerTo(path));
       const one = {
         name,
         since: backs,
         answer: () => {
-          done.push(failed ? `${name} fails` : name);
-          take(new Response(body, { status: failed ? 503 : 200, headers: { 'content-type': failed ? 'application/problem+json' : 'application/json' } }));
+          done.push(failed ? `${name} ${failed.status}` : name);
+          take(new Response(body, { status: failed?.status ?? 200, headers: { 'content-type': failed ? 'application/problem+json' : 'application/json' } }));
         },
       };
       waiting.push(one);
@@ -163,7 +164,8 @@ async function play(seed: number, seen: { out: number; early: number }): Promise
     [18, leave],
     [46, () => (waiting.length > 0 ? answer(below(waiting.length)) : undefined)],
     [16, () => {
-      const time = [0, 1, 20, 300, 2_000, 5_000][below(6)]!;
+      // The last but one is the last moment before the page is drawn without an answer.
+      const time = [0, 1, 20, 300, 2_000, 4_999, 5_000][below(7)]!;
       done.push(`${time} ms`);
       return pass(time);
     }],
@@ -173,8 +175,8 @@ async function play(seed: number, seen: { out: number; early: number }): Promise
     }],
     [5, network],
     [3, () => {
-      fails = !fails;
-      done.push(fails ? 'the server fails' : 'the server is well');
+      fails = fails ? null : random() < 0.5 ? { status: 503, code: 'USER_DATA_UNAVAILABLE' } : { status: 403, code: 'HOST_NOT_ALLOWED' };
+      done.push(fails ? `the server answers ${fails.status}` : 'the server is well');
     }],
     [7, async () => {
       railOpen = !railOpen;
@@ -212,7 +214,7 @@ async function play(seed: number, seen: { out: number; early: number }): Promise
   if (kept && !anew) comeBack();
   if (isOut) seen.out += 1;
   if (early) seen.early += 1;
-  fails = false;
+  fails = null;
   for (let round = 0; round < 40 && !anew && wrong === null; round += 1) {
     while (waiting.length > 0) await answer(0);
     await pass(round < 20 ? 5 : 600);
