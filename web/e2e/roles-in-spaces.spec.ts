@@ -21,6 +21,9 @@ test.skip(!password, 'needs FRUS_E2E_PASSWORD, as scripts/compose-smoke gives it
 
 type Cookies = Awaited<ReturnType<BrowserContext['cookies']>>;
 
+/** How long a walk may take, in milliseconds: the longest, five pages' in one test, takes two minutes on a Mac, and CI's runner up to three times as long. */
+const aWalk = 600_000;
+
 const roleLine = (page: Page) => page.locator('main .role-changed');
 const members = (page: Page, team: string) => page.getByRole('table', { name: `The members of ${team}, by name` });
 const list = (page: Page, team: string) => members(page, team).getByRole('row').filter({ has: page.getByRole('rowheader') });
@@ -125,11 +128,13 @@ test.describe('a viewer of a team', () => {
   });
 
   /**
-   * What the server refuses anyone, whatever their role, as the page then says: a search for nothing, and the sentences for an
-   * export of the smart collection whose saved search is gone.
+   * What the server refuses anyone, whatever their role, as the page then says: a search for nothing; the sentences for an export
+   * of the smart collection whose saved search is gone; and a file of the one whose search finds nothing in the tests' volumes.
    */
   const noOnes = ({ request, code }: Refusal) =>
-    code === 'EMPTY_QUERY' || (code === 'SAVED_SEARCH_MISSING' && request.endsWith(`/collections/${brought('39')}/export-sentences`));
+    code === 'EMPTY_QUERY' ||
+    (code === 'SAVED_SEARCH_MISSING' && request.endsWith(`/collections/${brought('39')}/export-sentences`)) ||
+    (code === 'NOTHING_TO_EXPORT' && request.endsWith(`/collections/${brought('38')}/export`));
 
   /**
    * What is held off for want of something to do, whoever the reader is. What their role would hold off is absent instead, so
@@ -152,7 +157,7 @@ test.describe('a viewer of a team', () => {
 
   for (const [name, address] of everyPage) {
     test(`meets nothing the server refuses at ${name}`, async ({ page, problems }) => {
-      test.setTimeout(180_000);
+      test.setTimeout(aWalk);
       const { refusals, missed, held, alike } = await pressEverything(page, `teams/${lisbon}/${address(made)}`, done);
       expect(refusals.filter((refusal) => !noOnes(refusal))).toEqual([]);
       expect(missed).toEqual([]);
@@ -165,15 +170,17 @@ test.describe('a viewer of a team', () => {
   }
 
   test('is refused what the same walk presses on pages that take them for a manager', async ({ page, problems }) => {
-    test.setTimeout(180_000);
+    test.setTimeout(aWalk);
     await page.route('**/api/v1/me/spaces', async (route) => {
       const answer = await route.fetch();
       const { spaces } = (await answer.json()) as { spaces: object[] };
       await route.fulfill({ response: answer, json: { spaces: spaces.map((space) => ({ ...space, role: 'manager' })) } });
     });
     const refused = new Set<string>();
+    // The header's, which every page has, once.
+    const pressed: Done = new Set();
     for (const address of ['settings/tags', 'settings/members', 'settings/data', `doc/${volume}/d1?rail=research`, `collections/${made.collection}`]) {
-      const { refusals } = await pressEverything(page, `teams/${lisbon}/${address}`, new Set());
+      const { refusals } = await pressEverything(page, `teams/${lisbon}/${address}`, pressed);
       for (const { request, code } of refusals) if (code === 'ROLE_REQUIRED') refused.add(request.replace(/^(\w+) .*\/spaces\/[^/]+/, '$1 '));
     }
     expect([...refused].length, [...refused].join('\n')).toBeGreaterThan(20);
@@ -182,6 +189,7 @@ test.describe('a viewer of a team', () => {
   });
 
   test('and an editor meets nothing that needs a manager, in the team’s settings', async ({ browser, baseURL }) => {
+    test.setTimeout(aWalk);
     await as(browser, baseURL, 'eli', async (page) => {
       // But for the header's, which are everyone's, and Eli's own choices among them.
       const headers = [...done].filter((kind) => kind.startsWith('the header|'));
