@@ -23,6 +23,8 @@ import Testing
             let base = "/api/v1/volumes/\(Self.volume)/documents/d1/graph"
             let graph = try decode(DocumentGraph.self, try await client.execute(uri: base, method: .get))
             #expect(graph.centralKey == "\(Self.volume)/d1" && graph.chosenDegree == nil && graph.chosenLayout == nil)
+            // What the page's title names it by, and its volume as a reader knows it (PLAN's S42d).
+            #expect(graph.subtitle == "1961-63 v6 · Doc 1" && graph.nodes.first?.volumeName == "FRUS, 1961–1963, vol. VI")
             #expect(graph.nodes.first?.id == graph.centralKey && graph.nodes.first?.kind == "central" && graph.nodes.first?.degree == 0)
             #expect(graph.degree == (graph.widened ? 2 : 1))
             #expect(graph.layout == (graph.timelineEligible ? "timeline" : "network") && (graph.timeline != nil) == graph.timelineEligible)
@@ -68,8 +70,9 @@ import Testing
             VALUES ('frus1800nowhere', 'd1', 'frus1961-63v06', 'd1'), ('frus1961-63v06', 'd1', 'frus1955-57v24', 'd12');
         """
 
-    /// A gathered volume's documents are said to be from the volume by the name a reader knows it by, by its id where the
-    /// catalogue doesn't list it, and one of them as one (the app's row L176); opened, the volume's documents stand in its place.
+    /// A gathered volume's documents are said to be from the volume by the name a reader knows it by, by the short form of its
+    /// id where the catalogue doesn't list it (PLAN's S42d), and one of them as one (the app's row L176); opened, the volume's
+    /// documents stand in its place, each named by its volume and its number, since the index has no head for it.
     @Test func aGatheredVolumeIsNamed() async throws {
         let fixture = try await UserDataFixture(indexed: true, edits: Self.gathered)
         defer { withExtendedLifetime(fixture) {} }
@@ -79,7 +82,7 @@ import Testing
             let clusters = Dictionary(uniqueKeysWithValues: graph.nodes.filter { $0.kind.hasPrefix("cluster") }.map { ($0.id, $0) })
             for (key, volume, label, title) in [
                 ("cluster/inbound/frus1952-54v02p1", "frus1952-54v02p1", "31 inbound documents from FRUS, 1952–1954, vol. II, pt. 1", "31 docs"),
-                ("cluster/inbound/frus1800nowhere", "frus1800nowhere", "1 inbound document from frus1800nowhere", "1 doc"),
+                ("cluster/inbound/frus1800nowhere", "frus1800nowhere", "1 inbound document from 1800 nowhere", "1 doc"),
                 ("cluster/outbound/frus1955-57v24", "frus1955-57v24", "1 outbound document to FRUS, 1955–1957, vol. XXIV", "1 doc"),
             ] {
                 let cluster = try #require(clusters[key], "\(clusters.keys.sorted())")
@@ -89,6 +92,8 @@ import Testing
                 uri: "\(base)&expand=cluster/inbound/frus1952-54v02p1", method: .get))
             #expect(opened.nodes.count { $0.kind == "inbound" && $0.volumeId == "frus1952-54v02p1" } == 31)
             #expect(!opened.nodes.contains { $0.id == "cluster/inbound/frus1952-54v02p1" })
+            let seventh = try #require(opened.nodes.first { $0.id == "frus1952-54v02p1/d7" })
+            #expect(seventh.rowTitle == "FRUS, 1952–1954, vol. II, pt. 1, Doc. 7" && seventh.label == "Inbound: \(seventh.rowTitle)" && seventh.header == nil)
         }
     }
 
@@ -152,5 +157,32 @@ import Testing
         #expect(CrossReferenceGraphRoutes.labelText(for: node(.unit(collectionId: "c1", name: "Lot 59 D 95"), nil)) == nil)
         #expect(CrossReferenceGraphRoutes.opensEntry(numbered) && CrossReferenceGraphRoutes.opensEntry(headed))
         #expect(!CrossReferenceGraphRoutes.opensEntry(page) && !CrossReferenceGraphRoutes.opensEntry(bare) && !CrossReferenceGraphRoutes.opensEntry(nil))
+    }
+
+    /// Where the kit's words hold the name of a volume's file, the node's hold the volume's own (PLAN's S42d;
+    /// FRUS-Explorer#2384): in its row, in its detail and in what a screen reader says of it.
+    @Test func noNodeIsNamedByItsVolumesFile() {
+        func encoded(_ volumeId: String, _ documentId: String, header: String? = nil, page: Int? = nil,
+                     volume: String) -> DocumentGraph.Node {
+            let meta = CrossReferenceNodeMetadata(documentId: documentId, volumeId: volumeId, documentNumber: nil, header: header,
+                                                  dateline: nil, citedPage: page)
+            return CrossReferenceGraphRoutes.node(
+                DisplayNode(id: meta.nodeKey, kind: .inbound, metadata: meta, isDownloaded: false),
+                dateLabel: nil, dateValue: nil, connectionCount: nil, metadata: meta, volumeName: { $0 == volumeId ? volume : nil })
+        }
+        // A document with no head here, as every document of a volume this server doesn't hold, numbered or not.
+        let document = encoded("frus1961-63v05", "d134", volume: "FRUS, 1961–1963, vol. V")
+        #expect(document.rowTitle == "FRUS, 1961–1963, vol. V, Doc. 134" && document.label == "Inbound: FRUS, 1961–1963, vol. V, Doc. 134")
+        #expect(document.header == nil && document.volumeName == "FRUS, 1961–1963, vol. V" && document.id == "frus1961-63v05/d134")
+        #expect(encoded("frus1961-63v05", "persons", volume: "FRUS, 1961–1963, vol. V").rowTitle == "FRUS, 1961–1963, vol. V, persons")
+        // A page of a volume the catalogue doesn't list, which the kit's title names by its id, and one with no title at all.
+        let page = encoded("frus1977-80v05", "pg_531", header: "frus1977-80v05, p. 531", page: 531, volume: "1977-80 v5")
+        #expect(page.rowTitle == "1977-80 v5, p. 531" && page.header == page.rowTitle && page.label == "Inbound: 1977-80 v5, p. 531")
+        #expect(encoded("frus1977-80v05", "pg_III", volume: "1977-80 v5").rowTitle == "1977-80 v5, p. III")
+        // Words that name no file stay the kit's: a page of a volume the catalogue lists, and a document's head.
+        #expect(encoded("frus1943v03", "pg_531", header: "1943, vol. III, p. 531", page: 531, volume: "FRUS, 1943, vol. III").rowTitle
+                == "1943, vol. III, p. 531")
+        let headed = encoded("frus1943v03", "d5", header: "Memorandum of Conversation", volume: "FRUS, 1943, vol. III")
+        #expect(headed.rowTitle == "Memorandum of Conversation" && headed.header == headed.rowTitle)
     }
 }

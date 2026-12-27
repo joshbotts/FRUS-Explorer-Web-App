@@ -63,6 +63,7 @@ const missing: [string, string][] = [
   ['a section', `browse/${volume}/ch99`],
   ['a document', `doc/${volume}/d9999`],
   ['a document’s sources', `sources/${volume}/d9999`],
+  ['a volume’s graph', 'graph/frus1999v99'],
   ['a document’s graph', `graph/${volume}/d9999`],
   ['a document’s related documents', `related/${volume}/d9999`],
   ['an archival collection', 'archival-collection?id=nowhere'],

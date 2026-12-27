@@ -7,7 +7,8 @@
 // timeline's date clusters, expanded and not, and its layout, at several canvas sizes and over a brushed
 // window. The two upstream fixes that ended S23e's workarounds (FRUS-Explorer#1934, for #1892 and #1893) are
 // held as the kit gives them at this pin. And the server's and the browser app's mirrors of the app's view
-// and words, held to the app's source.
+// and words, held to the app's source. Where the kit's words hold the name of a volume's file (FRUS-Explorer#2384),
+// the web's hold the volume's own, which is put into the kit's here as the server puts it there (PLAN's S42d).
 
 import FRUSLightCore
 import FRUSLightTestSupport
@@ -33,9 +34,37 @@ import Testing
         /// The catalogue's entries by volume, for the name a cluster and a save give one.
         let entries: [String: VolumeManifestEntry]
 
-        /// A volume as the reader names one, or nil where the catalogue doesn't list it (the view model's `volumeName(of:)`).
+        /// A volume as the reader names one (the view model's `volumeName(of:)`), and where the catalogue doesn't list it, by
+        /// the short form the kit reads out of its id, "1977-80 v5", where the view model has no name (PLAN's S42d).
         func volumeName(_ volumeId: String) -> String? {
-            entries[volumeId].map { ReaderCopy.volumeName(volumeId, entry: $0) }
+            if let entry = entries[volumeId] { return ReaderCopy.volumeName(volumeId, entry: entry) }
+            let years = volumeId.dropFirst("frus".count).prefix { $0.isNumber || $0 == "-" }
+            return VolumeLabels.distilledVolumeLabelParts(volumeId: volumeId, subseries: String(years), title: "").tag
+        }
+
+        /// What a document or a page is called where the kit's words for it hold its volume's file's name: its volume and its
+        /// number for a document whose head isn't known, its volume and page for such a page, and a page's own title with the
+        /// volume named in it where the catalogue doesn't list that. Nil for every other node (PLAN's S42d).
+        func nameByVolume(_ node: DisplayNode) -> String? {
+            guard let volumeId = node.volumeId, let documentId = node.documentId, let volume = volumeName(volumeId) else { return nil }
+            if let header = node.metadata?.header {
+                return node.isPageNode && header.hasPrefix("frus") ? header.replacingOccurrences(of: volumeId, with: volume) : nil
+            }
+            if documentId.hasPrefix("pg_") { return "\(volume), p. \(documentId.replacingOccurrences(of: "pg_", with: ""))" }
+            let number = node.metadata?.documentNumber ?? CitableDocumentNumber.fromDocumentId(documentId)
+            return "\(volume), \(number.map { "Doc. \($0)" } ?? documentId)"
+        }
+
+        /// A document as the app titles its window, and its graph's beside *Cross-References* (`MacDocumentTitle`,
+        /// FRUS-Explorer#2267): the volume's tag and the document's number, the stored one or the one its id spells.
+        func windowTitle(_ key: DocumentKey, stored: String?) -> String {
+            guard let entry = entries[key.volumeId] else { return key.documentId }
+            let tag = VolumeLabels.distilledVolumeLabelParts(volumeId: entry.volumeId, subseries: entry.subseries, title: entry.displayTitle).tag
+            let isChapter = key.documentId.range(of: "^ch[0-9]", options: .regularExpression) != nil
+            guard !isChapter, let number = stored.flatMap({ $0.isEmpty ? nil : $0 }) ?? CitableDocumentNumber.fromDocumentId(key.documentId) else {
+                return "\(tag) · \(key.documentId)"
+            }
+            return CitableDocumentNumber.isUnnumbered(printed: number) ? "\(tag) · Unnumbered (\(key.documentId))" : "\(tag) · Doc \(number)"
         }
 
         static func open() async throws -> Host {
@@ -136,9 +165,10 @@ import Testing
         var lines = [
             "degree \(graph.fetchedDegree) widened \(widened) eligible \(eligible) drawn \(layout == .timeline && eligible ? "timeline" : "network")",
             "undownloaded \(graph.hasUndownloadedSources) \(graph.undownloadedCitingVolumeIds) \(graph.inboundEdges.count { missing.contains($0.sourceVolumeId) })",
+            "titled \(host.windowTitle(key, stored: graph.nodeMetadata[central]?.documentNumber))",
         ]
         lines += nodes.map { node in
-            nodeLine(node, label: labels[node.id], value: values[node.id], count: counts[node.id],
+            nodeLine(host, node, label: labels[node.id], value: values[node.id], count: counts[node.id],
                      opens: node.isDownloaded && opensEntry(graph.nodeMetadata[node.id]))
         }
         lines += edges.map(edgeLine)
@@ -162,7 +192,7 @@ import Testing
             lines.append("timeline \(number(width)) \(number(ask.height)) axis \(number(laid.axisY)) to \(number(laid.axisEndX)) parked \(laid.hasParkedNodes)")
             lines.append("visible " + clustered.nodes.map(\.id).joined(separator: " "))
             lines += clustered.nodes.filter(\.isDateCluster).map { node in
-                "cluster " + nodeLine(node, label: nil, value: clustered.clusterDateValues[node.id], count: nil, opens: false)
+                "cluster " + nodeLine(host, node, label: nil, value: clustered.clusterDateValues[node.id], count: nil, opens: false)
             }
             if clustered.nodes.contains(where: \.isDateCluster) { lines += clustered.edges.map { "timeline " + edgeLine($0) } }
             let all = values.values
@@ -178,8 +208,9 @@ import Testing
         "edge \(edge.id) \(edge.source) \(edge.target) \(edge.referenceType.rawValue) \(edge.referenceCount) \(edge.degree) \(edge.contexts)"
     }
 
-    /// A kit node as a line: its kind with what the kind carries, its place, its words and its numbers.
-    static func nodeLine(_ node: DisplayNode, label: String?, value: TimeInterval?, count: Int?, opens: Bool) -> String {
+    /// A kit node as a line: its kind with what the kind carries, its place, its words, with its volume's name where they hold
+    /// its file's, and its numbers.
+    static func nodeLine(_ host: Host, _ node: DisplayNode, label: String?, value: TimeInterval?, count: Int?, opens: Bool) -> String {
         var kind: String
         switch node.kind {
         case .central: kind = "central"
@@ -195,9 +226,12 @@ import Testing
         let volume = node.terminatesWalk || node.isDateCluster ? nil : node.volumeId
         let meta = node.metadata
         let row = DocumentHeaderDisplay.numberedRow(header: meta?.header ?? node.id, number: meta?.documentNumber)
+        let named = host.nameByVolume(node)
+        let spoken = named.map { node.accessibilityLabel.replacingOccurrences(of: meta?.header ?? node.id, with: $0) } ?? node.accessibilityLabel
         let fields: [String?] = [
-            node.id, kind, "\(node.degree)", "\(node.isDownloaded)", node.accessibilityLabel, title(for: node), row.title, row.number, label,
-            value.map(number), volume, node.documentId, "\(node.isPageNode)", "\(opens)", meta?.header, meta?.dateline,
+            node.id, kind, "\(node.degree)", "\(node.isDownloaded)", spoken, title(for: node), named ?? row.title, row.number, label,
+            value.map(number), volume, volume.flatMap(host.volumeName), node.documentId, "\(node.isPageNode)", "\(opens)",
+            meta?.header.map { named ?? $0 }, meta?.dateline,
             meta?.documentNumber, meta?.citedPage.map(String.init), meta?.dating.map { "\($0)" }, count.map(String.init),
         ]
         return "node " + fields.map { $0 ?? "-" }.joined(separator: " | ")
@@ -215,7 +249,7 @@ import Testing
         }
         let fields: [String?] = [
             node.id, kind, "\(node.degree)", "\(node.isDownloaded)", node.label, node.title, node.rowTitle, node.rowNumber, node.dateLabel,
-            node.dateValue.map(number), node.volumeId, node.documentId, "\(node.isPageNode)", "\(node.opens)", node.header,
+            node.dateValue.map(number), node.volumeId, node.volumeName, node.documentId, "\(node.isPageNode)", "\(node.opens)", node.header,
             node.dateline, node.documentNumber, node.citedPage.map(String.init), node.dating, node.connectionCount.map(String.init),
         ]
         return "node " + fields.map { $0 ?? "-" }.joined(separator: " | ")
@@ -253,6 +287,7 @@ import Testing
         var lines = [
             "degree \(graph.degree) widened \(graph.widened) eligible \(graph.timelineEligible) drawn \(graph.layout)",
             "undownloaded \(graph.hasUndownloadedSources) \(graph.undownloadedCitingVolumeIds) \(graph.undownloadedCitingCount)",
+            "titled \(graph.subtitle)",
         ]
         lines += graph.nodes.map(nodeLine)
         lines += graph.edges.map(edgeLine)
@@ -315,6 +350,7 @@ import Testing
         }
 
         var tally = (widened: 0, timelines: 0, units: 0, classes: 0, clusters: 0, dateClusters: 0, extended: 0, undownloaded: 0)
+        var headless = 0
         for ((document, ask), graph) in zip(asks, read) {
             let kit = try await Self.kit(host, document, ask)
             let api = Self.api(graph)
@@ -331,6 +367,18 @@ import Testing
             if graph.nodes.contains(where: { $0.kind.hasPrefix("cluster") }) { tally.clusters += 1 }
             if graph.nodes.contains(where: { $0.kind == "extended" }) { tally.extended += 1 }
             if !graph.undownloadedCitingVolumeIds.isEmpty { tally.undownloaded += 1 }
+            // No node is named by its volume's file, in any of the words a reader meets (FRUS-Explorer#2384).
+            for node in graph.nodes + (graph.timeline?.dateClusters ?? []) {
+                let words = [node.label, node.title, node.rowTitle, node.header, node.volumeName].compactMap { $0 }
+                #expect(!words.contains { $0.range(of: "frus[0-9]", options: .regularExpression) != nil }, "\(document.compositeString) \(ask): \(words)")
+                if node.documentId != nil, node.header == nil { headless += 1 }
+            }
+        }
+        #expect(headless > 0, "the fixtures' documents cite and are cited by documents whose heads aren't known here")
+        // What a graph's page is titled with, of a document of each fixture volume.
+        for (volume, title) in ["frus1894Nicaragua": "1894 Nicaragua · Doc 1", "frus1961-63v06": "1961-63 v6 · Doc 1",
+                                "frus1969-76ve09p1": "1969-76 vE-9 pt.1 · Doc 1"] {
+            #expect(read.first { $0.centralKey == "\(volume)/d1" }?.subtitle == title, "\(volume)")
         }
         // The comparison reached every part of the display the fixtures have.
         #expect(tally.widened > 0 && tally.timelines > 0 && tally.extended > 0 && tally.undownloaded > 0, "\(tally)")
@@ -492,7 +540,7 @@ import Testing
             "nodes.filter { !$0.isCentral && belongs($0) }.sorted(by: CrossReferenceGraphDisplay.precedesInReferenceList).map(\\.id)",
             "opens: node.isDownloaded && opensEntry(metadata),",
             "let row = DocumentHeaderDisplay.numberedRow(header: node.metadata?.header ?? node.id, number: node.metadata?.documentNumber)",
-            "resources.volume(volumeId).map { ReaderCopy.volumeName(volumeId, entry: $0) }",
+            "volumeName: { GraphNames.volume($0, resources: resources) },",
             "expandedClusterKeys: Set(request.expandedClusters), downloadedVolumeIds: downloaded, volumeName: volumeName)",
         ], file: "CrossReferenceGraph.swift")
         // A node's first label line, the view's `labelText(for:)`, and the server's.
@@ -534,6 +582,7 @@ import Testing
         let panel = try ProjectHistoryParityTests.app("CrossReference/ReferenceListPanel.swift")
         let block = try NoteViewParityTests.block("graph", of: NoteViewParityTests.read(NoteViewParityTests.web, "copy.ts"))
         let words: [(app: String, key: String, text: String, web: String)] = [
+            (view, "graph.title", "Cross-References", "title: 'Cross-References',"),
             (view, "graph.error.title", "The Graph Didn’t Load", "error: 'The Graph Didn’t Load',"),
             (view, "graph.empty.title", "No References", "empty: 'No References',"),
             (view, "graph.empty.detail", "This document has no recorded cross-references.", "emptyDetail: 'This document has no recorded cross-references.',"),

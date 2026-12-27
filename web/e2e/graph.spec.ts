@@ -78,7 +78,7 @@ test('opens the graph from the reader by keyboard, reaches its nodes, and shows 
   await tabTo(page, tile);
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(/graph\/frus1961-63v06\/d2/);
-  await expect(page.getByRole('heading', { level: 1, name: 'Cross-References' })).toBeFocused();
+  await expect(page.getByRole('heading', { level: 1, name: 'Cross-References (1961-63 v6 · Doc 2)' })).toBeFocused();
   // A document of a volume the server does not hold cites d2, by the bundled index, and the banner counts it.
   await expect(
     textIn(page, '1 document in 1 volume this server does not hold also cites this one. It is shown without a title.'),
@@ -88,10 +88,10 @@ test('opens the graph from the reader by keyboard, reaches its nodes, and shows 
   await expect(textIn(page, 'Drawing the graph…')).toHaveCount(0);
   await axeCheck(page);
   const heard = await walk(page, list);
-  expect(heard[1]).toBe('Inbound: frus1961-63v05/d134');
+  expect(heard[1]).toBe('Inbound: FRUS, 1961–1963, vol. V, Doc. 134');
   // Enter shows the citer's details: the server holds none of its volume, so it has no head and no Open.
   await page.keyboard.press('Enter');
-  const details = page.getByRole('region', { name: 'frus1961-63v05/d134' });
+  const details = page.getByRole('region', { name: 'FRUS, 1961–1963, vol. V, Doc. 134' });
   await expect(textIn(details, 'Not on this server')).toBeVisible();
   await expect(details.getByRole('button', { name: 'View Document' })).toBeDisabled();
   await expect(list).toBeFocused();
@@ -100,7 +100,7 @@ test('opens the graph from the reader by keyboard, reaches its nodes, and shows 
   await expect(details).toHaveCount(0);
   // The reference list lists it, under the app's heading.
   await expect(page.getByRole('heading', { level: 2, name: 'Cites This Document' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Inbound: frus1961-63v05/d134' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Inbound: FRUS, 1961–1963, vol. V, Doc. 134' })).toBeVisible();
   // Two hops, by keyboard: the degree is kept in the address.
   const twoHops = page.getByRole('radio', { name: '2 hops' });
   // Back from the node list, past Reset view, to the depth's radios.
@@ -121,7 +121,7 @@ test('walks every node of a graph at three hops by keyboard, on the timeline and
   const answered = page.waitForResponse(asked);
   await page.goto('graph/frus1961-63v06/d79?degree=3');
   const graph = (await (await answered).json()) as Graph;
-  await expect(page.getByRole('heading', { level: 1, name: 'Cross-References' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Cross-References (1961-63 v6 · Doc 79)' })).toBeVisible();
   const list = page.getByRole('listbox', { name: 'Cross-reference graph' });
   await expect(textIn(page, 'Drawing the graph…')).toHaveCount(0);
   expect(graph.layout).toBe('timeline');
