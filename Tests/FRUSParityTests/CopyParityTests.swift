@@ -117,9 +117,10 @@ import Testing
         // its prompt; and a headnote's draft.
         Case(kind: .collection, id: 50, withNotes: true, going: [50, 51, 52, 53, 54, 55, 1, 20, 10, 70, 73, 80]),
         Case(kind: .collection, id: 50, going: [50, 51, 52, 53, 54, 55, 10, 70, 73, 80]),
-        // A smart one, with its search, and that search's tag; one whose search is gone; and one that chose what is.
+        // A smart one, with its search, and that search's tag; one whose search is gone; and one with an entry that chose what
+        // is, and another that chose no note, and so prints the one on its document, with all that goes with it.
         Case(kind: .collection, id: 56, going: [56, 90, 20]), Case(kind: .collection, id: 57, going: [57]),
-        Case(kind: .collection, id: 58, withNotes: true, going: [58, 59, 60]),
+        Case(kind: .collection, id: 58, withNotes: true, going: [58, 59, 60, 1, 10, 70, 80, 20]),
         Case(kind: .collectionTemplate, id: 190, going: [190]), Case(kind: .collectionTemplate, id: 191, going: [191]),
         // A project, with the tag of its focus, and nothing filed under it.
         Case(kind: .project, id: 40, going: [40, 20]), Case(kind: .project, id: 41, going: [41]),
