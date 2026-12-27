@@ -279,18 +279,11 @@ struct PersonAnalyticsAsk: Sendable, Equatable {
         return found
     }
 
-    /// What `run` gives for the request with its people found among `people`, and over again where they are found otherwise
-    /// once it has run, as `SearchPerson.running(_:among:_:)` has it of a search: a Standalone server can number everyone
-    /// again meanwhile, and one person's documents would be drawn under another's name.
+    /// What `run` gives for the request with its people found among `people`, and over again where a job has numbered
+    /// everyone again meanwhile.
     func running<Answer>(among people: PersonMentionStore,
                          _ run: (PersonAnalyticsAsk) async throws -> Answer) async throws -> Answer {
-        var ask = try await finding(among: people)
-        while true {
-            let answer = try await run(ask)
-            let now = try await finding(among: people)
-            if now == ask { return answer }
-            ask = now
-        }
+        try await SearchPerson.settled({ try await finding(among: people) }, run)
     }
 }
 
@@ -351,15 +344,11 @@ enum PersonAnalyticsRoutes {
             guard let raw = try query.single("focus") else { throw APIProblem.invalidParameter("focus", "a network is centred on a person") }
             let focus = try kept(raw, parameter: "focus")
             let scope = try CorpusAnalyticsRoutes.scope(query, served: served, resources: resources)
-            // The person is found again after the network is read, as a comparison's people are (`PersonAnalyticsAsk.running`).
-            var person = try await person(focus, served: served)
-            while true {
-                let answer = try await network(focus: person, scope: scope, served: served)
-                let now = try await self.person(focus, served: served)
-                withExtendedLifetime(served) {}
-                if now == person { return answer }
-                person = now
+            let answer = try await SearchPerson.settled({ try await person(focus, served: served) }) {
+                try await network(focus: $0, scope: scope, served: served)
             }
+            withExtendedLifetime(served) {}
+            return answer
         }
         router.get("/api/v1/analytics/people/export") { request, _ -> Response in
             let query = try FormQuery(request.uri.query)

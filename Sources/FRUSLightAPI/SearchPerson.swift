@@ -123,6 +123,20 @@ struct SearchPerson: Sendable {
         }
     }
 
+    /// What `run` gives for whom `find` finds, and over again for as long as `find` finds them otherwise once `run` is done,
+    /// for a screen of people that is no search: as with a search (`running(_:among:_:)`), one person's documents would
+    /// otherwise be shown under another's name.
+    static func settled<Found: Equatable, Answer>(_ find: () async throws -> Found,
+                                                  _ run: (Found) async throws -> Answer) async throws -> Answer {
+        var found = try await find()
+        while true {
+            let answer = try await run(found)
+            let now = try await find()
+            if now == found { return answer }
+            found = now
+        }
+    }
+
     /// `parameters` as a search saved now keeps them: with their person's number and name as the index has them, and an entry
     /// of theirs, which tells them from anyone who shares their name; and as they are where it finds no one, or can't be read.
     ///
