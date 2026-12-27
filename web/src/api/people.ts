@@ -225,14 +225,14 @@ export async function undoPersonCorrection(client: QueryClient, id: string): Pro
 }
 
 export async function reclassify(client: QueryClient, volumeId: string, documentId: string, isEditorialNote: boolean): Promise<CorrectionOutcome> {
-  const path = `/api/v1/me/volumes/${segment(volumeId)}/documents/${segment(documentId)}/classification`;
+  const path = `/api/v1/me/volumes/${segment(volumeId)}/documents/${segment(documentId)}/classification` as const;
   const outcome = (await change<CorrectionOutcome>(client, 'PUT', path, { isEditorialNote }))!;
   corrected(client);
   return outcome;
 }
 
 export async function restoreClassification(client: QueryClient, volumeId: string, documentId: string): Promise<CorrectionOutcome> {
-  const path = `/api/v1/me/volumes/${segment(volumeId)}/documents/${segment(documentId)}/classification`;
+  const path = `/api/v1/me/volumes/${segment(volumeId)}/documents/${segment(documentId)}/classification` as const;
   const outcome = (await change<CorrectionOutcome>(client, 'DELETE', path))!;
   corrected(client);
   return outcome;

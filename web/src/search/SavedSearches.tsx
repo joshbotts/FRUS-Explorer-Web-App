@@ -3,10 +3,12 @@
 // that lists them newest first (`SavedSearchesView`): a row recalls its search, whose run the server
 // stamps from the saved search's own count; each row's watermark is evaluated in turn once the sheet
 // opens, so a search that matches more than at its last run carries the NEW capsule and "+N since last
-// run"; and a row is renamed or deleted. Each sheet is a modal dialog: Escape is Cancel or Done.
+// run"; and a row is renamed or deleted. Each sheet is a modal dialog: Escape is Cancel or Done. A viewer of a team (S39c)
+// runs its searches, and saves, renames and deletes none.
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useId, useRef, useState } from 'react';
 import { errorMessage } from '../api/client';
+import type { EditorClient } from '../api/roles';
 import {
   deleteSavedSearch,
   evaluateFreshness,
@@ -22,6 +24,7 @@ import { focusIsLost } from '../shell/focus';
 import { HeldButton } from '../shell/HeldButton';
 import { closeAtOnce, Modal } from '../shell/Modal';
 import { changedRecordOf } from '../shell/recordChanged';
+import { useEditorClient } from '../shell/role';
 import type { SearchState } from './searchState';
 import { searchFailure } from './tagRules';
 
@@ -33,16 +36,17 @@ export function savedName(text: string): string | undefined {
 
 /** The Save Search sheet: a name for the search, offered as its words, and Save, off while the name is empty. */
 export function SaveSearchDialog({
+  editor,
   state,
   userTags,
   onClose,
 }: {
+  editor: EditorClient;
   state: SearchState;
   /** The reader's tags, so that a search by a tag that is none of theirs says what that means. */
   userTags: UserTag[] | undefined;
   onClose: () => void;
 }) {
-  const client = useQueryClient();
   const headingId = useId();
   const field = useRef<HTMLInputElement>(null);
   const body = useRef<HTMLDivElement>(null);
@@ -61,7 +65,7 @@ export function SaveSearchDialog({
     setBusy(true);
     setFailure(null);
     try {
-      await saveSearch(client, saved, state);
+      await saveSearch(editor, saved, state);
       closeAtOnce(close);
       announce(copy.said.saved(saved));
     } catch (error) {
@@ -122,6 +126,7 @@ export function SaveSearchDialog({
  */
 export function SavedSearchesDialog({ onRecall, onClose }: { onRecall: (search: SavedSearch) => void; onClose: () => void }) {
   const client = useQueryClient();
+  const editor = useEditorClient();
   const headingId = useId();
   const body = useRef<HTMLDivElement>(null);
   const searches = useQuery(savedSearchesQuery);
@@ -189,10 +194,10 @@ export function SavedSearchesDialog({ onRecall, onClose }: { onRecall: (search: 
     setRenaming((open) => (open?.id === id ? null : open));
   }
 
-  async function rename(id: string, name: string, version?: number) {
+  async function rename(editor: EditorClient, id: string, name: string, version?: number) {
     setFailure(null);
     try {
-      await renameSavedSearch(client, id, name, version);
+      await renameSavedSearch(editor, id, name, version);
       stopRenaming(id);
     } catch (error) {
       // Refused because the search changed since the rename opened (S38d): what was typed stays, and Save again is made
@@ -203,11 +208,11 @@ export function SavedSearchesDialog({ onRecall, onClose }: { onRecall: (search: 
     }
   }
 
-  async function remove({ id, name, version }: SavedSearch) {
+  async function remove(editor: EditorClient, { id, name, version }: SavedSearch) {
     setFailure(null);
     try {
       deleted.current.add(id);
-      await deleteSavedSearch(client, id, version?.number);
+      await deleteSavedSearch(editor, id, version?.number);
       announce(copy.said.deleted(name));
     } catch (error) {
       deleted.current.delete(id);
@@ -228,18 +233,18 @@ export function SavedSearchesDialog({ onRecall, onClose }: { onRecall: (search: 
         ) : items && items.length === 0 ? (
           <div className="empty">
             <h3>{copy.savedSearches.emptyTitle}</h3>
-            <p>{copy.savedSearches.emptyDetail}</p>
+            <p>{editor ? copy.savedSearches.emptyDetail : copy.spaces.viewer.noSavedSearches}</p>
           </div>
         ) : (
           <ul className="saved-search-list" aria-label={copy.savedSearches.title}>
             {(items ?? []).map((item) =>
-              renaming?.id === item.id ? (
+              editor && renaming?.id === item.id ? (
                 <li key={item.id}>
                   <form
                     className="rename"
                     onSubmit={(event) => {
                       event.preventDefault();
-                      void rename(item.id, renaming.text, renaming.version);
+                      void rename(editor, item.id, renaming.text, renaming.version);
                     }}
                   >
                     <label>
@@ -282,24 +287,26 @@ export function SavedSearchesDialog({ onRecall, onClose }: { onRecall: (search: 
                       </span>
                     )}
                   </button>
-                  <div className="row-actions">
-                    <button
-                      type="button"
-                      data-rename={item.id}
-                      aria-label={`${copy.savedSearches.rename} ${item.name}`}
-                      onClick={() => setRenaming({ id: item.id, text: item.name, version: item.version?.number })}
-                    >
-                      {copy.savedSearches.rename}
-                    </button>
-                    <button
-                      type="button"
-                      className="destructive"
-                      aria-label={`${copy.savedSearches.delete} ${item.name}`}
-                      onClick={() => void remove(item)}
-                    >
-                      {copy.savedSearches.delete}
-                    </button>
-                  </div>
+                  {editor && (
+                    <div className="row-actions">
+                      <button
+                        type="button"
+                        data-rename={item.id}
+                        aria-label={`${copy.savedSearches.rename} ${item.name}`}
+                        onClick={() => setRenaming({ id: item.id, text: item.name, version: item.version?.number })}
+                      >
+                        {copy.savedSearches.rename}
+                      </button>
+                      <button
+                        type="button"
+                        className="destructive"
+                        aria-label={`${copy.savedSearches.delete} ${item.name}`}
+                        onClick={() => void remove(editor, item)}
+                      >
+                        {copy.savedSearches.delete}
+                      </button>
+                    </div>
+                  )}
                 </li>
               ),
             )}

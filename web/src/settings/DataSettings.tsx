@@ -17,6 +17,7 @@ import { appendixPath } from '../api/research';
 import { exportContentsQuery, meQuery, notesExportPath, notesQuery } from '../api/userData';
 import { copy } from '../copy';
 import { useHeadingReady } from '../shell/headingFocus';
+import { useManagerClient } from '../shell/role';
 import { addressIn, useSpace } from '../shell/space';
 import { useDocumentTitle } from '../shell/useDocumentTitle';
 import { ExportSection } from './ExportSection';
@@ -28,8 +29,9 @@ export function DataSettingsScreen() {
   const me = useQuery(meQuery);
   const keepsUserData = me.data?.userData === true;
   const team = useSpace();
-  const mayExport = !team || team.role === 'manager';
-  const contents = useQuery({ ...exportContentsQuery, enabled: keepsUserData && mayExport });
+  // The export and the import are everyone's in their own space, and a manager's in a team's.
+  const manager = useManagerClient();
+  const contents = useQuery({ ...exportContentsQuery, enabled: keepsUserData && manager !== null });
   const notes = useQuery({ ...notesQuery, staleTime: 0, enabled: keepsUserData });
   useDocumentTitle(copy.dataSettings.title);
   useHeadingReady(!me.isPending);
@@ -47,7 +49,7 @@ export function DataSettingsScreen() {
     const total = notes.data?.total;
     body = (
       <>
-        {mayExport ? <ExportSection contents={contents} /> : <p>{copy.spaces.managersData}</p>}
+        {manager ? <ExportSection contents={contents} /> : <p>{copy.spaces.managersData}</p>}
         {notes.isError ? (
           <p className="error" role="alert">
             {errorMessage(notes.error)}
@@ -75,7 +77,7 @@ export function DataSettingsScreen() {
             {keepsUserData && <SemanticFeedbackSection />}
           </>
         )}
-        {keepsUserData && mayExport && <ImportSection />}
+        {keepsUserData && manager && <ImportSection manager={manager} />}
       </>
     );
   }

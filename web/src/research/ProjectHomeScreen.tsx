@@ -8,13 +8,15 @@
 // project reaches that the server does not serve (ProjectReach.tsx, PLAN's S26d); Recent Activity; and the quick ways
 // to Research and Search. The app's Collections section waits for a row that brings it, and its weighting for a row of
 // its own. Plan a Visit (PLAN's S30d), its button, follows the tiles where that section would begin: it opens the
-// project's plan, or makes one from the project's engaged documents, and is offered with either.
+// project's plan, or makes one from the project's engaged documents, and is offered with either. A viewer of a team (S39c)
+// reads the question, the subjects and the tags, opens a plan the project has, and changes none of it.
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getRouteApi, Link, useNavigate } from '@tanstack/react-router';
 import { useId, useRef, useState } from 'react';
 import { underWay } from '../api/changes';
 import { errorMessage } from '../api/client';
 import { dismissLead, findingLeads, projectHomeQuery, type ProjectHome, refreshLeads, updateProject } from '../api/research';
+import type { EditorClient } from '../api/roles';
 import { meQuery, tagsQuery } from '../api/userData';
 import { planVisit, projectVisitQuery } from '../api/visits';
 import { copy } from '../copy';
@@ -26,7 +28,8 @@ import { useSentOnLeaving } from '../shell/leaving';
 import { Modal } from '../shell/Modal';
 import { useNotePage } from '../shell/notePage';
 import { changedRecordOf, useVersionRead } from '../shell/recordChanged';
-import { useSpace } from '../shell/space';
+import { useEditorClient } from '../shell/role';
+import { whose } from '../shell/space';
 import { useDocumentTitle } from '../shell/useDocumentTitle';
 import { FocusSubjects } from './FocusSubjects';
 import { ProjectReach } from './ProjectReach';
@@ -42,13 +45,11 @@ export function ProjectHomeScreen() {
   const client = useQueryClient();
   const me = useQuery(meQuery);
   const keepsUserData = me.data?.userData === true;
-  const team = useSpace();
-  // While its leads are found, Project Home is read again every two seconds, as the admin's Jobs pane reads its list; but
-  // not of a team that is gone (S39a).
+  // While its leads are found, Project Home is read again every two seconds, as the admin's Jobs pane reads its list.
   const home = useQuery({
     ...projectHomeQuery(projectId),
     enabled: keepsUserData,
-    refetchInterval: (query) => (findingLeads(query.state.data) && !team?.gone ? 2000 : false),
+    refetchInterval: (query) => (findingLeads(query.state.data) ? 2000 : false),
   });
   const project = home.data?.project;
   useDocumentTitle(project?.name ?? copy.projectHome.title);
@@ -94,11 +95,16 @@ export function ProjectHomeScreen() {
 }
 
 function Workspace({ home, onFailure }: { home: ProjectHome; onFailure: () => void }) {
+  const editor = useEditorClient();
   const project = home.project;
   const dateFocus = dateFocusText(project);
   return (
     <>
-      <Question projectId={project.id} question={project.researchQuestion ?? ''} version={project.version?.number} />
+      {editor ? (
+        <Question editor={editor} projectId={project.id} question={project.researchQuestion ?? ''} version={project.version?.number} />
+      ) : (
+        project.researchQuestion && <p className="research-question-text">{project.researchQuestion}</p>
+      )}
       {dateFocus && <p className="date-focus">{dateFocus}</p>}
       <ul className="stat-tiles" aria-label={copy.projectHome.title}>
         <Tile label={copy.projectHome.statCollections} value={home.counts.collections} />
@@ -133,31 +139,42 @@ function Workspace({ home, onFailure }: { home: ProjectHome; onFailure: () => vo
 /**
  * Plan a Visit (`planVisit(_:)`): the project's plan opened, the most recently changed that names it, or one made from its
  * engaged documents with both halves on, in its editor. Offered while the project engages a document or has a plan, which
- * can always be opened (#1457's gate), the engaged set read afresh where the plan is made.
+ * can always be opened (#1457's gate), the engaged set read afresh where the plan is made. A viewer of a team, who makes none,
+ * has a link to the one there is (S39c).
  */
 function PlanVisit({ projectId }: { projectId: string }) {
-  const client = useQueryClient();
+  const editor = useEditorClient();
   const navigate = useNavigate();
   const notePage = useNotePage();
   const visit = useQuery(projectVisitQuery(projectId));
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const offered = visit.data !== undefined && (visit.data.engagedDocuments > 0 || visit.data.planId != null);
-  async function plan() {
+  async function plan(editor: EditorClient) {
     setBusy(true);
     setFailure(null);
     const onPage = notePage();
     try {
-      const answer = await planVisit(client, projectId);
+      const answer = await planVisit(editor, projectId);
       if (onPage()) void navigate({ to: '/visits/$planId', params: { planId: answer.plan.id } });
     } catch (error) {
       setFailure(errorMessage(error));
       setBusy(false);
     }
   }
+  if (!editor) {
+    const planId = visit.data?.planId;
+    return planId == null ? null : (
+      <div className="project-visit">
+        <Link to="/visits/$planId" params={{ planId }}>
+          {copy.spaces.viewer.openVisit}
+        </Link>
+      </div>
+    );
+  }
   return (
     <div className="project-visit">
-      <HeldButton type="button" off={!offered || busy} onClick={() => void plan()}>
+      <HeldButton type="button" off={!offered || busy} onClick={() => void plan(editor)}>
         {copy.projectHome.planVisit}
       </HeldButton>
       {failure && (
@@ -179,8 +196,7 @@ function Tile({ label, value }: { label: string; value: number }) {
 }
 
 /** The research question, saved as it is typed, as the app saves each edit, trimmed, and none when empty. */
-function Question({ projectId, question, version }: { projectId: string; question: string; version?: number }) {
-  const client = useQueryClient();
+function Question({ editor, projectId, question, version }: { editor: EditorClient; projectId: string; question: string; version?: number }) {
   const [draft, setDraft] = useState(question);
   // The version of the project the words were read from, which their save names (S38d): the project's while the field
   // shows its question, kept while it shows words of its own, so that words typed over another window's question are
@@ -204,7 +220,7 @@ function Question({ projectId, question, version }: { projectId: string; questio
     saved.current = trimmed;
     try {
       setFailure(null);
-      await updateProject(client, projectId, { researchQuestion: trimmed }, read);
+      await updateProject(editor, projectId, { researchQuestion: trimmed }, read);
       taken.current = trimmed;
     } catch (error) {
       // Not saved, so the next commit of the same words tries again.
@@ -230,6 +246,7 @@ function Question({ projectId, question, version }: { projectId: string; questio
         placeholder={copy.projectHome.questionPlaceholder}
         aria-label={copy.projects.questionField}
         aria-describedby={nowReads ? nowReadsId : undefined}
+        data-unsaved={trimmedQuestion(draft) !== trimmedQuestion(question)}
         onChange={(event) => {
           const text = event.target.value;
           setDraft(text);
@@ -256,6 +273,7 @@ function Question({ projectId, question, version }: { projectId: string; questio
 }
 
 function FocusTags({ home }: { home: ProjectHome }) {
+  const editor = useEditorClient();
   const [editing, setEditing] = useState(false);
   const opener = useRef<HTMLButtonElement>(null);
   const headingId = useId();
@@ -263,12 +281,14 @@ function FocusTags({ home }: { home: ProjectHome }) {
     <section className="focus-tags" aria-labelledby={headingId}>
       <div className="section-header">
         <h2 id={headingId}>{copy.projectHome.focusTags}</h2>
-        <button ref={opener} type="button" aria-haspopup="dialog" aria-describedby={headingId} onClick={() => setEditing(true)}>
-          {home.focusTags.length === 0 ? copy.projectHome.focusAdd : copy.projectHome.focusEdit}
-        </button>
+        {editor && (
+          <button ref={opener} type="button" aria-haspopup="dialog" aria-describedby={headingId} onClick={() => setEditing(true)}>
+            {home.focusTags.length === 0 ? copy.projectHome.focusAdd : copy.projectHome.focusEdit}
+          </button>
+        )}
       </div>
       {home.focusTags.length === 0 ? (
-        <p className="note">{copy.projectHome.focusEmpty}</p>
+        <p className="note">{editor ? copy.projectHome.focusEmpty : copy.spaces.viewer.noFocusTags}</p>
       ) : (
         <ul className="chips">
           {home.focusTags.map((tag) => (
@@ -276,8 +296,9 @@ function FocusTags({ home }: { home: ProjectHome }) {
           ))}
         </ul>
       )}
-      {editing && (
+      {editing && editor && (
         <FocusTagsEditor
+          editor={editor}
           projectId={home.project.id}
           version={home.project.version?.number}
           chosen={home.focusTags.map((tag) => tag.id)}
@@ -293,18 +314,19 @@ function FocusTags({ home }: { home: ProjectHome }) {
 
 /** The focus tags' editor, as the app's `ProjectFocusTagsEditor`: each of the reader's tags a switch, saved at once. */
 function FocusTagsEditor({
+  editor: client,
   projectId,
   version,
   chosen,
   onClose,
 }: {
+  editor: EditorClient;
   projectId: string;
   /** The version of the project the page shows as the editor opens, which the switches are read from (S38d). */
   version?: number;
   chosen: string[];
   onClose: () => void;
 }) {
-  const client = useQueryClient();
   const tags = useQuery(tagsQuery);
   const headingId = useId();
   const [ids, setIds] = useState(chosen);
@@ -371,7 +393,7 @@ function FocusTagsEditor({
                 </li>
               ))}
             </ul>
-            <p className="note">{copy.projectHome.focusTagsFooter}</p>
+            <p className="note">{whose(copy.projectHome.focusTagsFooter, copy.spaces.teams.focusTagsFooter)}</p>
           </>
         )}
         {failure && (
@@ -390,19 +412,19 @@ function FocusTagsEditor({
 }
 
 function Leads({ home, onFailure }: { home: ProjectHome; onFailure: () => void }) {
-  const client = useQueryClient();
+  const editor = useEditorClient();
   const headingId = useId();
   const heading = useRef<HTMLHeadingElement>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
   const finding = asking || findingLeads(home);
 
-  async function refresh() {
+  async function refresh(editor: EditorClient) {
     if (finding) return;
     setFailure(null);
     setAsking(true);
     try {
-      await refreshLeads(client, home.project.id);
+      await refreshLeads(editor, home.project.id);
     } catch (error) {
       setFailure(errorMessage(error));
     } finally {
@@ -410,10 +432,10 @@ function Leads({ home, onFailure }: { home: ProjectHome; onFailure: () => void }
     }
   }
 
-  async function dismiss(lead: ProjectHome['leads'][number], index: number, list: HTMLElement | null) {
+  async function dismiss(editor: EditorClient, lead: ProjectHome['leads'][number], index: number, list: HTMLElement | null) {
     setFailure(null);
     try {
-      await dismissLead(client, home.project.id, lead.id);
+      await dismissLead(editor, home.project.id, lead.id);
       // The focus goes on to the next lead's ×, or the last, or the section's heading for none.
       restoreFocus(() => {
         const buttons = [...(list?.querySelectorAll<HTMLButtonElement>('button.dismiss') ?? [])].filter(
@@ -434,7 +456,7 @@ function Leads({ home, onFailure }: { home: ProjectHome; onFailure: () => void }
         {copy.projectHome.leadsTitle}
       </h2>
       {home.leads.length === 0 ? (
-        <p className="note">{copy.projectHome.leadsPlaceholder}</p>
+        <p className="note">{whose(copy.projectHome.leadsPlaceholder, copy.spaces.teams.leadsPlaceholder)}</p>
       ) : (
         <ul className="lead-list">
           {home.leads.map((lead, index) => (
@@ -447,25 +469,29 @@ function Leads({ home, onFailure }: { home: ProjectHome; onFailure: () => void }
                 <span className="lead-context">{leadContext(lead)}</span>
                 {lead.snippet && <span className="lead-snippet">{lead.snippet}</span>}
               </div>
-              <button
-                type="button"
-                className="dismiss"
-                data-lead={lead.id}
-                aria-label={copy.projectHome.dismissNamed(lead.title)}
-                title={copy.projectHome.dismiss}
-                onClick={(event) => void dismiss(lead, index, event.currentTarget.closest('ul'))}
-              >
-                <span aria-hidden="true">×</span>
-              </button>
+              {editor && (
+                <button
+                  type="button"
+                  className="dismiss"
+                  data-lead={lead.id}
+                  aria-label={copy.projectHome.dismissNamed(lead.title)}
+                  title={copy.projectHome.dismiss}
+                  onClick={(event) => void dismiss(editor, lead, index, event.currentTarget.closest('ul'))}
+                >
+                  <span aria-hidden="true">×</span>
+                </button>
+              )}
             </li>
           ))}
         </ul>
       )}
       {/* Refresh stays where it is while the leads are found, so the focus does, the web's own. */}
       <div className="leads-footer">
-        <button type="button" aria-disabled={finding} onClick={() => void refresh()}>
-          {copy.projectHome.leadsRefresh}
-        </button>
+        {editor && (
+          <button type="button" aria-disabled={finding} onClick={() => void refresh(editor)}>
+            {copy.projectHome.leadsRefresh}
+          </button>
+        )}
         <p className="note" role="status">
           {finding ? copy.projectHome.leadsComputing : ''}
         </p>
@@ -484,12 +510,13 @@ function Leads({ home, onFailure }: { home: ProjectHome; onFailure: () => void }
 }
 
 function Recent({ home }: { home: ProjectHome }) {
+  const editor = useEditorClient();
   const headingId = useId();
   return (
     <section className="recent" aria-labelledby={headingId}>
       <h2 id={headingId}>{copy.projectHome.recentTitle}</h2>
       {home.isEmpty ? (
-        <p className="note">{copy.projectHome.recentEmpty}</p>
+        <p className="note">{editor ? copy.projectHome.recentEmpty : copy.spaces.viewer.noActivity}</p>
       ) : (
         <>
           {home.recentVisits.length > 0 && (

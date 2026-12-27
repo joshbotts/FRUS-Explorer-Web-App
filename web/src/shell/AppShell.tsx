@@ -24,6 +24,7 @@ import { SignInScreen } from './SignInScreen';
 import { SpaceSwitcher } from './SpaceSwitcher';
 import { useStanding } from './standing';
 import { StandingScreen } from './TeamPages';
+import { watchTyping } from './unsaved';
 
 const SchemeContext = createContext<'light' | 'dark'>('light');
 
@@ -50,7 +51,7 @@ export function AppShell() {
   // The space the page stands in (S39a). At a team's address nothing is asked of the team, or drawn, until the reader is
   // known to be in it.
   const { standing, teams } = useStanding(entered);
-  const team = standing.kind === 'team' || standing.kind === 'gone' ? standing.team : null;
+  const team = standing.kind === 'team' ? standing.team : null;
   const inSpace = entered && (standing.kind === 'own' || team !== null);
   const [signOutFailed, setSignOutFailed] = useState(false);
   // Signing in or out shows another screen, so focus moves to its heading once it has rendered, as the
@@ -103,6 +104,8 @@ export function AppShell() {
   // Another space's page is another page (S39a), so what a field has yet to save is sent as this one goes, and it asks who is
   // reading if the browser brings it back.
   useEffect(() => watchThePageGo(queryClient), [queryClient]);
+  // And what they type is noted, to be told from what the page showed them, should the team the page stands in be theirs no more.
+  useEffect(watchTyping, []);
 
   /**
    * Opens a tool from the header's Analytics menu. The menu hands the focus back to its button as it closes, and a new

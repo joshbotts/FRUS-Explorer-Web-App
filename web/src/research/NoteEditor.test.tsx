@@ -17,9 +17,12 @@ import type { NoteRun, ProjectList, UserTag } from '../api/types';
 import { noteQuery } from '../api/userData';
 import { resetPreferences } from '../settings/preferences';
 import { said } from '../test/access';
-import { berlin, documentPaths, me, note, renderWithClient, revisit, sent, summary } from '../test/notes';
+import { asEditor, berlin, documentPaths, me, note, renderWithClient, revisit, sent, summary } from '../test/notes';
 import { ProblemAnswer, stubServer } from '../test/renderRoute';
-import { NoteEditor } from './NoteEditor';
+import { NoteEditor as Editor } from './NoteEditor';
+
+/** As the screen that opens it, an editor's, hands it its client. */
+const NoteEditor = asEditor(Editor);
 
 // The formatting editor stands in here: its own tests drive Tiptap. This one shows the text it was
 // given, reports a formatted edit, and adds a summary as the real one's handle does; while `loading`

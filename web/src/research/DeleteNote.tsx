@@ -1,9 +1,9 @@
 // The question All Notes asks before a note is deleted, as the app's: Delete Note?, its sentence,
 // and Delete and Cancel, Cancel first. The note editor's Delete asks it too, in All Notes' words, as
 // the app's has since FRUS-Explorer#1941 (L19).
-import { useQueryClient } from '@tanstack/react-query';
 import { useId, useRef, useState } from 'react';
 import { errorMessage } from '../api/client';
+import type { EditorClient } from '../api/roles';
 import type { NoteSummary } from '../api/types';
 import { deleteNote } from '../api/userData';
 import { copy } from '../copy';
@@ -15,15 +15,16 @@ import { useVersionRead } from '../shell/recordChanged';
  * deleted. One changed since is not deleted, and the question says who changed it and when.
  */
 export function DeleteNote({
+  editor,
   note,
   version,
   onClose,
 }: {
+  editor: EditorClient;
   note: Pick<NoteSummary, 'id' | 'volumeId' | 'documentId'>;
   version?: number;
   onClose: (deleted: boolean) => void;
 }) {
-  const client = useQueryClient();
   const headingId = useId();
   const messageId = useId();
   const cancel = useRef<HTMLButtonElement>(null);
@@ -36,7 +37,7 @@ export function DeleteNote({
     setBusy(true);
     setFailure(null);
     try {
-      await deleteNote(client, note, read);
+      await deleteNote(editor, note, read);
       closeAtOnce(() => onClose(true));
     } catch (problem) {
       refused(problem);

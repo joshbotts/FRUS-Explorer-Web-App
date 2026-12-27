@@ -1,5 +1,6 @@
 // The server's JSON, as Sources/FRUSLightAPI's Codable types write it. Written by hand until the
 // server publishes /api/v1/openapi.json; the end-to-end test catches drift.
+import type { SpaceRole } from './spaces';
 
 export interface Problem {
   type: string;
@@ -15,6 +16,8 @@ export interface Problem {
   successor?: { id: string; name: string };
   /** In a 503 `INDEX_NOT_READY` alone: whether an index is on its way, being imported or opened (S38a). */
   preparing?: boolean;
+  /** In a 403 `ROLE_REQUIRED` in a team's space alone: the role the person has in the team, and the one it needs (S39c). */
+  teamRole?: { held: SpaceRole; needed: SpaceRole };
 }
 
 /** Who made or changed a record: their id and the name they show. */

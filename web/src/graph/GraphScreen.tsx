@@ -15,8 +15,9 @@
 // reference list, where the server keeps user data: every document the graph holds as drawn, by the kit's rule on the
 // server over the graph the same address asks for, its pages left out and counted and a brushed range honoured, saved
 // as a working corpus, with the question before it, or added to an Archives Visit as its seeds through the plan picker,
-// whose banner says first how much a visit of them lists on this server. The line under the toolbar says what each did.
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+// whose banner says first how much a visit of them lists on this server. The line under the toolbar says what each did. A
+// viewer of a team (S39c), who may do neither, has no Save As.
+import { useQuery } from '@tanstack/react-query';
 import { getRouteApi, Link } from '@tanstack/react-router';
 import { type KeyboardEvent, lazy, type RefObject, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { errorMessage } from '../api/client';
@@ -40,6 +41,7 @@ import { announce, useAnswerSaid } from '../shell/announce';
 import { handBack, noteFocus } from '../shell/focus';
 import { useHeadingReady } from '../shell/headingFocus';
 import { MenuButton } from '../shell/MenuButton';
+import { useEditorClient } from '../shell/role';
 import { plainTitle, useDocumentTitle } from '../shell/useDocumentTitle';
 import { useReducedMotion } from '../shell/useMediaQuery';
 import { ViewButtons, type ViewMove } from '../shell/ViewButtons';
@@ -309,28 +311,28 @@ export function GraphScreen() {
     moveTo(node.id);
   }
 
-  // The graph's two saves (`saveActions`), where the server keeps user data: offered once the graph the address asks for
-  // is drawn and holds a node, and not while a save is being prepared.
-  const client = useQueryClient();
+  // The graph's two saves (`saveActions`), where the server keeps user data and the reader may add to the space's: offered
+  // once the graph the address asks for is drawn and holds a node, and not while a save is being prepared.
+  const permitted = useEditorClient();
   const me = useQuery(meQuery);
-  const keepsUserData = me.data?.userData === true;
+  const editor = me.data?.userData === true ? permitted : null;
   /** The Save As menu chosen from, the toolbar's or the reference list's, where the keyboard goes as a save's dialog closes. */
   const opener = useRef('graph-save');
   const saving = useCaptureSave(() => document.querySelector<HTMLElement>(`.${opener.current} > button`)?.focus(), key);
-  const saves: GraphSaves = {
+  const saves: GraphSaves | undefined = editor ? {
     enabled: graph.data !== undefined && !graph.isPlaceholderData && graph.data.nodes.length > 0 && !saving.busy && !preparingVisit,
     saveAsWorkingCorpus(from) {
       opener.current = from;
       void saving.ask({
         question: () => graphCorpusQuestion(volumeId, documentId, ask),
-        save: () => saveGraphCorpus(client, volumeId, documentId, ask),
+        save: () => saveGraphCorpus(editor, volumeId, documentId, ask),
       });
     },
     addToArchivesVisit(from) {
       opener.current = from;
       void addToArchivesVisit();
     },
-  };
+  } : undefined;
 
   /**
    * Archives Visit… (`addToArchivesVisit()`): the plan picker over every document the graph holds as drawn, as its seeds
@@ -411,13 +413,14 @@ export function GraphScreen() {
           }
           onReset={() => setResetToken((token) => token + 1)}
           onMove={(move) => view.current?.(move)}
-          saves={keepsUserData ? saves : undefined}
+          saves={saves}
         />
       )}
       {/* What a save did, or why there was nothing to save, as the app's toast says it. */}
       {saving.view}
-      {visit && (
+      {visit && editor && (
         <PlanPicker
+          editor={editor}
           request={visit}
           onAdded={(plan) => saving.say(copy.graph.visitAdded(visit.documents.length, plan))}
           onClose={() => {
@@ -500,7 +503,7 @@ export function GraphScreen() {
               selected={selectedNode}
               onSelect={selectFromList}
               onExpand={(node) => activate(node, noteFocus())}
-              saves={keepsUserData ? saves : undefined}
+              saves={saves}
             />
           </aside>
         )}

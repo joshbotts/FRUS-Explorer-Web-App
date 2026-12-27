@@ -5,7 +5,7 @@
 // S15d Note, which opens a new note on the document, as the app's does, and from S18d Excerpt, which
 // freezes the selection into a collection; from PLAN's S22e Look Up in NARA, before Note, as the kit orders
 // them, which opens the Look Up in NARA Catalog sheet. A footnote's selection allows Look Up and Note, and
-// a server that keeps no user data Look Up alone. A toolbar for the keyboard, which Alt+F10 reaches from the
+// a server that keeps no user data Look Up alone, as for a viewer of a team (S39c). A toolbar for the keyboard, which Alt+F10 reaches from the
 // text or a footnote: the arrow keys, Home and End move between its buttons, Return or Space chooses one, and
 // Escape puts the bar away.
 import { type RefObject, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
@@ -32,7 +32,7 @@ export function SelectionBar({
   frame: RefObject<HTMLIFrameElement | null>;
   /** Whether the selection is in the document's text, which a colour needs: not a footnote's. */
   inText?: boolean;
-  /** Whether the server keeps user data, which every verb but Look Up keeps something in. */
+  /** Whether the server keeps user data, which every verb but Look Up keeps something in, and the reader may change it (S39c). */
   keepsUserData?: boolean;
   /** Changes when the keyboard asks for the bar, 0 for no request: its first button then takes focus. */
   focusRequest: number;

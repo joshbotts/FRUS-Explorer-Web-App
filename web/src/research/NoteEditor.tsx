@@ -20,10 +20,11 @@
 // a tag or project gone since or one the Mac's data names, are kept as the note has them, and the
 // tags and projects are boxes to tick, in name order, the web's own, where the app's picker waits
 // for S17b.
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { type BlockerFn, useRouter } from '@tanstack/react-router';
 import { Component, lazy, type ReactNode, Suspense, useEffect, useEffectEvent, useId, useRef, useState } from 'react';
 import { ApiError, errorMessage } from '../api/client';
+import type { EditorClient } from '../api/roles';
 import type { ChangedRecord, NoteRun, NoteSummary, Summary, UserTag } from '../api/types';
 import {
   createNote,
@@ -117,12 +118,14 @@ function toggled(ids: readonly string[], id: string, on: boolean): string[] {
 export type NoteEditorOutcome = 'saved' | 'deleted' | 'discarded';
 
 export function NoteEditor({
+  editor: client,
   volumeId,
   documentId,
   note,
   linkedHighlightId,
   onClose,
 }: {
+  editor: EditorClient;
   volumeId: string;
   documentId: string;
   /** The note to edit; none for a new one. */
@@ -135,7 +138,6 @@ export function NoteEditor({
    */
   onClose: (outcome: NoteEditorOutcome) => void;
 }) {
-  const client = useQueryClient();
   const headingId = useId();
   const bodyHeadingId = useId();
   const bodyId = useId();
@@ -229,6 +231,8 @@ export function NoteEditor({
 
   /** Whether leaving now would lose something done here, the app's `hasChanges`; a note not yet read holds nothing. */
   const changed = draft !== null && opening !== null && holdsChanges(opening, snapshot(draft));
+  /** And whether it would lose words. */
+  const unsaved = draft !== null && draft.body.edited && draft.body.text !== opening?.text;
 
   /** Leaves on purpose, once: saved, deleted or discarded. */
   function leave(outcome: NoteEditorOutcome) {
@@ -539,6 +543,7 @@ export function NoteEditor({
                     label={copy.noteEditor.bodyLabel}
                     runs={draft.body.runs}
                     text={draft.body.text}
+                    unsaved={unsaved}
                     autoFocus={!editing}
                     onChange={(runs) => setBody({ text: runsText(runs), runs, edited: true })}
                     onDiscard={discard}
@@ -553,6 +558,7 @@ export function NoteEditor({
                 className="note-body plain"
                 aria-label={copy.noteEditor.bodyLabel}
                 value={draft.body.text}
+                data-unsaved={unsaved}
                 rows={8}
                 // Typed with formatting off: the formatting goes, as the app's setPlainBody drops it.
                 onChange={(event) => setBody({ text: event.target.value.replace(/\0/g, ' '), runs: null, edited: true })}
@@ -674,7 +680,7 @@ export function NoteEditor({
       )}
       {question?.kind === 'delete' && note && (
         // All Notes' own question, in its words, as the app's editor asks it (`DeleteNoteConfirmation`).
-        <DeleteNote key={question.key} note={note} version={base} onClose={(deleted) => (deleted ? leave('deleted') : keep())} />
+        <DeleteNote key={question.key} editor={client} note={note} version={base} onClose={(deleted) => (deleted ? leave('deleted') : keep())} />
       )}
     </Modal>
   );

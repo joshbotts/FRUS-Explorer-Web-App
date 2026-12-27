@@ -6,7 +6,7 @@
 // takes nothing; New Collection makes one, which the list then offers; and a choice shows Added, or
 // Already here for a document the collection held, says which aloud, and the picker closes a moment
 // after, as the app's does since FRUS-Explorer#1941 (L19).
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { useEffect, useId, useRef, useState } from 'react';
 import { errorMessage } from '../api/client';
 import {
@@ -16,6 +16,7 @@ import {
   createCollection,
   type DocumentRef,
 } from '../api/collections';
+import type { EditorClient } from '../api/roles';
 import { copy } from '../copy';
 import { insideQuotes } from '../quotes';
 import { useMatchesSaid } from '../shell/announce';
@@ -35,16 +36,17 @@ export interface ExcerptCapture extends DocumentRef {
 }
 
 export function CollectionPicker({
+  editor: client,
   document,
   excerpt,
   onClose,
 }: {
+  editor: EditorClient;
   document: DocumentRef;
   /** The selection to freeze, in excerpt mode. */
   excerpt?: ExcerptCapture;
   onClose: () => void;
 }) {
-  const client = useQueryClient();
   const headingId = useId();
   const searchId = useId();
   const cancel = useRef<HTMLButtonElement>(null);

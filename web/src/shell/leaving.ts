@@ -9,9 +9,10 @@
 import type { QueryClient } from '@tanstack/react-query';
 import { useEffect, useEffectEvent } from 'react';
 import { forgetTheTab, isSignedOut, sessionQuery, signings } from '../api/auth';
-import { request } from '../api/base';
+import { pageSpace, request } from '../api/base';
 import { begunSoFar, everythingAnswered, noteGoing, nothingUnderWay, onRefused, onTaken, refusals } from '../api/changes';
 import { ApiError } from '../api/client';
+import { type SpacesAnswer, spacesPath, spacesQuery, teamsIn } from '../api/spaces';
 import type { AuthSession, Me } from '../api/types';
 import { meQuery } from '../api/userData';
 import { dropMemories, keepMemories } from './tabMemory';
@@ -90,6 +91,19 @@ async function whoReads(): Promise<{ session: AuthSession; me: Me } | null | Unt
   return me === null || typeof me === 'string' ? me : { session, me };
 }
 
+/**
+ * Has a team's page know, before any of it is drawn, whether its reader is still in the team, and in what role (S39c). A server
+ * that can't say leaves that to the page's own queries.
+ */
+async function askWhichTeams(client: QueryClient): Promise<void> {
+  if (pageSpace === null) return;
+  const answer = await answerOf<SpacesAnswer>(spacesPath);
+  if (answer === null || typeof answer === 'string') return;
+  client.setQueryData(spacesQuery.queryKey, teamsIn(answer));
+  // The screens are told in a task of their own, by the end of which they are the team's no longer, or are as they were.
+  await new Promise((next) => setTimeout(next));
+}
+
 /** Draws the page and any dialog on it, or nothing of them, with the focus, the scroll and what is written on it kept. */
 function drawn(shown: boolean): void {
   document.documentElement.classList.toggle('undrawn', !shown);
@@ -133,6 +147,7 @@ async function broughtBack(client: QueryClient): Promise<void> {
     await new Promise((next) => setTimeout(next, patience.back));
     if (!goneAgain()) now = await whoReads();
   }
+  if (now !== null && typeof now !== 'string' && now.me.userId === before) await askWhichTeams(client);
   clearTimeout(late);
   if (goneAgain()) return;
   if (typeof now === 'string' || signedSince()) {

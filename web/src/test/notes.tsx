@@ -1,9 +1,10 @@
 // What the notes' and summaries' tests share: the user, a note and a summary with the fields the
 // server writes, what a change sent, and a component rendered with a query client of its own; and
 // Settings ▸ Data's, what an export carries of each type.
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query';
 import { render } from '@testing-library/react';
-import type { ReactNode } from 'react';
+import type { ComponentType, ReactNode } from 'react';
+import type { EditorClient } from '../api/roles';
 import type { ExportContents, Me, Note, NoteSummary, ResearchType, Summary, UserTag } from '../api/types';
 
 export const me: Me = { userId: 'owner', displayName: 'Owner', auth: 'none', roles: ['reader', 'curator', 'admin'], userData: true, csrfToken: 'token-1' };
@@ -112,6 +113,14 @@ export function sent(init?: RequestInit) {
  */
 export function isVisitRecord(url: unknown): boolean {
   return String(url).endsWith('/api/v1/me/history/documents');
+}
+
+/** `Component` with the client of a reader who may change the space's research, as the screen that opens it hands it one (S39c). */
+export function asEditor<Props extends { editor: EditorClient }>(Component: ComponentType<Props>) {
+  return function Edited(props: Omit<Props, 'editor'>) {
+    const editor = useQueryClient() as EditorClient;
+    return <Component {...({ ...props, editor } as Props)} />;
+  };
 }
 
 /** `ui` rendered with a query client of its own, which a test may read. */

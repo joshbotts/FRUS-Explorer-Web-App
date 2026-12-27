@@ -5515,12 +5515,21 @@ img.ProseMirror-separator {
 
 /* A note's colour, which its mark view sets through the CSSOM; on the dark theme, lightened by the
    view where it would be under 4.5:1 there, as a colour picked on a light page can be. */
-.ProseMirror [data-color] {
+.ProseMirror [data-color],
+.note-reading [data-color] {
   color: var(--note-color);
 }
 
-:root[data-theme='dark'] .ProseMirror [data-color] {
+:root[data-theme='dark'] .ProseMirror [data-color],
+:root[data-theme='dark'] .note-reading [data-color] {
   color: var(--note-color-dark, var(--note-color));
+}
+
+/* A note a viewer of a team reads (S39c): its text as stored, its lines the note's own. */
+.note-reading {
+  margin: 0.5rem 0 1rem;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
 }
 
 dialog.note-editor {
@@ -6840,21 +6849,42 @@ html:has(.corpus-selection) {
   overflow-wrap: anywhere;
 }
 
-.team-gone {
-  margin: 0 0 1rem;
-  padding: 0.75rem 1rem;
-  border: 1px solid var(--error);
-  border-radius: 8px;
-  background: var(--surface);
+/* What a viewer of the team is, beside its name (S39c). */
+.view-only {
+  padding: 0.125rem 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--text-secondary);
+  font-size: 0.875rem;
 }
 
-.team-gone p {
-  margin: 0;
+.role-changed {
+  margin: 0 0 1rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
   overflow-wrap: anywhere;
 }
 
-.team-gone p + p {
-  margin-top: 0.5rem;
+.team-gone {
+  max-width: 45rem;
+  overflow-wrap: anywhere;
+}
+
+.kept-text {
+  margin: 1rem 0;
+}
+
+.kept-text > label {
+  display: block;
+  margin-bottom: 0.25rem;
+  font-weight: 600;
+}
+
+.kept-text > textarea {
+  box-sizing: border-box;
+  width: 100%;
 }
 
 /* Projects, the history and the synced preferences (PLAN's S17f). */
@@ -6889,6 +6919,13 @@ html:has(.corpus-selection) {
 .research-question textarea {
   width: 100%;
   font-size: 1.125rem;
+}
+
+/* As a viewer of a team reads it (S39c). */
+.research-question-text {
+  font-size: 1.125rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .date-focus {
@@ -7368,6 +7405,13 @@ a.research-category[aria-current='page'] {
   font-size: 0.8125rem;
 }
 
+/* A row that only says what it is, a tag's as a viewer of a team reads it (S39c). */
+span.settings-row {
+  display: block;
+  padding: 0.5rem 0.75rem;
+  overflow-wrap: anywhere;
+}
+
 a.settings-row {
   display: flex;
   justify-content: space-between;
@@ -7810,16 +7854,18 @@ button.primary {
   color: var(--text-secondary);
 }
 
-input.heading-title {
+/* Its field, and the title a viewer of a team reads (S39c). */
+:is(input, span).heading-title {
   flex: 1 1 12rem;
   font-weight: 600;
+  overflow-wrap: anywhere;
 }
 
-.level-1 input.heading-title {
+.level-1 :is(input, span).heading-title {
   font-size: 1.0625rem;
 }
 
-.level-3 input.heading-title {
+.level-3 :is(input, span).heading-title {
   font-size: 0.875rem;
 }
 
@@ -7849,6 +7895,11 @@ input.heading-title {
 .prose-text.empty {
   color: var(--text-secondary);
   font-style: italic;
+}
+
+.prose-text.whole {
+  display: block;
+  overflow-wrap: anywhere;
 }
 
 .prose-editor {
@@ -8837,6 +8888,14 @@ dialog.link-saved-search {
   font-weight: 600;
 }
 
+/* The name as a viewer of a team reads it (S39c). */
+.visit-name-text {
+  margin: 0;
+  font-size: 1.125rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
 .visit-toolbar,
 .visit-filters {
   display: flex;
@@ -9033,6 +9092,16 @@ dialog.packet-sheet {
 .packet-topic textarea {
   width: 100%;
   font: inherit;
+}
+
+.packet-topic .packet-topic-header,
+.packet-topic-text {
+  margin: 0;
+}
+
+.packet-topic-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .packet-options,

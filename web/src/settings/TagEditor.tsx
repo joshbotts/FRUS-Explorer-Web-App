@@ -2,9 +2,10 @@
 // then Manage, with Merge into Another Tag… and Delete Tag and the sentence that says what each does;
 // Delete Tag asks first, as the app's confirmation does. And Merge Tag (`MergeTagSheet`), which the
 // editor hands to its host, as the app's does. Each is a modal dialog: Escape is Cancel.
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { useEffect, useEffectEvent, useId, useRef, useState } from 'react';
 import { errorMessage } from '../api/client';
+import type { EditorClient } from '../api/roles';
 import { savedSearchesQuery } from '../api/searchSets';
 import type { UserTag } from '../api/types';
 import { deleteTag, mergeTag, renameTag } from '../api/userData';
@@ -26,12 +27,14 @@ function useSearchesLine(tag: UserTag): string | undefined {
 }
 
 export function TagEditor({
+  editor: client,
   tag,
   peerTagCount,
   isNew,
   onMerge,
   onClose,
 }: {
+  editor: EditorClient;
   tag: UserTag;
   /** How many tags there are, so Merge can say there is nothing to merge into. */
   peerTagCount: number;
@@ -41,7 +44,6 @@ export function TagEditor({
   /** Called once the editor has closed, with whether the tag is gone. */
   onClose: (gone: boolean) => void;
 }) {
-  const client = useQueryClient();
   const headingId = useId();
   const field = useRef<HTMLInputElement>(null);
   const [name, setName] = useState(tag.name);
@@ -226,17 +228,18 @@ function DeleteConfirmation({
 
 /** Merge Tag: the tag chosen takes this one's notes, projects and documents, and this one goes. */
 export function MergeTagDialog({
+  editor: client,
   source,
   others,
   onClose,
 }: {
+  editor: EditorClient;
   source: UserTag;
   /** The tags it can be merged into, in the list's order. */
   others: UserTag[];
   /** Called once it has closed, with the tag this one was merged into, if it was, and so is gone. */
   onClose: (into?: UserTag) => void;
 }) {
-  const client = useQueryClient();
   const headingId = useId();
   const [target, setTarget] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);

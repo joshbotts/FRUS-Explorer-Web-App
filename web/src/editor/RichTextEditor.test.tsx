@@ -6,7 +6,7 @@ import { createRoot } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { NoteRun } from '../api/types';
 import { framesAtOnce } from '../test/frames';
-import { darkThemeColor } from './noteExtensions';
+import { darkThemeColor } from './noteColor';
 import RichTextEditor, { type RichTextEditorHandle } from './RichTextEditor';
 
 afterEach(() => cleanup());
@@ -24,6 +24,7 @@ function editorFor({ runs = null, text, onDiscard = vi.fn(), onUnreadable = vi.f
       label="Research note body"
       runs={runs}
       text={text ?? (runs ?? []).map((part) => part.text).join('')}
+      unsaved={false}
       autoFocus={false}
       onChange={onChange}
       onDiscard={onDiscard}
@@ -419,7 +420,7 @@ describe('a new note’s text', () => {
       startTransition(() =>
         root.render(
           <>
-            <RichTextEditor id="note-body" label="Research note body" runs={null} text="" autoFocus onChange={vi.fn()} onDiscard={vi.fn()} onUnreadable={vi.fn()} />
+            <RichTextEditor id="note-body" label="Research note body" runs={null} text="" unsaved={false} autoFocus onChange={vi.fn()} onDiscard={vi.fn()} onUnreadable={vi.fn()} />
             <Slow />
             <p />
           </>,

@@ -40,6 +40,11 @@ export function announce(text: string): void {
   });
 }
 
+/** Takes what was said last from the page, where it would stay a while: it was of a team that is its reader's no longer (S39c). */
+export function sayNoMore(): void {
+  for (const region of document.querySelectorAll('.announcer')) region.textContent = '';
+}
+
 /**
  * Says `answer`, a screen's account of what it shows, once it has stood a moment after what was `asked` changed, a filter or
  * a page: a word typed is answered once. A list read again by itself says nothing, and nor does a screen as it opens, whose

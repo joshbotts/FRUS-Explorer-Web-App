@@ -16,9 +16,12 @@ import type { CollectionDetail, CollectionEntry } from '../api/collections';
 import type { NoteRun } from '../api/types';
 import { said } from '../test/access';
 import { framesPass } from '../test/held';
-import { renderWithClient, sent } from '../test/notes';
+import { asEditor, renderWithClient, sent } from '../test/notes';
 import { ProblemAnswer, ready, renderAt, stubServer } from '../test/renderRoute';
-import { CollectionPicker, heldPause } from './CollectionPicker';
+import { CollectionPicker as Picker, heldPause } from './CollectionPicker';
+
+/** As the screen that opens it, an editor's, hands it its client. */
+const CollectionPicker = asEditor(Picker);
 
 // The formatting editor stands in here, as in the note editor's tests: it shows its text, and reports
 // the text unreadable when asked to.

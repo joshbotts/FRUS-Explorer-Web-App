@@ -39,6 +39,7 @@ import { HeldButton } from '../shell/HeldButton';
 import { MenuButton } from '../shell/MenuButton';
 import { ScopePicker } from '../shell/ScopePicker';
 import { saveFile } from '../shell/saveFile';
+import { whose } from '../shell/space';
 import { useDocumentTitle } from '../shell/useDocumentTitle';
 import {
   addressScope,
@@ -280,7 +281,7 @@ function Filters({
         lists={groups}
         value={chosen}
         unlisted={answer?.scope.label ?? words.allIndexed}
-        hint={words.scopeHelp}
+        hint={whose(words.scopeHelp, copy.spaces.teams.countScopeHelp)}
         onChoose={chooseScope}
       />
       <YearRange

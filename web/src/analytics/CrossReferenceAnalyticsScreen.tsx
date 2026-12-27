@@ -31,6 +31,7 @@ import { useHeadingReady } from '../shell/headingFocus';
 import { MenuButton } from '../shell/MenuButton';
 import { saveFile } from '../shell/saveFile';
 import { ScopePicker } from '../shell/ScopePicker';
+import { whose } from '../shell/space';
 import { useDocumentTitle } from '../shell/useDocumentTitle';
 import { addressScope, type ChartSpec, figureSpec, scopeFields, scopeGroups, scopeValue } from './analyticsRules';
 import { Empty, YearRange } from './CorpusAnalyticsScreen';
@@ -150,7 +151,7 @@ function Filters({
         lists={groups}
         value={chosen}
         unlisted={answer?.scope.label ?? corpus.allIndexed}
-        hint={corpus.scopeHelp}
+        hint={whose(corpus.scopeHelp, copy.spaces.teams.countScopeHelp)}
         onChoose={(value) => {
           const option = options.find((each) => each.value === value);
           if (option && !option.disabled) onChange(scopeFields(option.scope as AnalyticsScope | undefined));

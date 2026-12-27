@@ -7,6 +7,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { meQuery } from '../api/userData';
 import { copy } from '../copy';
+import { whose } from '../shell/space';
 
 export function BrowseAxes({ current }: { current: 'volumes' | 'clusters' | 'annotations' | 'people' | 'corpora' | 'scopes' }) {
   const me = useQuery(meQuery);
@@ -18,7 +19,7 @@ export function BrowseAxes({ current }: { current: 'volumes' | 'clusters' | 'ann
     ...(me.data?.userData === true
       ? ([
           { axis: 'corpora', to: '/browse/corpora', label: copy.axes.corpora },
-          { axis: 'scopes', to: '/browse/scopes', label: copy.axes.scopes },
+          { axis: 'scopes', to: '/browse/scopes', label: whose(copy.axes.scopes, copy.spaces.teams.browseScopes) },
         ] as const)
       : []),
   ] as const;

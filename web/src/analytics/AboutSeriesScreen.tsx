@@ -35,6 +35,7 @@ import { useScheme } from '../shell/AppShell';
 import { useHeadingReady } from '../shell/headingFocus';
 import { saveFile } from '../shell/saveFile';
 import { type ScopeList, ScopePicker } from '../shell/ScopePicker';
+import { whose } from '../shell/space';
 import { useDocumentTitle } from '../shell/useDocumentTitle';
 import { figureSpec } from './analyticsRules';
 import { Markdown } from './ArchivalAnalyticsScreen';
@@ -353,7 +354,7 @@ function ScopeBar({
     const made: ScopeList[] = [{ label: '', options: [{ value: 'whole', label: words.wholeSeries }] }];
     if (custom.length > 0) {
       made.push({
-        label: words.customScopes,
+        label: whose(words.customScopes, copy.spaces.teams.scopes),
         options: custom.map((each) =>
           each.ids.length > 0
             ? { value: `volumes:${each.ids.join(',')}`, label: words.customScope(each.name, each.ids.length) }

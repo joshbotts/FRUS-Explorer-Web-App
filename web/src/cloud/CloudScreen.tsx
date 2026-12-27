@@ -50,6 +50,7 @@ import { MenuButton, type MenuEntry } from '../shell/MenuButton';
 import { type ScopeList, ScopePicker } from '../shell/ScopePicker';
 import { useDocumentTitle } from '../shell/useDocumentTitle';
 import { corpusName } from '../search/WorkingCorpora';
+import { whose } from '../shell/space';
 import {
   dateRangeOf,
   dateRangeScope,
@@ -429,7 +430,7 @@ function cloudScopeLists(context: CloudContext, records: ReaderRecords): ScopeLi
     });
   }
   if (records.volumeScopes.length > 0) {
-    lists.push({ label: words.customScopes, options: records.volumeScopes.map((each) => ({ value: `scope:${each.id}`, label: named(each.name) })) });
+    lists.push({ label: whose(words.customScopes, copy.spaces.teams.scopes), options: records.volumeScopes.map((each) => ({ value: `scope:${each.id}`, label: named(each.name) })) });
   }
   lists.push({ label: '', options: [{ value: 'daterange', label: words.dateRange }] });
   lists.push({ label: words.subseries, fold: words.subseries, options: context.subseries.map((each) => ({ value: `sub:${each.id}`, label: each.id })) });

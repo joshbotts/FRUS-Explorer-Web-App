@@ -157,21 +157,173 @@ export const copy = {
       'This page belongs to a team you aren’t a member of, or to one that no longer exists. If a teammate sent you the link, ask one of the team’s managers to add you.',
     unreadTitle: 'Your teams could not be read',
     tryAgain: 'Try Again',
-    gone: (name: string) => `You are no longer in ${name}.`,
-    goneBody:
-      'You were removed from the team, or it was deleted. What you wrote on this page is still here, but the team can’t save it. Copy what you want to keep before you go.',
+    /** In the place of a team's page whose reader is in the team no longer (S39c), with the words they were writing on it. */
+    goneTitle: (name: string) => `You’re no longer in ${name}`,
+    goneBody: 'You left the team, you were removed from it, or it was deleted. This page can’t show you its research any more.',
+    goneWords: 'What You Were Writing',
+    goneWordsBody: 'These words aren’t saved anywhere. Copy what you want to keep before you leave this page.',
+    goneText: (number: number, of: number) => (of === 1 ? 'Your text' : `Text ${number} of ${of}`),
+    copy: 'Copy',
+    goneCopy: (name: string) => `Copy: ${name}`,
+    goneCopied: (name: string) => `Copied: ${name}`,
+    goneCopyFailed: 'The browser did not allow copying. The text is selected: press ⌘C or Ctrl+C.',
     /** What a request refused for it says, where the page shows its refusals. */
     refused: (name?: string) =>
       name ? `You are no longer in ${name}, so this can’t be read or saved there.` : 'You aren’t in this team, so nothing of it can be read or saved.',
+    /** And one refused because the reader's role in the team has changed since the page read it (S39c). */
+    viewersOnly: (name = 'the team') =>
+      `You can read the research in ${name}, but you can’t change it. Ask one of the team’s managers to make you an editor.`,
+    managersOnly: (name = 'the team') => `Only a manager of ${name} can do this.`,
+    /** Over the screen, once the role the reader has in the team changes while they are on it. */
+    roleNow: {
+      viewer: (name: string) => `You’re now a viewer in ${name}. You can read its research, but you can’t change it.`,
+      editor: (name: string) => `You’re now an editor in ${name}. You can add, change, and delete its research.`,
+      manager: (name: string) => `You’re now a manager of ${name}. You can also run the team, in Settings ▸ Members.`,
+    },
     /** Settings' second list in a team's space, under the team's own, which has the team's name. */
     ownSettings: 'Yours in Every Space',
     managersData: 'Only the team’s managers can export its research as JSON or import into it.',
     ownData: 'Your query log and your match feedback are yours, not the team’s.',
     toOwnData: 'Open Settings ▸ Data in Your Own Space',
     ownHistory: 'This is your own history, from every space you work in. The others in the team can’t see it.',
-    /** What the app's words call the reader's own, where a team's page has every member's (`shell/space.ts`'s `whose`). */
+    /**
+     * What a viewer of a team reads where an editor has a control, or words that tell of one (PLAN's S39c): a viewer is offered
+     * nothing the server would refuse, and told of nothing they can't do.
+     */
+    viewer: {
+      /** Beside the switcher, on every page of a team its reader only reads. */
+      mark: 'View only',
+      done: 'Done',
+      // A document's rail and its review.
+      noTags: 'The team has no tags on this document.',
+      noHighlights: 'The team has no highlights on this document.',
+      noNotes: 'The team has no notes on this document.',
+      noSummary: 'The team has no summary of this document.',
+      formattingKept: 'This note’s formatting can’t be shown here.',
+      /** `review.excerptsFooter`, but for its last sentence, which leads to an editor. */
+      reviewExcerptsFooter:
+        'A quotation is a copy, so a correction cannot change what it prints — what it can change is whether those words are still in the record it cites. This is the same check that runs when a collection is exported, and it reads the whole document, footnotes included. So a quotation can be affected by a correction described above as touching only the notes, and a quotation can fail this check for reasons older than any correction.',
+      // The lists, each before it holds anything.
+      noCollections: 'Collections the team makes appear here.',
+      emptyCollection: 'This collection has no entries yet.',
+      noVisits:
+        'An Archives Visit uses information drawn from documents’ source notes and footnotes to generate a draft research-trip plan. Those the team makes appear here.',
+      noSavedSearches: 'Searches the team saves appear here.',
+      noCorpora: 'A working corpus is a fixed set of documents captured from a result set. Those the team saves appear here.',
+      corporaFooter: 'A corpus is captured from a result set, in Search results, and kept on this server for the team.',
+      corporaFilterFooter: 'A working corpus is a fixed set of documents. Applying one searches only inside it.',
+      noScopes: 'A scope is a set of volumes someone assembles. Those the team makes appear here.',
+      scopesFilterFooter: 'Applying a scope fills the volume picker with its indexed members.',
+      noTagsYet: 'No tags yet. Tags are labels for research notes and documents. Those the team makes appear here.',
+      // An Archives Visit's targets, whose halves an editor switches.
+      switchedOff: (half: string) => `${half} (switched off)`,
+      allOff: 'Every document’s contributions are switched off.',
+      // Project Home, and Settings' Projects and Tags, whose order each reader sets for themselves.
+      openVisit: 'Open the Archives Visit',
+      noFocusTags: 'The project has no focus tags.',
+      noFocusSubjects: 'The project has no focus subjects.',
+      noActivity:
+        'No activity in this project yet. What the team adds to it appears here, and so do the documents you read and the searches you run while it’s active.',
+      activeProjectFooter:
+        'You choose this for yourself: each member of the team has an active project of their own. The app files your history under it. In Global Context, your history belongs to no project.',
+      projectsFooter: 'This order is yours alone. It’s also the order of the Active Project picker and the project switcher.',
+      tagsOrderFooter: 'This order is yours alone. It’s also the order of the team’s tags in Search.',
+    },
+    /**
+     * What the app's words call the reader's own, where a team's page has every member's (`shell/space.ts`'s `whose`): a list
+     * named My or Your is the team's, and a sentence says the team where the app's says you, unless it is of what the reader
+     * alone keeps or does. PLAN's S39c chose them.
+     */
     teams: {
+      // The names of lists, and of what they hold.
+      tags: 'The Team’s Tags',
+      rowTags: 'The team’s tags',
+      corpora: 'The Team’s Working Corpora',
+      scopes: 'The Team’s Volume Scopes',
+      browseScopes: 'The Team’s Scopes',
+      templates: 'The Team’s Templates',
+      inspectorAnnotations: 'The Team’s Annotations',
+      annotations: 'The team’s annotations',
+      research: (kind: string) => `The Team’s Research: ${kind}`,
       userWritten: 'The team’s',
+      // Search and Browse.
+      searchNotes: 'Search the body text of the team’s research notes',
+      searchSummaries: 'Search the text of generated AI summaries and the team’s own',
+      savedSearchesHelp: 'Browse and re-run the team’s saved searches',
+      corpusDuplicate: 'The team already has a corpus with this name. Both will be kept.',
+      corporaFooter:
+        'A corpus is captured from a result set, in Search results, and kept on this server for the team. Select corpora to build a new one from the team’s existing captures; each seed corpus stays as it was.',
+      scopesCoverage: 'Volume sets the team assembles, most recently edited first. Scopes also narrow Search.',
+      countScopeHelp: 'Count only the volumes you choose: a subseries, a volume, a subject, or one of the team’s volume scopes.',
+      // A document's review, which is the team's record, made for every member.
+      reviewFooter:
+        'Marking the document reviewed clears it from “Changed by an update” for everyone in the team. Highlights stay flagged until someone confirms each one, and the next update re-opens the document if it changes again.',
+      reviewHighlightsFooter:
+        'Confirm keeps a highlight exactly where it is and clears its warning for everyone in the team. Where the app can find the passage again it offers to move the highlight, showing you the words and what surrounds them — it never moves one on its own, and it never guesses when the words appear more than once.',
+      // Research.
+      loadingResearch: 'Loading the team’s research…',
+      noNotes: 'No notes yet. Notes the team writes from a document appear here.',
+      noneUpdated: 'No document the team has annotated has changed since it was indexed on this server.',
+      noneAnnotated: 'Research notes, tags, highlights, and collections the team adds from the document view will appear here.',
+      noneWithNotes:
+        'Notes the team writes on a document will appear here. A document the team has only tagged, highlighted, or collected appears under All Research Documents instead.',
+      // Project Home.
+      focusTagsFooter: 'Documents the team has tagged with the chosen tags anchor this project’s Suggested Next.',
+      /** The volumes are of what the team collected or annotated and what the reader opened, whose history is their own. */
+      focusSubjectsSuggested: 'Suggested from the project’s volumes',
+      focusSubjectsSuggestedDetail:
+        'Subjects that recur across the volumes the team has collected or annotated, or you have opened, in this project.',
+      leadsPlaceholder:
+        'As the team adds documents to this project’s collections, related documents it hasn’t gathered yet will surface here.',
+      relatedOne: 'Related to 1 of the team’s documents',
+      relatedMany: (count: number) => `Related to ${count.toLocaleString('en-US')} of the team’s documents`,
+      reachVolume: (documents: number, seeds: number) =>
+        `${documents.toLocaleString('en-US')} ${documents === 1 ? 'document' : 'documents'} · reached from ${seeds.toLocaleString('en-US')} of the team’s`,
+      // Archives Visits.
+      visitsCaption: 'Plans for consulting the records behind the team’s documents',
+      loadingVisits: 'Loading the team’s Archives Visits…',
+      storedCaption:
+        'None of this plan’s documents leads to this target on this server. A volume may not be indexed here, or someone in the team may have removed or switched off the document it came from. The app keeps the target’s tier, note, or exclusion until someone removes it.',
+      /** Read through `insideQuotes`, as `visits.supersededCaption` is. */
+      supersededCaption: (target: string) =>
+        `This target is now part of “${target}”, which shows its own tier, note, or exclusion. The app keeps the ones the team gave this target until someone removes it.`,
+      supersededExcluded: 'The team excluded it from the packet when it was a target of its own.',
+      packetBuilding: 'Reading the documents’ source notes…',
+      packetTopicSeeded:
+        'Seeded from the project’s research question — edit freely. The drafts include what you write here, never the stored note.',
+      // Collections.
+      collectionUnavailable: 'This collection was deleted, or is not the team’s.',
+      collectionDelete:
+        'Its section headings, note blocks and headnotes go with it. The documents in it, and the team’s notes and highlights on them, stay.',
+      entryDeleteHeadnote:
+        'Its headnote and its settings in this collection go with it. The document, and the team’s notes and highlights on it, stay.',
+      entryDeleteSettings: 'Its settings in this collection go with it. The document, and the team’s notes and highlights on it, stay.',
+      generatedNoteCaption:
+        'Written from the team’s overrides on what the collection’s documents print: the team’s titles, dates and headnotes, and what is left out. Prints nothing where there is nothing to say.',
+      noteOnTheTextLine:
+        'This collection’s export adds the team’s own changes to what FRUS volumes printed: it adds the team’s titles or headnotes, or leaves something out. A Note on the Text would say so.',
+      wordingSubtitle: 'The team’s own words for the labels an export prints. A word left empty prints the app’s default.',
+      /** A team's export prints no query log, whose searches are each member's own. */
+      methodAppendixDetail: 'A team’s collection prints no query log, since each member’s searches are their own.',
+      fromFilePrints: 'These passages came with the collection file, and print until you select passages above.',
+      fromFileKept: 'These passages came with the collection file. They are kept, and print again if no passage above is selected.',
+      // Settings.
+      tagsOrderFooter:
+        'This order is yours alone. It’s also the order of the team’s tags in the note editor, the document tag picker, and Search.',
+      projectsFooter:
+        'This order is yours alone. It’s also the order of the Active Project picker, the project switcher, and the note editor’s project list.',
+      activeProjectFooter:
+        'You choose this for yourself: each member of the team has an active project of their own. The app files the notes, collections, Archives Visits, and summaries you add, and your history, under it. The team’s lists still show everything, whichever project is active. In Global Context, new work belongs to no project.',
+      projectManageFooterOnly:
+        'Merging needs a second project to merge into. Deleting keeps the team’s notes and collections, and each member’s history. It only unlinks them from this project.',
+      projectManageFooter:
+        'Merging moves everything filed here into the project you choose. Deleting keeps the team’s notes and collections, and each member’s history. It only unlinks them from this project.',
+      projectDeleteMessage:
+        'Its research question and focus settings go with it. The team’s notes, collections, Archives Visits, and summaries, and each member’s history, stay, but they no longer belong to this project.',
+      importLead:
+        'Import the file FRUS Explorer writes on the Mac with Settings ▸ Data & Recovery ▸ Export as JSON; turn on Include AI-Generated Summaries there to bring its summaries. Each record keeps its id from the Mac, and a record the team already has is replaced only by a newer copy. Nothing here is deleted.',
+      reportKeptNote: 'Replaced: the team had an older copy here. Kept: the team had a copy as new or newer.',
+      // What goes out: an export, and a send to Zotero.
       includeNotes: 'Include the team’s research notes',
       nativeHint:
         'Shares an editable copy of this collection: its documents, settings, sections, prose and headnotes, each headnote named by who wrote it. Recipients open it in FRUS Explorer and download any volumes they don’t have. The team’s research notes stay private unless you include them above.',

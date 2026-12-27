@@ -7,12 +7,13 @@
 // opened goes back to the list when another tab is chosen, as Browse's volume does, where the app's stays open.
 // A document of a volume the catalogue does not list, which a tag can gather from a Mac's export, is the web's
 // own: a collection here takes none, so its row has no box and is never chosen.
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { type CitationLine, discoveryTagsQuery, resolveCitations, tagDocumentsQuery } from '../api/addDocuments';
 import { addDocuments, type CollectionDetail, type DocumentRef } from '../api/collections';
 import { errorMessage } from '../api/client';
 import { readingOrderQuery, searchQuery, volumesQuery } from '../api/endpoints';
+import type { EditorClient } from '../api/roles';
 import { matchesFilter } from '../browse/CatalogueScreen';
 import { copy } from '../copy';
 import { validateSearch } from '../search/searchState';
@@ -56,8 +57,15 @@ function choice(document: DocumentChoice & { header?: string; volumeTitle?: stri
   return { volumeId: document.volumeId, documentId: document.documentId, ...pickLabel(document) };
 }
 
-export function AddDocuments({ detail, onClose }: { detail: CollectionDetail; onClose: (added?: number) => void }) {
-  const client = useQueryClient();
+export function AddDocuments({
+  editor,
+  detail,
+  onClose,
+}: {
+  editor: EditorClient;
+  detail: CollectionDetail;
+  onClose: (added?: number) => void;
+}) {
   const headingId = useId();
   const [tab, setTab] = useState<Tab>('search');
   const [picks, setPicks] = useState<Chosen[]>([]);
@@ -91,7 +99,7 @@ export function AddDocuments({ detail, onClose }: { detail: CollectionDetail; on
     if (citations.resolving || text.trim() === '') return;
     setCitations((state) => ({ ...state, resolving: true, failure: null }));
     try {
-      const answer = await resolveCitations(client, text);
+      const answer = await resolveCitations(editor, text);
       const tally = [answer.tally, answer.toReview].filter(Boolean).join(' ');
       setCitations((state) => ({ ...state, lines: answer.items, tally, resolving: false }));
       preselect(resolvedDocuments(answer.items).map((line) => choice({ ...line, volumeId: line.volumeId ?? '', documentId: line.documentId ?? '' })));
@@ -106,7 +114,7 @@ export function AddDocuments({ detail, onClose }: { detail: CollectionDetail; on
     setBusy(true);
     setFailure(null);
     try {
-      await addDocuments(client, detail.id, picks.map(({ volumeId, documentId }) => ({ volumeId, documentId })));
+      await addDocuments(editor, detail.id, picks.map(({ volumeId, documentId }) => ({ volumeId, documentId })));
       closeAtOnce(() => onClose(picks.length));
     } catch (error) {
       setFailure(errorMessage(error));

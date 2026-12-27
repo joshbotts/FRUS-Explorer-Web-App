@@ -14,6 +14,7 @@ import { counted, underWay } from './changes';
 import { ApiError, getJSON, sendFile, sendForFile } from './client';
 import type { CitationStyleName, NoteRun, RecordStamp, SummaryReading } from './types';
 import { noteOwnVersion, versionToSend } from './recordVersions';
+import type { EditorClient } from './roles';
 import { change, recordChanged, searchesChanged, withToken } from './userData';
 
 const segment = encodeURIComponent;
@@ -864,7 +865,7 @@ function versionRead(client: QueryClient, id: string, explicit: VersionRead): nu
  * the collection changed after the version it names (S38d) is read again, so the page shows it as it stands.
  */
 async function send<T extends CollectionDetail | CollectionEdit | TemplateChoice | ApparatusEdit | TemplateSave | SameSettingsEdit>(
-  client: QueryClient,
+  client: EditorClient,
   id: string,
   method: 'POST' | 'PUT' | 'PATCH' | 'DELETE',
   path: string,
@@ -897,7 +898,7 @@ async function send<T extends CollectionDetail | CollectionEdit | TemplateChoice
 
 /** A collection's change, sent in its turn, from the version the page shows as it is made, or `version`. */
 function changed<T extends CollectionDetail | CollectionEdit | TemplateChoice | ApparatusEdit | TemplateSave | SameSettingsEdit>(
-  client: QueryClient,
+  client: EditorClient,
   id: string,
   method: 'POST' | 'PUT' | 'PATCH' | 'DELETE',
   path: string,
@@ -914,7 +915,7 @@ function changed<T extends CollectionDetail | CollectionEdit | TemplateChoice | 
  * version the page shows as it is made.
  */
 function showing<T extends CollectionDetail | ApparatusEdit = CollectionDetail>(
-  client: QueryClient,
+  client: EditorClient,
   id: string,
   patch: (detail: CollectionDetail) => CollectionDetail,
   method: 'POST' | 'PATCH',
@@ -974,13 +975,13 @@ const shownEntryFields = [
 ] as const;
 
 /** The Mac's New Collection: a name, in the project the user works in. */
-export async function createCollection(client: QueryClient, name: string): Promise<CollectionDetail> {
+export async function createCollection(client: EditorClient, name: string): Promise<CollectionDetail> {
   const made = (await change<CollectionDetail>(client, 'POST', base, { name }))!;
   collectionChanged(client, made);
   return made;
 }
 
-export function updateCollection(client: QueryClient, id: string, changes: CollectionChanges, version?: number): Promise<CollectionDetail> {
+export function updateCollection(client: EditorClient, id: string, changes: CollectionChanges, version?: number): Promise<CollectionDetail> {
   const patch = (detail: CollectionDetail): CollectionDetail => {
     const next: Record<string, unknown> = { ...detail };
     for (const field of shownCollectionFields) {
@@ -996,7 +997,7 @@ export function updateCollection(client: QueryClient, id: string, changes: Colle
  * commits the name as the alert's Save does, and a name left empty keeps the old one. From `version`, the
  * row's, which the list read.
  */
-export function renameCollection(client: QueryClient, id: string, name: string, version?: number): Promise<CollectionDetail> {
+export function renameCollection(client: EditorClient, id: string, name: string, version?: number): Promise<CollectionDetail> {
   return changed(client, id, 'POST', `${base}/${segment(id)}/rename`, { name }, version);
 }
 
@@ -1004,7 +1005,7 @@ export function renameCollection(client: QueryClient, id: string, name: string, 
  * Deletes a collection, its entries and their headnote drafts, from `version`, the row's; one deleted elsewhere is
  * deleted, and one changed since its row was read is not (S38d), and the list is read again.
  */
-export async function deleteCollection(client: QueryClient, id: string, version?: number): Promise<void> {
+export async function deleteCollection(client: EditorClient, id: string, version?: number): Promise<void> {
   try {
     await change(client, 'DELETE', `${base}/${segment(id)}`, undefined, versionToSend('collection', id, version));
   } catch (error) {
@@ -1015,14 +1016,14 @@ export async function deleteCollection(client: QueryClient, id: string, version?
   collectionChanged(client);
 }
 
-export async function duplicateCollection(client: QueryClient, id: string): Promise<CollectionDetail> {
+export async function duplicateCollection(client: EditorClient, id: string): Promise<CollectionDetail> {
   const made = (await change<CollectionDetail>(client, 'POST', `${base}/${segment(id)}/duplicate`))!;
   collectionChanged(client, made);
   return made;
 }
 
 /** Import Collection…: a `.fruscollection` file as it is, which becomes a new collection, with any notes it carries. */
-export async function importCollectionFile(client: QueryClient, file: Blob): Promise<CollectionDetail> {
+export async function importCollectionFile(client: EditorClient, file: Blob): Promise<CollectionDetail> {
   const made = await counted(() => withToken(client, (token) => sendFile<CollectionDetail>(`${base}/import`, token, file, 'application/json')));
   collectionChanged(client, made);
   // The notes it brought are the reader's now, on their documents, and the search finds them.
@@ -1032,7 +1033,7 @@ export async function importCollectionFile(client: QueryClient, file: Blob): Pro
 }
 
 /** Create Static Snapshot: the smart collection's results now, as a new collection of their documents. */
-export async function snapshotCollection(client: QueryClient, id: string): Promise<CollectionDetail> {
+export async function snapshotCollection(client: EditorClient, id: string): Promise<CollectionDetail> {
   // Of the collection as the server holds it once the changes sent are answered, its name among them.
   await whenAnswered(id);
   const made = (await change<CollectionDetail>(client, 'POST', `${base}/${segment(id)}/snapshot`))!;
@@ -1041,22 +1042,22 @@ export async function snapshotCollection(client: QueryClient, id: string): Promi
 }
 
 /** Link to Saved Search…'s pick, or null for Unlink, which changes what the collection takes. */
-export function linkSavedSearch(client: QueryClient, id: string, savedSearchId: string | null): Promise<CollectionDetail> {
+export function linkSavedSearch(client: EditorClient, id: string, savedSearchId: string | null): Promise<CollectionDetail> {
   return changed(client, id, 'PATCH', `${base}/${segment(id)}`, { savedSearchId });
 }
 
 /** A template's card in step 1: its seven settings written and nothing else, with the line of what changed (L44). */
-export function applyPreset(client: QueryClient, id: string, preset: PresetId): Promise<TemplateChoice> {
+export function applyPreset(client: EditorClient, id: string, preset: PresetId): Promise<TemplateChoice> {
   return changed(client, id, 'POST', `${base}/${segment(id)}/preset`, { preset });
 }
 
 /** The choice's Undo: the fields written back as the choice found them. */
-export function undoPreset(client: QueryClient, id: string, before: DocumentFields): Promise<CollectionDetail> {
+export function undoPreset(client: EditorClient, id: string, before: DocumentFields): Promise<CollectionDetail> {
   return changed(client, id, 'POST', `${base}/${segment(id)}/preset/undo`, { before });
 }
 
 /** A saved template's card in step 1 (L47): its seven written, as one of the six's are, with the line and its Undo's fields. */
-export function applyTemplate(client: QueryClient, id: string, templateId: string): Promise<TemplateChoice> {
+export function applyTemplate(client: EditorClient, id: string, templateId: string): Promise<TemplateChoice> {
   return readAgainIfStale(client, changed(client, id, 'POST', `${base}/${segment(id)}/preset`, { template: templateId }));
 }
 
@@ -1081,24 +1082,24 @@ async function readAgainIfStale<T>(client: QueryClient, work: Promise<T>): Promi
  * Save Template (L47): the collection's seven, as the server holds them once the changes sent before are answered, kept
  * under `name`, with the kit's line; every other collection's step 1 lists it where it is next shown.
  */
-export async function saveTemplate(client: QueryClient, id: string, name: string): Promise<TemplateSave> {
+export async function saveTemplate(client: EditorClient, id: string, name: string): Promise<TemplateSave> {
   const saved = await readAgainIfStale(client, changed<TemplateSave>(client, id, 'POST', templatesBase, { name, collection: id }));
   templatesChanged(client, id);
   return saved;
 }
 
 /** Rename (L47): the saved template's new name, from a collection's step 1. */
-export function renameTemplate(client: QueryClient, id: string, templateId: string, name: string): Promise<CollectionTemplate> {
+export function renameTemplate(client: EditorClient, id: string, templateId: string, name: string): Promise<CollectionTemplate> {
   return templateChanged<CollectionTemplate>(client, id, 'POST', `${templatesBase}/${segment(templateId)}/rename`, { name });
 }
 
 /** Delete Template (L47), with the kit's line and what its Undo sends back. Every collection keeps the settings it has. */
-export function deleteTemplate(client: QueryClient, id: string, templateId: string): Promise<TemplateDeletion> {
+export function deleteTemplate(client: EditorClient, id: string, templateId: string): Promise<TemplateDeletion> {
   return templateChanged<TemplateDeletion>(client, id, 'DELETE', `${templatesBase}/${segment(templateId)}`);
 }
 
 /** A delete's Undo: the template saved again under its id, its name and its seven. */
-export function restoreTemplate(client: QueryClient, id: string, templateId: string, restore: TemplateRestore): Promise<CollectionTemplate> {
+export function restoreTemplate(client: EditorClient, id: string, templateId: string, restore: TemplateRestore): Promise<CollectionTemplate> {
   return templateChanged<CollectionTemplate>(client, id, 'POST', `${templatesBase}/${segment(templateId)}/restore`, restore);
 }
 
@@ -1107,7 +1108,7 @@ export function restoreTemplate(client: QueryClient, id: string, templateId: str
  * again once it is answered, so that its cards show it; every other collection is read again where it is next shown.
  */
 function templateChanged<T>(
-  client: QueryClient,
+  client: EditorClient,
   id: string,
   method: 'POST' | 'DELETE',
   path: string,
@@ -1134,12 +1135,12 @@ function templatesChanged(client: QueryClient, answered: string) {
  * Give These Settings (L47): the source's eight given to the documents chosen, with the kit's line and what Undo writes
  * back. Titles, date lines, selected notes and highlights, and headnote text are never changed.
  */
-export function giveSameSettings(client: QueryClient, id: string, entryId: string, targets: string[]): Promise<SameSettingsEdit> {
+export function giveSameSettings(client: EditorClient, id: string, entryId: string, targets: string[]): Promise<SameSettingsEdit> {
   return changed(client, id, 'POST', `${base}/${segment(id)}/entries/${segment(entryId)}/same-settings`, { targets });
 }
 
 /** A copy's Undo: each target's eight written back as they were. */
-export function undoSameSettings(client: QueryClient, id: string, undo: SameSettingsUndo): Promise<CollectionDetail> {
+export function undoSameSettings(client: EditorClient, id: string, undo: SameSettingsUndo): Promise<CollectionDetail> {
   return changed(client, id, 'POST', `${base}/${segment(id)}/same-settings/undo`, { undo });
 }
 
@@ -1148,7 +1149,7 @@ export function undoSameSettings(client: QueryClient, id: string, undo: SameSett
  * have removed, a row of each it has and the outline does not inserted at its usual place, and the contents list's style
  * and the word cloud written; with the line of what changed and what Undo puts back.
  */
-export function applyApparatus(client: QueryClient, id: string, choice: ApparatusChoice): Promise<ApparatusEdit> {
+export function applyApparatus(client: EditorClient, id: string, choice: ApparatusChoice): Promise<ApparatusEdit> {
   const path = `${base}/${segment(id)}/apparatus`;
   if (!('block' in choice)) return changed(client, id, 'POST', path, choice);
   // A tick shows at once, as the app's toggle binds it: the block among the ticked, in step 2's order, until the answer.
@@ -1162,18 +1163,18 @@ export function applyApparatus(client: QueryClient, id: string, choice: Apparatu
 }
 
 /** A change's Undo in step 2: the rows it inserted removed, those it removed put back in their places. */
-export function undoApparatus(client: QueryClient, id: string, undo: ApparatusUndo): Promise<CollectionDetail> {
+export function undoApparatus(client: EditorClient, id: string, undo: ApparatusUndo): Promise<CollectionDetail> {
   return changed(client, id, 'POST', `${base}/${segment(id)}/apparatus/undo`, { undo });
 }
 
 /** Add Documents: each at the end, in the order chosen, one the collection holds added again. */
-export function addDocuments(client: QueryClient, id: string, documents: DocumentRef[]): Promise<CollectionEdit> {
+export function addDocuments(client: EditorClient, id: string, documents: DocumentRef[]): Promise<CollectionEdit> {
   return changed(client, id, 'POST', `${base}/${segment(id)}/documents`, { documents });
 }
 
 /** The Add to Collection picker's add of one document; whether the collection took it, or held it already. */
 export async function addDocumentToCollection(
-  client: QueryClient,
+  client: EditorClient,
   id: string,
   document: DocumentRef,
 ): Promise<{ added: boolean; collection: CollectionListItem }> {
@@ -1187,7 +1188,7 @@ export async function addDocumentToCollection(
 
 /** Add Section Heading, Add Note Block, or an apparatus block. */
 export function addBlock(
-  client: QueryClient,
+  client: EditorClient,
   id: string,
   block: { kind: 'heading' | 'prose' } | { generatedBlockType: GeneratedBlockType },
 ): Promise<CollectionEdit> {
@@ -1199,7 +1200,7 @@ export function addBlock(
  * shows no collection, the Add to Collection picker's, whose add names none (S38d).
  */
 export function addExcerpts(
-  client: QueryClient,
+  client: EditorClient,
   id: string,
   excerpt:
     | { volumeId: string; documentId: string; startOffset: number; endOffset: number; renderingVersion: string }
@@ -1216,7 +1217,7 @@ export function addExcerpts(
  * can move no further.
  */
 export function moveEntryBy(
-  client: QueryClient,
+  client: EditorClient,
   id: string,
   request: (detail: CollectionDetail) => { entryId: string; before: string | null } | null,
 ): Promise<CollectionDetail | undefined> {
@@ -1229,12 +1230,12 @@ export function moveEntryBy(
   });
 }
 
-export function sortByDate(client: QueryClient, id: string, scope: 'wholeCollection' | 'withinSections'): Promise<CollectionDetail> {
+export function sortByDate(client: EditorClient, id: string, scope: 'wholeCollection' | 'withinSections'): Promise<CollectionDetail> {
   return changed(client, id, 'POST', `${base}/${segment(id)}/sort`, { scope });
 }
 
 export function updateEntry(
-  client: QueryClient,
+  client: EditorClient,
   id: string,
   entryId: string,
   changes: EntryChanges,
@@ -1265,7 +1266,7 @@ export function updateEntry(
 }
 
 /** A smart collection's Remove These Entries: those added before its link, which it leaves out. */
-export function removeEntriesFromBeforeLink(client: QueryClient, id: string): Promise<CollectionDetail> {
+export function removeEntriesFromBeforeLink(client: EditorClient, id: string): Promise<CollectionDetail> {
   return changed(client, id, 'POST', `${base}/${segment(id)}/entries-from-before-link/remove`);
 }
 
@@ -1274,7 +1275,7 @@ export function removeEntriesFromBeforeLink(client: QueryClient, id: string): Pr
  * `startedBlank` for one written by Write Your Own, which is theirs whatever the card showed (L83).
  */
 export function saveHeadnote(
-  client: QueryClient,
+  client: EditorClient,
   id: string,
   entryId: string,
   text: string,
@@ -1288,7 +1289,7 @@ export function saveHeadnote(
 
 /** Step 1's Clear under a setting's list of the rows that set their own: the rows chosen follow again (L44). */
 export function clearOwnSettings(
-  client: QueryClient,
+  client: EditorClient,
   id: string,
   setting: CascadingSetting,
   entryIds: string[],
@@ -1297,14 +1298,14 @@ export function clearOwnSettings(
 }
 
 /** A row's delete: the one entry, a heading alone. */
-export function deleteEntry(client: QueryClient, id: string, entryId: string): Promise<CollectionDetail> {
+export function deleteEntry(client: EditorClient, id: string, entryId: string): Promise<CollectionDetail> {
   return changed(client, id, 'DELETE', `${base}/${segment(id)}/entries/${segment(entryId)}`);
 }
 
-export function deleteSection(client: QueryClient, id: string, entryId: string): Promise<CollectionDetail> {
+export function deleteSection(client: EditorClient, id: string, entryId: string): Promise<CollectionDetail> {
   return changed(client, id, 'POST', `${base}/${segment(id)}/entries/${segment(entryId)}/delete-section`);
 }
 
-export function indentSection(client: QueryClient, id: string, entryId: string, indent: boolean): Promise<CollectionDetail> {
+export function indentSection(client: EditorClient, id: string, entryId: string, indent: boolean): Promise<CollectionDetail> {
   return changed(client, id, 'POST', `${base}/${segment(id)}/entries/${segment(entryId)}/${indent ? 'indent' : 'outdent'}`);
 }

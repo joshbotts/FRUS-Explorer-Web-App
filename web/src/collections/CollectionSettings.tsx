@@ -8,7 +8,7 @@
 // no shortcut sets; the note; the title page and introduction; Citations & wording; the page (S33e); and the Smart
 // Collection rows. Each field saves as it is typed and each switch as it is turned, as the app's commits each field from
 // its binding.
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { Component, Fragment, lazy, type ReactNode, Suspense, useEffect, useId, useRef, useState } from 'react';
 import {
   applyApparatus,
@@ -39,6 +39,7 @@ import {
   updateCollection,
 } from '../api/collections';
 import { errorMessage } from '../api/client';
+import type { EditorClient } from '../api/roles';
 import { type SavedSearch, savedSearchesQuery } from '../api/searchSets';
 import type { CitationStyleName, NoteRun } from '../api/types';
 import { projectsQuery } from '../api/userData';
@@ -48,6 +49,7 @@ import { MenuButton } from '../shell/MenuButton';
 import { closeAtOnce, Modal } from '../shell/Modal';
 import { useActiveProjectId } from '../shell/ProjectPicker';
 import { focusIsAt, handBack, noteFocus, restoreFocus, useKeptFocus } from '../shell/focus';
+import { whose } from '../shell/space';
 import { ChosenCheckbox, ChosenSelect } from './chosen';
 import { bodyDepthChoices, printsASummary } from './collectionRules';
 import { useSaver } from './useSaver';
@@ -112,6 +114,7 @@ export function SavedText({
     id,
     value: text,
     placeholder,
+    'data-unsaved': saver.pending,
     'aria-describedby': nowReads ? `${id}-now` : undefined,
     onFocus: () => setFocused(true),
     onBlur: () => {
@@ -199,8 +202,7 @@ export function Switch({
 /** The citation styles, in the kit's order (`CitationStyle.allCases`), as Settings ▸ Reading offers them. */
 const citationStyles: CitationStyleName[] = ['historyAtState', 'chicago', 'turabian'];
 
-export function CollectionSettings({ detail, onClose }: { detail: CollectionDetail; onClose: () => void }) {
-  const client = useQueryClient();
+export function CollectionSettings({ editor: client, detail, onClose }: { editor: EditorClient; detail: CollectionDetail; onClose: () => void }) {
   const headingId = useId();
   const introductionId = useId();
   const done = useRef<HTMLButtonElement>(null);
@@ -389,6 +391,7 @@ export function CollectionSettings({ detail, onClose }: { detail: CollectionDeta
       </section>
       {openStep === 'documents' && (
         <DocumentsStep
+          editor={client}
           detail={detail}
           onNext={() => {
             setOpenStep('apparatus');
@@ -396,7 +399,7 @@ export function CollectionSettings({ detail, onClose }: { detail: CollectionDeta
           }}
         />
       )}
-      {openStep === 'apparatus' && <ApparatusStep detail={detail} />}
+      {openStep === 'apparatus' && <ApparatusStep editor={client} detail={detail} />}
       <section aria-labelledby={`${headingId}-note`}>
         <h3 id={`${headingId}-note`}>{words.noteHeader}</h3>
         {noteShown || (detail.note ?? '') !== '' ? (
@@ -448,6 +451,7 @@ export function CollectionSettings({ detail, onClose }: { detail: CollectionDeta
                 className="note-body plain"
                 aria-label={words.introduction}
                 value={plainIntroduction}
+                data-unsaved={introduction.pending}
                 rows={5}
                 // Typed plain, the formatting goes, as the note editor's plain field drops it.
                 onChange={(event) => {
@@ -468,6 +472,7 @@ export function CollectionSettings({ detail, onClose }: { detail: CollectionDeta
                     label={words.introduction}
                     runs={detail.introductionRuns ?? null}
                     text={detail.introductionText ?? ''}
+                    unsaved={introduction.pending}
                     autoFocus={false}
                     onChange={(runs) => {
                       setIntroductionTyped(runsText(runs));
@@ -490,9 +495,9 @@ export function CollectionSettings({ detail, onClose }: { detail: CollectionDeta
         {/* L44 (decision 170): the colophon, the project stamp and the query log are step 2's, under its blocks. */}
         <p className="note">{words.frontMatterFooter}</p>
       </section>
-      <CitationsRows detail={detail} />
-      <PageRows detail={detail} />
-      <SmartCollectionRows detail={detail} />
+      <CitationsRows editor={client} detail={detail} />
+      <PageRows editor={client} detail={detail} />
+      <SmartCollectionRows editor={client} detail={detail} />
     </Modal>
   );
 }
@@ -543,6 +548,7 @@ interface Choice {
  * a collection never records which template set it.
  */
 function YourTemplates({
+  editor: client,
   detail,
   stepId,
   choice,
@@ -551,6 +557,7 @@ function YourTemplates({
   onUndoChoice,
   onDeleted,
 }: {
+  editor: EditorClient;
   detail: CollectionDetail;
   stepId: string;
   /** The step's last choice, where a saved template made it: its line goes under that card's row. */
@@ -561,7 +568,6 @@ function YourTemplates({
   /** A template deleted here, whose choice's line goes with it, as the app's `lastChoice` does. */
   onDeleted: (id: string) => void;
 }) {
-  const client = useQueryClient();
   const fieldId = useId();
   const words = copy.collectionSettings;
   const saveButton = useRef<HTMLButtonElement>(null);
@@ -684,7 +690,7 @@ function YourTemplates({
 
   return (
     <section aria-labelledby={`${stepId}-saved`}>
-      <h3 id={`${stepId}-saved`}>{words.savedTemplatesHeader}</h3>
+      <h3 id={`${stepId}-saved`}>{whose(words.savedTemplatesHeader, copy.spaces.teams.templates)}</h3>
       {failure && (
         <p className="error" role="alert">
           {failure}
@@ -824,8 +830,7 @@ function YourTemplates({
  * Under each setting some sections or documents set for themselves, their count, which opens their list in place, one
  * list at a time (`ownCount(_:)`, S33c). It ends with Next: Apparatus, which opens step 2 in its place.
  */
-function DocumentsStep({ detail, onNext }: { detail: CollectionDetail; onNext: () => void }) {
-  const client = useQueryClient();
+function DocumentsStep({ editor: client, detail, onNext }: { editor: EditorClient; detail: CollectionDetail; onNext: () => void }) {
   const stepId = useId();
   const openingId = useId();
   const depthId = useId();
@@ -837,6 +842,7 @@ function DocumentsStep({ detail, onNext }: { detail: CollectionDetail; onNext: (
   const [openOwn, setOpenOwn] = useState<CascadingSetting | null>(null);
   const own = (setting: CascadingSetting, name: string) => (
     <OwnCount
+      editor={client}
       detail={detail}
       setting={setting}
       name={name}
@@ -974,6 +980,7 @@ function DocumentsStep({ detail, onNext }: { detail: CollectionDetail; onNext: (
         <p className="note">{words.templatesFooter}</p>
       </section>
       <YourTemplates
+        editor={client}
         detail={detail}
         stepId={stepId}
         choice={lastChoice?.saved ? lastChoice : null}
@@ -1055,7 +1062,7 @@ function DocumentsStep({ detail, onNext }: { detail: CollectionDetail; onNext: (
         {own('seeAlso', words.seeAlso)}
       </section>
       <section aria-labelledby={`${stepId}-annotations`}>
-        <h3 id={`${stepId}-annotations`}>{words.annotations}</h3>
+        <h3 id={`${stepId}-annotations`}>{whose(words.annotations, copy.spaces.teams.annotations)}</h3>
         <Switch label={words.notes} checked={detail.includeNotes} onChange={(on) => void change({ includeNotes: on })} />
         {own('notes', words.notes)}
         <Switch
@@ -1089,12 +1096,14 @@ function DocumentsStep({ detail, onNext }: { detail: CollectionDetail; onNext: (
  * stands under another setting as well (S37b).
  */
 function OwnCount({
+  editor,
   detail,
   setting,
   name,
   open,
   onToggle,
 }: {
+  editor: EditorClient;
   detail: CollectionDetail;
   setting: CascadingSetting;
   /** The setting's name, the kit's. */
@@ -1127,6 +1136,7 @@ function OwnCount({
           </span>
           {open && (
             <OwnSettingsList
+              editor={editor}
               id={listId}
               detail={detail}
               setting={setting}
@@ -1156,6 +1166,7 @@ function OwnCount({
  * to following, dimmed while none is.
  */
 function OwnSettingsList({
+  editor: client,
   id,
   detail,
   setting,
@@ -1163,6 +1174,7 @@ function OwnSettingsList({
   rows,
   onEmptied,
 }: {
+  editor: EditorClient;
   id: string;
   detail: CollectionDetail;
   setting: CascadingSetting;
@@ -1171,7 +1183,6 @@ function OwnSettingsList({
   /** The last row that set its own follows now, the reader still where Clear left them, or gone on. */
   onEmptied: (unmoved: boolean) => void;
 }) {
-  const client = useQueryClient();
   const hintId = useId();
   const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set());
   const [busy, setBusy] = useState(false);
@@ -1266,8 +1277,7 @@ interface ShortcutChange {
  * the collection has none (L58) and each block's line of coverage (L50); and the colophon, the project stamp and the
  * query log, which no shortcut sets (decision 170).
  */
-function ApparatusStep({ detail }: { detail: CollectionDetail }) {
-  const client = useQueryClient();
+function ApparatusStep({ editor: client, detail }: { editor: EditorClient; detail: CollectionDetail }) {
   const stepId = useId();
   const tocId = useId();
   const words = copy.collectionSettings;
@@ -1381,7 +1391,7 @@ function ApparatusStep({ detail }: { detail: CollectionDetail }) {
           // Said with the block's name, as the app's are in its label: what the Note would say, where the collection has
           // none, and what the collection's volumes give the block, ticked or not.
           const lines = [
-            type === 'noteOnTheText' && !ticked && detail.wantsNoteOnTheText ? words.noteOnTheTextLine : undefined,
+            type === 'noteOnTheText' && !ticked && detail.wantsNoteOnTheText ? whose(words.noteOnTheTextLine, copy.spaces.teams.noteOnTheTextLine) : undefined,
             detail.blockCoverage.find((coverage) => coverage.type === type)?.line,
           ].filter((line): line is string => line !== undefined);
           return (
@@ -1406,7 +1416,7 @@ function ApparatusStep({ detail }: { detail: CollectionDetail }) {
         />
         <Switch
           label={words.methodAppendix}
-          detail={words.methodAppendixDetail}
+          detail={whose(words.methodAppendixDetail, copy.spaces.teams.methodAppendixDetail)}
           checked={detail.includeMethodAppendix}
           onChange={(on) => void change({ includeMethodAppendix: on })}
         />
@@ -1421,8 +1431,7 @@ function ApparatusStep({ detail }: { detail: CollectionDetail }) {
  * label an export prints, each showing the app's word, which prints where the field is left empty. The page's two
  * choices follow, under these, as the app places them (`PageRows`).
  */
-function CitationsRows({ detail }: { detail: CollectionDetail }) {
-  const client = useQueryClient();
+function CitationsRows({ editor: client, detail }: { editor: EditorClient; detail: CollectionDetail }) {
   const headingId = useId();
   const styleId = useId();
   const [wordingOpen, setWordingOpen] = useState(false);
@@ -1468,13 +1477,13 @@ function CitationsRows({ detail }: { detail: CollectionDetail }) {
           {words.wording}
         </span>
         <span id={`${headingId}-wording-subtitle`} className="step-value">
-          {words.wordingSubtitle}
+          {whose(words.wordingSubtitle, copy.spaces.teams.wordingSubtitle)}
         </span>
       </button>
       {wordingOpen && (
         <div className="wording-fields">
           {detail.wording.map((label) => (
-            <WordingField key={label.label} collectionId={detail.id} version={detail.version?.number} label={label} />
+            <WordingField key={label.label} editor={client} collectionId={detail.id} version={detail.version?.number} label={label} />
           ))}
         </div>
       )}
@@ -1488,8 +1497,7 @@ function CitationsRows({ detail }: { detail: CollectionDetail }) {
  * said with the picker, as the app's label says it; and Page numbers in Word, with its line. The page's third choice,
  * its paper, is this browser's, chosen in the export sheet, as the section's footer says.
  */
-function PageRows({ detail }: { detail: CollectionDetail }) {
-  const client = useQueryClient();
+function PageRows({ editor: client, detail }: { editor: EditorClient; detail: CollectionDetail }) {
   const headingId = useId();
   const breakId = useId();
   const [failure, setFailure] = useState<string | null>(null);
@@ -1547,15 +1555,16 @@ function PageRows({ detail }: { detail: CollectionDetail }) {
  * printed as"; the collection's own word saved as it is typed, an empty one printing the app's.
  */
 function WordingField({
+  editor: client,
   collectionId,
   version,
   label,
 }: {
+  editor: EditorClient;
   collectionId: string;
   version: number | undefined;
   label: CollectionDetail['wording'][number];
 }) {
-  const client = useQueryClient();
   const id = useId();
   const [text, setText] = useState(label.ownWord ?? '');
   const [focused, setFocused] = useState(false);
@@ -1572,6 +1581,7 @@ function WordingField({
         id={id}
         type="text"
         value={text}
+        data-unsaved={saver.pending}
         placeholder={label.appWord}
         aria-label={words.wordingField(label.appWord)}
         aria-describedby={saver.stale && (label.ownWord ?? '') !== text ? `${id}-now` : undefined}
@@ -1605,8 +1615,7 @@ function WordingField({
  * with the app's line when no search is saved (`SmartCollectionLinkButton`), which opens the picker. Focus
  * goes to the row that takes the pressed one's place once the change is answered.
  */
-function SmartCollectionRows({ detail }: { detail: CollectionDetail }) {
-  const client = useQueryClient();
+function SmartCollectionRows({ editor: client, detail }: { editor: EditorClient; detail: CollectionDetail }) {
   const headingId = useId();
   const searches = useQuery(savedSearchesQuery);
   const [picking, setPicking] = useState(false);

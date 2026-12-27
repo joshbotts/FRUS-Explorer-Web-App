@@ -7,6 +7,7 @@ import { QueryClient } from '@tanstack/react-query';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { me, summary } from '../test/notes';
 import { stubServer } from '../test/renderRoute';
+import type { EditorClient } from './roles';
 import { createSummary, deleteTag, researchImported } from './userData';
 
 /** One answer of each, as the browser keeps them. */
@@ -17,7 +18,7 @@ const lines = [
 ];
 
 function holding() {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } }) as EditorClient;
   for (const key of lines) client.setQueryData(key, {});
   return client;
 }
@@ -50,7 +51,7 @@ describe('a smart collection whose saved search filters by a tag', () => {
       ['collectionResults', collection],
     ];
     stubServer({ '/api/v1/me': me, [`DELETE /api/v1/me/tags/${tag}`]: null });
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } }) as EditorClient;
     for (const key of read) client.setQueryData(key, {});
     await deleteTag(client, tag, 1);
     for (const key of read) expect(client.getQueryState(key)?.isInvalidated, key[0]).toBe(true);

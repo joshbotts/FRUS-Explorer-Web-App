@@ -12,6 +12,7 @@ import { getFile } from '../api/client';
 import { exportCollection, importCollectionFile, renameTemplate, updateCollection } from '../api/collections';
 import { searchNARA } from '../api/nara';
 import type { ProjectHome } from '../api/research';
+import type { EditorClient, ManagerClient } from '../api/roles';
 import type { Me } from '../api/types';
 import { meQuery, startImport } from '../api/userData';
 import { copy } from '../copy';
@@ -561,7 +562,7 @@ describe('the way to another space', () => {
       [path]: () => read.opened.then(() => ({ id: collectionId, name: 'Berlin', entries: [] })),
       [`PATCH ${path}`]: { id: collectionId, name: 'Vienna', entries: [] },
     });
-    const client = new QueryClient();
+    const client = new QueryClient() as EditorClient;
     client.setQueryData(meQuery.queryKey, eli);
     void renameTemplate(client, collectionId, 'T1', 'Brief');
     void updateCollection(client, collectionId, { name: 'Vienna' });
@@ -575,9 +576,9 @@ describe('the way to another space', () => {
   });
 
   it.each([
-    ['an import', '/api/v1/me/import', (client: QueryClient) => startImport(client, new File(['{}'], 'research.json'))],
-    ['a collection’s import', '/api/v1/me/collections/import', (client: QueryClient) => importCollectionFile(client, new File(['{}'], 'Berlin.fruscollection'))],
-    ['a collection’s export', `/api/v1/me/collections/${projectId}/export`, (client: QueryClient) => exportCollection(client, projectId, 'html')],
+    ['an import', '/api/v1/me/import', (client: ManagerClient) => startImport(client, new File(['{}'], 'research.json'))],
+    ['a collection’s import', '/api/v1/me/collections/import', (client: ManagerClient) => importCollectionFile(client, new File(['{}'], 'Berlin.fruscollection'))],
+    ['a collection’s export', `/api/v1/me/collections/${projectId}/export`, (client: ManagerClient) => exportCollection(client, projectId, 'html')],
   ])('waits for %s sent again with a new token, and stays for no refusal of the old', async (_what, path, send) => {
     const [refusal, token] = [gate(), gate()];
     const fetch = stubServer({
@@ -587,7 +588,7 @@ describe('the way to another space', () => {
           ? { id: 'I1', state: 'queued', entries: [] }
           : refusal.opened.then(() => new ProblemAnswer(403, 'CSRF_TOKEN_INVALID', 'No longer current.')),
     });
-    const client = new QueryClient();
+    const client = new QueryClient() as ManagerClient;
     client.setQueryData(meQuery.queryKey, eli);
     const done = send(client);
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));

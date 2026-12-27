@@ -6,10 +6,11 @@
 // with Undo while the sheet is open. The direction is the source's: the sheet opens from the document whose settings are
 // given. It reads the document again whenever the collection changes, as the app's reads its live entries, and says
 // so where the document has left the collection.
-import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useId, useRef, useState } from 'react';
 import { ApiError, errorMessage } from '../api/client';
 import { type CollectionDetail, giveSameSettings, sameSettingsQuery, type SameSettingsUndo, undoSameSettings } from '../api/collections';
+import type { EditorClient } from '../api/roles';
 import { copy } from '../copy';
 import { noteFocus } from '../shell/focus';
 import { Modal } from '../shell/Modal';
@@ -30,8 +31,17 @@ function version(detail: CollectionDetail): number {
   return number;
 }
 
-export function SameSettingsSheet({ detail, entryId, onClose }: { detail: CollectionDetail; entryId: string; onClose: () => void }) {
-  const client = useQueryClient();
+export function SameSettingsSheet({
+  editor: client,
+  detail,
+  entryId,
+  onClose,
+}: {
+  editor: EditorClient;
+  detail: CollectionDetail;
+  entryId: string;
+  onClose: () => void;
+}) {
   const id = useId();
   const done = useRef<HTMLButtonElement>(null);
   const give = useRef<HTMLButtonElement>(null);

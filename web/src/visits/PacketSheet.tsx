@@ -4,11 +4,13 @@
 // sheet where the app's are a menu: the repositories the packet covers, whose slice it may be scoped to, each one's Copy
 // inquiry draft, and What to Include, the four deliverables, saved to the plan; and the packet, the kit's exporter's text,
 // always with its coverage report, rendered on the server. Save as Text and Save as PDF, the web's saves for the app's
-// two shares, save the text the sheet shows, PDF while the server's PDF service answers.
-import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
+// two shares, save the text the sheet shows, PDF while the server's PDF service answers. A viewer of a team (S39c) reads the
+// topic, and the packet shows what it includes, with neither to change.
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useId, useRef, useState } from 'react';
 import { errorMessage } from '../api/client';
 import { offersPdf, pdfServiceQuery } from '../api/pdf';
+import type { EditorClient } from '../api/roles';
 import { editVisit, packetFile, packetQuery, type VisitDeliverables, type VisitPacket, type VisitPlan } from '../api/visits';
 import { copy } from '../copy';
 import { HeldButton } from '../shell/HeldButton';
@@ -16,6 +18,7 @@ import { useSentOnLeaving } from '../shell/leaving';
 import { closeAtOnce, Modal } from '../shell/Modal';
 import { changedRecordOf, useVersionRead } from '../shell/recordChanged';
 import { saveFile } from '../shell/saveFile';
+import { whose } from '../shell/space';
 import { showsSeededCaption, topicIsUncommitted } from './visitRules';
 
 const words = copy.visits;
@@ -31,8 +34,7 @@ const deliverableToggles: { key: keyof VisitDeliverables; label: string }[] = [
   { key: 'includeCitationCrib', label: words.packetCrib },
 ];
 
-export function PacketSheet({ plan, onClose }: { plan: VisitPlan; onClose: () => void }) {
-  const client = useQueryClient();
+export function PacketSheet({ editor, plan, onClose }: { editor: EditorClient | null; plan: VisitPlan; onClose: () => void }) {
   const headingId = useId();
   const topicId = useId();
   const captionId = useId();
@@ -66,9 +68,11 @@ export function PacketSheet({ plan, onClose }: { plan: VisitPlan; onClose: () =>
 
   /** A save of `text`, after the saves before it; a save that fails leaves the plan's topic unsaved, as it is. */
   function saveTopic(text: string): Promise<unknown> {
+    // With no field to type in, there is nothing to save.
+    if (!editor) return chain.current;
     sent.current = text;
     const write = chain.current
-      .then(() => editVisit(client, plan.id, { inquiryText: text }, read))
+      .then(() => editVisit(editor, plan.id, { inquiryText: text }, read))
       .then(
         () => {
           saved.current = text;
@@ -192,7 +196,7 @@ export function PacketSheet({ plan, onClose }: { plan: VisitPlan; onClose: () =>
           {errorMessage(packet.error)}
         </p>
       ) : !data ? (
-        <p role="status">{words.packetBuilding}</p>
+        <p role="status">{whose(words.packetBuilding, copy.spaces.teams.packetBuilding)}</p>
       ) : !ready ? (
         <div className="empty">
           <h3>{data.unavailable === 'indexUnavailable' ? words.packetNoIndexTitle : words.packetEmptyTitle}</h3>
@@ -200,23 +204,35 @@ export function PacketSheet({ plan, onClose }: { plan: VisitPlan; onClose: () =>
         </div>
       ) : (
         <div className="packet-body" aria-busy={packet.isFetching}>
-          <div className="packet-topic">
-            <label htmlFor={topicId} className="packet-topic-header">
-              {words.packetTopicHeader}
-            </label>
-            <textarea
-              id={topicId}
-              rows={3}
-              aria-describedby={captionId}
-              placeholder={data.topicPlaceholder}
-              value={draft}
-              onChange={(event) => typed(event.target.value)}
-            />
-            <p id={captionId} className="note">
-              {showsSeededCaption(draft, data.researchQuestion) ? words.packetTopicSeeded : words.packetTopicUnseeded}
-            </p>
-            {stale && (plan.inquiryText ?? '') !== draft && <p className="note">{copy.recordChanged.nowReads(plan.inquiryText ?? '')}</p>}
-          </div>
+          {editor ? (
+            <div className="packet-topic">
+              <label htmlFor={topicId} className="packet-topic-header">
+                {words.packetTopicHeader}
+              </label>
+              <textarea
+                id={topicId}
+                rows={3}
+                aria-describedby={captionId}
+                placeholder={data.topicPlaceholder}
+                value={draft}
+                data-unsaved={topicIsUncommitted(draft, plan.inquiryText)}
+                onChange={(event) => typed(event.target.value)}
+              />
+              <p id={captionId} className="note">
+                {showsSeededCaption(draft, data.researchQuestion)
+                  ? whose(words.packetTopicSeeded, copy.spaces.teams.packetTopicSeeded)
+                  : words.packetTopicUnseeded}
+              </p>
+              {stale && (plan.inquiryText ?? '') !== draft && <p className="note">{copy.recordChanged.nowReads(plan.inquiryText ?? '')}</p>}
+            </div>
+          ) : (
+            (plan.inquiryText ?? '').trim() !== '' && (
+              <div className="packet-topic">
+                <h3 className="packet-topic-header">{words.packetTopicHeader}</h3>
+                <p className="packet-topic-text">{plan.inquiryText}</p>
+              </div>
+            )
+          )}
           <fieldset className="packet-options">
             <legend>{words.packetOptions}</legend>
             <label>
@@ -242,19 +258,21 @@ export function PacketSheet({ plan, onClose }: { plan: VisitPlan; onClose: () =>
                 ))}
               </div>
             )}
-            <fieldset className="packet-deliverables">
-              <legend>{words.packetDeliverables}</legend>
-              {deliverableToggles.map((toggle) => (
-                <label key={toggle.key}>
-                  <input
-                    type="checkbox"
-                    checked={data.deliverables[toggle.key]}
-                    onChange={(event) => void run(() => editVisit(client, plan.id, { deliverables: { [toggle.key]: event.target.checked } }))}
-                  />{' '}
-                  {toggle.label}
-                </label>
-              ))}
-            </fieldset>
+            {editor && (
+              <fieldset className="packet-deliverables">
+                <legend>{words.packetDeliverables}</legend>
+                {deliverableToggles.map((toggle) => (
+                  <label key={toggle.key}>
+                    <input
+                      type="checkbox"
+                      checked={data.deliverables[toggle.key]}
+                      onChange={(event) => void run(() => editVisit(editor, plan.id, { deliverables: { [toggle.key]: event.target.checked } }))}
+                    />{' '}
+                    {toggle.label}
+                  </label>
+                ))}
+              </fieldset>
+            )}
           </fieldset>
           {/* The exporter's text as it is, which the saves write: one composition, never a second. */}
           <pre className="packet-text" role="region" aria-label={words.packetText} tabIndex={0}>

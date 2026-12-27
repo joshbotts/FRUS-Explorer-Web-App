@@ -5,7 +5,8 @@
 // and Confirm and Remove…; each quotation with the kit's check of it; and the other annotations, counted, the
 // notes opened from it and the tags edited. It moves nothing and removes nothing of its own accord, as the app's
 // does not. Its rows keep the order they opened in, so that a move does not shift a row under the keyboard. From PLAN's
-// S30d each Archives Visit plan the document seeds has its row, Open the plan, which opens the plan's editor.
+// S30d each Archives Visit plan the document seeds has its row, Open the plan, which opens the plan's editor. A viewer of a
+// team reads the review (S39c): what changed and what it did to the team's annotations, with nothing to act on.
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { useId, useState } from 'react';
@@ -24,9 +25,12 @@ import type { Highlight, HighlightColor } from '../api/types';
 import { documentTagsQuery } from '../api/userData';
 import { copy } from '../copy';
 import { NoteEditor } from '../research/NoteEditor';
+import { NoteReading } from '../research/NoteReading';
 import { TagPicker } from '../research/TagPicker';
 import { handBack, restoreFocus } from '../shell/focus';
 import { closeAtOnce, Modal } from '../shell/Modal';
+import { useEditorClient } from '../shell/role';
+import { whose } from '../shell/space';
 import { RemoveHighlight } from './RemoveHighlight';
 
 const words = copy.review;
@@ -80,6 +84,7 @@ export function ReviewSheet({
   const [order, setOrder] = useState<string[] | null>(null);
   if (review.data && order === null) setOrder(review.data.highlights.map((row) => row.id));
   const [opening, setOpening] = useState<{ kind: 'note'; id: string } | { kind: 'tags' } | null>(null);
+  const editor = useEditorClient();
   const tags = useQuery({ ...documentTagsQuery(volumeId, documentId), enabled: opening?.kind === 'tags' });
   // Edit Tags… waits for the document's tags; one that cannot read them says so, and Escape closes the sheet again.
   const tagsFailed = opening?.kind === 'tags' && tags.isError;
@@ -132,16 +137,21 @@ export function ReviewSheet({
           />
         )}
       </Modal>
-      {opening?.kind === 'note' && (
+      {opening?.kind === 'note' && !editor && (
+        <NoteReading note={opening} onClose={() => closed(`button[data-note="${CSS.escape(opening.id)}"]`)} />
+      )}
+      {opening?.kind === 'note' && editor && (
         <NoteEditor
+          editor={editor}
           volumeId={volumeId}
           documentId={documentId}
           note={{ id: opening.id, volumeId, documentId }}
           onClose={() => closed(`button[data-note="${CSS.escape(opening.id)}"]`)}
         />
       )}
-      {opening?.kind === 'tags' && tags.data && (
+      {opening?.kind === 'tags' && tags.data && editor && (
         <TagPicker
+          editor={editor}
           volumeId={volumeId}
           documentId={documentId}
           documentNumber={documentNumber}
@@ -173,6 +183,7 @@ function Sections({
   const [failure, setFailure] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [removing, setRemoving] = useState<ReviewHighlight | null>(null);
+  const editor = useEditorClient();
   const changeId = useId();
   const highlightsId = useId();
   const excerptsId = useId();
@@ -232,16 +243,16 @@ function Sections({
           {review.changeLine}
         </p>
         {review.change.foundInTEI && <p className="note">{words.foundInTEI}</p>}
-        {review.change.canMarkReviewed && (
+        {editor && review.change.canMarkReviewed && (
           <>
             <button
               type="button"
               aria-disabled={busy !== null}
-              onClick={() => void act('review', () => markReviewed(client, review.change), words.markedReviewed)}
+              onClick={() => void act('review', () => markReviewed(editor, review.change), words.markedReviewed)}
             >
               {words.markReviewed}
             </button>
-            <p className="note">{words.changeFooter}</p>
+            <p className="note">{whose(words.changeFooter, copy.spaces.teams.reviewFooter)}</p>
           </>
         )}
       </section>
@@ -270,45 +281,47 @@ function Sections({
                 )}
                 <p className={row.status === 'aligned' ? 'note' : 'review-change'}>{row.statusLine}</p>
                 {row.searchLine && <p className="review-change">{row.searchLine}</p>}
-                <p className="actions">
-                  {row.canMove && version && (
+                {editor && (
+                  <p className="actions">
+                    {row.canMove && version && (
+                      <button
+                        type="button"
+                        aria-disabled={busy !== null}
+                        aria-label={words.moveA11y(passageOf(row))}
+                        onClick={() =>
+                          void act(row.id, () => moveHighlight(editor, volumeId, documentId, row.id, version), words.moved)
+                        }
+                      >
+                        {words.move}
+                      </button>
+                    )}{' '}
+                    {row.canConfirm && version && (
+                      <button
+                        type="button"
+                        aria-disabled={busy !== null}
+                        aria-label={words.confirmA11y(passageOf(row))}
+                        onClick={() =>
+                          void act(row.id, () => confirmHighlight(editor, volumeId, documentId, row.id, version), words.confirmed)
+                        }
+                      >
+                        {words.confirm}
+                      </button>
+                    )}{' '}
                     <button
                       type="button"
-                      aria-disabled={busy !== null}
-                      aria-label={words.moveA11y(passageOf(row))}
-                      onClick={() =>
-                        void act(row.id, () => moveHighlight(client, volumeId, documentId, row.id, version), words.moved)
-                      }
+                      className="destructive"
+                      data-remove={row.id}
+                      aria-label={words.removeA11y(passageOf(row))}
+                      onClick={() => setRemoving(row)}
                     >
-                      {words.move}
+                      {words.remove}
                     </button>
-                  )}{' '}
-                  {row.canConfirm && version && (
-                    <button
-                      type="button"
-                      aria-disabled={busy !== null}
-                      aria-label={words.confirmA11y(passageOf(row))}
-                      onClick={() =>
-                        void act(row.id, () => confirmHighlight(client, volumeId, documentId, row.id, version), words.confirmed)
-                      }
-                    >
-                      {words.confirm}
-                    </button>
-                  )}{' '}
-                  <button
-                    type="button"
-                    className="destructive"
-                    data-remove={row.id}
-                    aria-label={words.removeA11y(passageOf(row))}
-                    onClick={() => setRemoving(row)}
-                  >
-                    {words.remove}
-                  </button>
-                </p>
+                  </p>
+                )}
               </li>
             ))}
           </ul>
-          <p className="note">{words.highlightsFooter}</p>
+          {editor && <p className="note">{whose(words.highlightsFooter, copy.spaces.teams.reviewHighlightsFooter)}</p>}
         </section>
       )}
       {review.excerpts.length > 0 && (
@@ -324,7 +337,7 @@ function Sections({
               </li>
             ))}
           </ul>
-          <p className="note">{words.excerptsFooter}</p>
+          <p className="note">{editor ? words.excerptsFooter : copy.spaces.viewer.reviewExcerptsFooter}</p>
         </section>
       )}
       <section aria-labelledby={othersId} className="review-section">
@@ -338,11 +351,13 @@ function Sections({
               </button>
             </li>
           ))}
-          <li>
-            <button type="button" data-edit-tags onClick={onEditTags}>
-              {words.editTags}
-            </button>
-          </li>
+          {editor && (
+            <li>
+              <button type="button" data-edit-tags onClick={onEditTags}>
+                {words.editTags}
+              </button>
+            </li>
+          )}
           {/* One row a plan the document seeds: the editor takes a whole plan, so the row promises only to open it. */}
           {others.plans.map((plan) => (
             <li key={plan.id}>
@@ -354,8 +369,9 @@ function Sections({
         </ul>
         <p className="note">{words.othersFooter}</p>
       </section>
-      {removing && (
+      {removing && editor && (
         <RemoveHighlight
+          editor={editor}
           highlight={asHighlight(removing, volumeId, documentId, review.currentVersion)}
           onClose={(removed) => {
             const id = removing.id;

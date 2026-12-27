@@ -6,6 +6,8 @@ import { counted, outliving } from './changes';
 import { noteRecordAt } from './recordVersions';
 import type { ChangedRecord, Problem } from './types';
 
+type TeamRole = NonNullable<Problem['teamRole']>;
+
 /**
  * The header a change names the version of its record in (S38d): the number of the version the page read. A change
  * made from an older version than the record's is refused, a 409 `RECORD_CHANGED` that names who changed it and when.
@@ -40,6 +42,24 @@ export function onTeamGone(told: () => void): () => void {
   return () => void toldOfTeamGone.delete(told);
 }
 
+/**
+ * And how a request that needs more than the person's role in the team is said to have been refused (S39c), by the team's name;
+ * and what is told of each. A page offers its reader nothing their role doesn't let them do (api/roles.ts), so such a refusal
+ * says that the role has changed since the page read it.
+ */
+let roleNeededLine: ((role: TeamRole) => string) | null = null;
+const toldOfRoleNeeded = new Set<() => void>();
+
+export function sayRolesNeededWith(line: (role: TeamRole) => string) {
+  roleNeededLine = line;
+}
+
+/** Calls `told` of each refusal for the person's role in the team, until what this gives is called. */
+export function onRoleNeeded(told: () => void): () => void {
+  toldOfRoleNeeded.add(told);
+  return () => void toldOfRoleNeeded.delete(told);
+}
+
 /** A response the server answered with an error; `code` names it, as the server's problems do. */
 export class ApiError extends Error {
   readonly status: number;
@@ -48,7 +68,13 @@ export class ApiError extends Error {
   constructor(status: number, problem: Problem | null) {
     const changed = problem?.code === 'RECORD_CHANGED' ? problem.record : undefined;
     const gone = problem?.code === 'SPACE_NOT_FOUND';
-    super((changed && changedRecordLine?.(changed)) || (gone && teamGoneLine?.()) || (problem?.detail ?? `The server answered ${status}.`));
+    const role = problem?.code === 'ROLE_REQUIRED' ? problem.teamRole : undefined;
+    super(
+      (changed && changedRecordLine?.(changed)) ||
+        (gone && teamGoneLine?.()) ||
+        (role && roleNeededLine?.(role)) ||
+        (problem?.detail ?? `The server answered ${status}.`),
+    );
     this.name = 'ApiError';
     this.status = status;
     this.problem = problem;
@@ -79,6 +105,7 @@ export class ApiError extends Error {
       noteRecordAt(problem.record.kind, problem.record.id, problem.record.version.number);
     }
     if (problem?.code === 'SPACE_NOT_FOUND') for (const tell of [...toldOfTeamGone]) tell();
+    if (problem?.code === 'ROLE_REQUIRED' && problem.teamRole) for (const tell of [...toldOfRoleNeeded]) tell();
     return new ApiError(response.status, problem);
   }
 }

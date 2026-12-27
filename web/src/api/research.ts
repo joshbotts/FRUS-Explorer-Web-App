@@ -8,6 +8,7 @@ import { getJSON } from './client';
 import { storedWeights } from './related';
 import type { Project, ProjectList } from './types';
 import { fromVersion, inTurnOf, versionToSend } from './recordVersions';
+import type { EditorClient } from './roles';
 import { change, noteForReader, projectsQuery, recordChanged } from './userData';
 
 const segment = encodeURIComponent;
@@ -288,7 +289,7 @@ export function trailChanged(client: QueryClient) {
 }
 
 /** New Project…: made, and the project the user works in. */
-export async function createProject(client: QueryClient, name: string, researchQuestion?: string): Promise<Project> {
+export async function createProject(client: EditorClient, name: string, researchQuestion?: string): Promise<Project> {
   const project = (await change<Project>(client, 'POST', '/api/v1/me/projects', { name, researchQuestion }))!;
   projectsChanged(client);
   return project;
@@ -312,7 +313,7 @@ async function projectChange<T>(work: Promise<T>, client: QueryClient): Promise<
 
 /** The editor's Save, Project Home's question, the focus subjects or the focus tags, from the project's `version`. */
 export async function updateProject(
-  client: QueryClient,
+  client: EditorClient,
   id: string,
   fields: { name?: string; researchQuestion?: string; defaultSubjectTagIds?: string[]; defaultUserTagIds?: string[] },
   version?: number,
@@ -333,13 +334,13 @@ export async function updateProject(
   return project;
 }
 
-export async function deleteProject(client: QueryClient, id: string, version?: number): Promise<void> {
+export async function deleteProject(client: EditorClient, id: string, version?: number): Promise<void> {
   await projectChange(change(client, 'DELETE', `/api/v1/me/projects/${segment(id)}`, undefined, versionToSend('project', id, version)), client);
   projectsChanged(client);
 }
 
 /** Merge into…: answers the project that takes what was filed under this one. */
-export async function mergeProject(client: QueryClient, id: string, into: string, version?: number): Promise<Project> {
+export async function mergeProject(client: EditorClient, id: string, into: string, version?: number): Promise<Project> {
   const path = `/api/v1/me/projects/${segment(id)}/merge`;
   const project = (await projectChange(change<Project>(client, 'POST', path, { into }, versionToSend('project', id, version)), client))!;
   projectsChanged(client);
@@ -401,7 +402,7 @@ export async function setActiveProject(client: QueryClient, projectId: string | 
  * Suggested Next's Refresh (S23d): the project's leads computed again on the server, with the tuning
  * this browser keeps for a project with none of its own, as the app's recompute reads its device's.
  */
-export async function refreshLeads(client: QueryClient, projectId: string): Promise<LeadsRefresh> {
+export async function refreshLeads(client: EditorClient, projectId: string): Promise<LeadsRefresh> {
   const weights = storedWeights();
   const job = (await change<LeadsRefresh>(client, 'POST', `/api/v1/me/projects/${segment(projectId)}/leads/refresh`,
     weights === undefined ? {} : { weights }))!;
@@ -410,7 +411,7 @@ export async function refreshLeads(client: QueryClient, projectId: string): Prom
 }
 
 /** Suggested Next's ×. */
-export async function dismissLead(client: QueryClient, projectId: string, leadId: string): Promise<void> {
+export async function dismissLead(client: EditorClient, projectId: string, leadId: string): Promise<void> {
   await change(client, 'POST', `/api/v1/me/projects/${segment(projectId)}/leads/${segment(leadId)}/dismiss`);
   // Waited for: the lead's row, and the button just pressed, go with the list as it is read again.
   await client.invalidateQueries({ queryKey: ['projectHome', projectId] });
