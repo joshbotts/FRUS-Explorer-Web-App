@@ -20,7 +20,7 @@ import {
 } from '../api/collections';
 import type { NoteRun } from '../api/types';
 import { copy } from '../copy';
-import { runsText } from '../editor/runs';
+import { readsAs, runsText } from '../editor/runs';
 import { MenuButton, type MenuEntry } from '../shell/MenuButton';
 import { handBack } from '../shell/focus';
 import { whose } from '../shell/space';
@@ -218,7 +218,7 @@ function Chevron({ collapsed, onToggle }: { collapsed: boolean; onToggle: () => 
   );
 }
 
-/** A section heading's row as a viewer of a team reads it (S39c): its title, and the section opened and closed. */
+/** A section heading's row as a viewer of a team reads it (S39c): its title, the body depth it sets, and the section opened and closed. */
 export function HeadingReading({
   entry,
   collapsed,
@@ -231,8 +231,9 @@ export function HeadingReading({
   onToggle: () => void;
 }) {
   const text = entry.text ?? '';
-  const title = text.trim() === '' ? copy.collectionEditor.headingPlaceholder : text;
+  const title = text.trim() === '' ? copy.collectionEditor.untitledSection : text;
   const level = Math.min(Math.max(entry.depth, 1), 3);
+  const body = entry.bodyDepthOverride;
   return (
     <div className={`entry heading-entry level-${level}`} role="group" aria-label={copy.collectionEditor.sectionLabel(title, level)}>
       <div className="heading-line">
@@ -243,6 +244,11 @@ export function HeadingReading({
         <span className="heading-title">{title}</span>
         {collapsed && hiddenCount > 0 && <span className="hidden-count">{copy.collectionEditor.hidden(hiddenCount)}</span>}
       </div>
+      {body && (
+        <p className="meta">
+          {copy.collectionSettings.bodyDepth}: {copy.collectionSettings.bodyDepths[body] ?? body}
+        </p>
+      )}
     </div>
   );
 }
@@ -283,6 +289,7 @@ export function HeadingRow({
   const saver = useSaver((value: string, read: number | undefined) => actions.onChange({ text: value }, read), {
     version: actions.version,
     shown: text === (entry.text ?? ''),
+    holds: (typed) => typed === (entry.text ?? ''),
   });
   // The title the server holds, while the field is not being typed in.
   if (!focused && !saver.pending && (entry.text ?? '') !== text) setText(entry.text ?? '');
@@ -404,7 +411,10 @@ export function ProseReading({ entry }: { entry: CollectionEntry }) {
   );
 }
 
-/** A note block's row (`CollectionProseRow`): its text at rest, at most six lines, and its editor in place. */
+/**
+ * A note block's row (`CollectionProseRow`): its text at rest, at most six lines, and its editor in place. What was typed in it
+ * is its text until the block has it, though it was refused, and what the editor opens on again.
+ */
 export function ProseRow({ entry, actions, autoFocus }: { entry: CollectionEntry; actions: RowActions; autoFocus: boolean }) {
   // A block the formatting editor cannot show as its text reads is edited plain, as a note is.
   const [plain, setPlain] = useState<string | null>(null);
@@ -418,15 +428,20 @@ export function ProseRow({ entry, actions, autoFocus }: { entry: CollectionEntry
   }
   const editorId = useId();
   const editButton = useRef<HTMLButtonElement>(null);
+  // What was typed last, over the block as the page then held it, until the block is read with it.
+  const [typed, setTyped] = useState<{ text: string; runs: NoteRun[] | null; over: CollectionEntry } | null>(null);
   // The editor takes the block's text as it opens: its saves name the collection's version then (S38d).
   const saver = useSaver(
     (body: { text: string; runs: NoteRun[] | null }, read: number | undefined) => actions.onChange(body, read),
-    { version: actions.version, shown: !editing },
+    {
+      version: actions.version,
+      shown: !editing && typed === null,
+      holds: (body) => !entry.formattingKept && readsAs(body, { text: entry.text ?? '', runs: entry.runs ?? null }),
+    },
   );
-  // The text last typed, which the block's delete reads while the saver still holds it.
-  const typed = useRef('');
+  if (typed !== null && !editing && !saver.pending && typed.over !== entry) setTyped(null);
   const save = (body: { text: string; runs: NoteRun[] | null }) => {
-    typed.current = body.text;
+    setTyped({ ...body, over: entry });
     saver.change(body);
   };
   const { onRemove } = actions;
@@ -438,10 +453,10 @@ export function ProseRow({ entry, actions, autoFocus }: { entry: CollectionEntry
       (() => {
         const pending = saver.pending;
         saver.flush();
-        onRemove(pending ? typed.current : undefined);
+        onRemove(pending ? typed?.text : undefined);
       }),
   };
-  const text = entry.text ?? '';
+  const text = typed?.text ?? entry.text ?? '';
   const isPlain = plain !== null;
   useEffect(() => {
     if (isPlain) plainField.current?.focus();
@@ -472,13 +487,13 @@ export function ProseRow({ entry, actions, autoFocus }: { entry: CollectionEntry
             </>
           ) : (
             <>
-              {entry.formattingKept && <p className="note">{copy.collectionEditor.proseKept}</p>}
+              {entry.formattingKept && typed === null && <p className="note">{copy.collectionEditor.proseKept}</p>}
               <EditorBoundary>
                 <Suspense fallback={<p role="status">{copy.collectionEditor.proseLoading}</p>}>
                   <RichTextEditor
                     id={editorId}
                     label={copy.collectionEditor.proseLabel}
-                    runs={entry.runs ?? null}
+                    runs={typed ? typed.runs : (entry.runs ?? null)}
                     text={text}
                     unsaved={saver.pending}
                     autoFocus
@@ -508,7 +523,9 @@ export function ProseRow({ entry, actions, autoFocus }: { entry: CollectionEntry
         </div>
       ) : (
         <div className="entry-body">
-          <p className={`prose-text${text.trim() === '' ? ' empty' : ''}`}>{label}</p>
+          <p className={`prose-text${text.trim() === '' ? ' empty' : ''}`} data-unsaved={saver.pending && text.trim() !== ''}>
+            {label}
+          </p>
         </div>
       )}
       <div className="entry-actions">

@@ -6,7 +6,7 @@
 // server's kit makes the corpus (`WorkingCorpusDerivation`): this asks it what it would make, and to save it, and the
 // corpora it was made from stay as they were.
 import { useId, useLayoutEffect, useRef, useState } from 'react';
-import { ApiError, errorMessage } from '../api/client';
+import { errorMessage, failureMessage } from '../api/client';
 import type { EditorClient } from '../api/roles';
 import { type CorpusDerivation, type CorpusDerivationRequest, previewDerivation, saveDerivedCorpus, type WorkingCorpus } from '../api/searchSets';
 import { copy } from '../copy';
@@ -217,7 +217,7 @@ function SaveDerivedDialog({
     } catch (error) {
       setBusy(false);
       // The kit's refusal where what it was made from has changed since the question, and otherwise the app's words.
-      setFailure(error instanceof ApiError && error.code === 'DERIVATION_REFUSED' ? error.message : words.saveFailed);
+      setFailure(failureMessage(error, words.saveFailed, 'DERIVATION_REFUSED'));
     }
   }
 

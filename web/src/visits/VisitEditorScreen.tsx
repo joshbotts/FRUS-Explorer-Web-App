@@ -49,6 +49,7 @@ import { closeAtOnce, Modal } from '../shell/Modal';
 import { useVersionRead } from '../shell/recordChanged';
 import { useEditorClient } from '../shell/role';
 import { whose } from '../shell/space';
+import { useDraft } from '../shell/unsaved';
 import { useDocumentTitle } from '../shell/useDocumentTitle';
 import { PacketSheet } from './PacketSheet';
 import { DeleteVisitDialog } from './VisitsScreen';
@@ -387,6 +388,9 @@ function BackToList() {
   );
 }
 
+/** A name is kept without the spaces at its ends (`ArchiveVisitPlan`'s name from a draft). */
+const sameName = (one: string, other: string) => one.trim() === other.trim();
+
 /** The name, edited as a draft: committed on Return or on leaving the field; an empty one puts the name back. */
 function NameField({
   plan,
@@ -395,13 +399,8 @@ function NameField({
   plan: VisitPlan;
   onRename: (name: string, version: number | undefined, refused: (error: unknown) => void) => Promise<void>;
 }) {
-  const [draft, setDraft] = useState(plan.name);
-  const [seed, setSeed] = useState(plan.name);
-  // A name changed elsewhere (a rename's answer) takes the field, unless a draft is being typed over it.
-  if (plan.name !== seed) {
-    if (draft === seed) setDraft(plan.name);
-    setSeed(plan.name);
-  }
+  // A name changed elsewhere takes the field, unless a draft is being typed over it.
+  const { draft, unsaved, type, taken, putBack } = useDraft(plan.name, sameName);
   // The version of the plan the name was read from, which a rename names (S38d): the plan's while the field shows its
   // name, kept while a draft is typed over it, so that a draft typed over another window's name is refused; then the
   // refusal's.
@@ -412,15 +411,19 @@ function NameField({
   function commit() {
     const trimmed = draft.trim();
     if (trimmed === '') {
-      setDraft(plan.name);
+      putBack();
     } else if (trimmed !== plan.name) {
       sent.current = draft;
       kept.current = null;
+      let saved = true;
       void onRename(draft, read, (error) => {
+        saved = false;
         kept.current = draft;
         refused(error);
+      }).then(() => {
+        if (saved) taken(draft);
       });
-    }
+    } else taken(draft);
   }
   useSentOnLeaving(
     () => {
@@ -442,8 +445,8 @@ function NameField({
         aria-label={copy.visits.nameA11y}
         placeholder={copy.visits.untitled}
         value={draft}
-        data-unsaved={draft !== plan.name}
-        onChange={(event) => setDraft(event.target.value)}
+        data-unsaved={unsaved}
+        onChange={(event) => type(event.target.value)}
         onBlur={commit}
       />
     </form>
@@ -454,7 +457,7 @@ function NameField({
 function AboutTargets({ id, plan }: { id: string; plan: VisitPlan }) {
   return (
     <section id={id} className="visit-info" aria-label={copy.visits.about}>
-      <p>{copy.visits.infoBody}</p>
+      <p>{whose(copy.visits.infoBody, copy.spaces.teams.visitInfoBody)}</p>
       <p className="meta">{copy.visits.infoSparsity}</p>
       {plan.sparsity && plan.sparsity.indexed > 0 && (
         <p className="meta">{copy.visits.measuredSparsity(plan.sparsity.withReferences, plan.sparsity.indexed)}</p>
@@ -963,7 +966,7 @@ function DocumentsTab({ plan, edits }: { plan: VisitPlan; edits: SeedEdits | nul
           />
         ))}
       </ul>
-      <p className="note">{copy.visits.documentsFooter}</p>
+      <p className="note">{edits ? copy.visits.documentsFooter : copy.spaces.viewer.visitDocumentsFooter}</p>
       {plan.sparsity && plan.sparsity.indexed > 0 && (
         <p className="note">{copy.visits.measuredSparsity(plan.sparsity.withReferences, plan.sparsity.indexed)}</p>
       )}

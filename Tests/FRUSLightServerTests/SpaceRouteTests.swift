@@ -2,7 +2,8 @@
 // they are in, and a member reads the team; a manager makes a person a member and gives a member a role, a team always
 // keeping a manager, and behind a proxy someone not yet signed in is made as their first request would make them; a
 // manager takes a member out, or a member leaves, what they added staying the team's and their sends of it stopping
-// (S39c); a record made in a team's space is addressed there; each member works in a project of their own choosing; a
+// (S39c), and changes nothing after with a request they had open; a change made from a list of the members that has gone
+// out of date is refused; a record made in a team's space is addressed there; each member works in a project of their own choosing; a
 // manager erases the team's records once what it holds is confirmed; none of them is erased, nor a team deleted, while a
 // send to Zotero from its space or an import into it waits; and a member removed, a team deleted, or a request either
 // overtakes is answered as for a team that doesn't exist.
@@ -175,8 +176,172 @@ import Testing
         }
     }
 
-    /// A send to Zotero from the team's space reads its records, so a member's stops, waiting or running, as they are taken
-    /// out or leave; another member's of the team, and their own from another space, go on.
+    /// A page says what it shows of the person it changes, their role or that they are outside the team, and a change is
+    /// refused once that no longer holds, by the name they show: so a role set for someone another manager has taken out
+    /// doesn't put them back, and an addition doesn't change the role of someone already there. A page that says nothing of
+    /// it is answered as before.
+    @Test func aChangeFromAListThatHasGoneOutOfDateIsRefused() async throws {
+        let fixture = try await CastFixture(.sqlite)
+        defer { withExtendedLifetime(fixture) {} }
+        let path = "/api/v1/spaces/\(fixture.cuba)/members"
+        try await fixture.app.test(.router) { client in
+            func answer(_ member: String, _ role: String, _ held: String) async throws -> String {
+                let answer = try await fixture.ask(client, "maren", .post, path, #"{"member": "\#(member)", "role": "\#(role)", "held": \#(held)}"#)
+                guard answer.status != .ok else { return try Self.members(answer).joined(separator: ", ") }
+                let problem = try decode(APIProblem.Body.self, answer)
+                return "\(answer.status.code) \(problem.code): \(problem.detail)"
+            }
+            let answers = [
+                try await answer("nell", "viewer", #""none""#), try await answer("nell", "editor", #""none""#),
+                try await answer("eli", "manager", #""viewer""#), try await answer("otis", "editor", #""viewer""#),
+                try await answer("nell", "editor", #""viewer""#), try await answer("vida", "viewer", #""chief""#),
+                try await answer("grace", "viewer", #""none""#), try await answer("vida", "editor", "null"),
+            ]
+            #expect(answers == [
+                "eli editor, maren manager, nell viewer, vida viewer",
+                "409 MEMBER_CHANGED: Nell is a viewer of this team now, so nothing was changed.",
+                "409 MEMBER_CHANGED: Eli is an editor of this team now, so nothing was changed.",
+                "409 MEMBER_CHANGED: Otis is no longer a member of this team, so nothing was changed.",
+                "eli editor, maren manager, nell editor, vida viewer",
+                "400 INVALID_FIELD: held: viewer, editor, manager, or none for someone outside the team.",
+                "400 INVALID_FIELD: member: There is no account named grace.",
+                "eli editor, maren manager, nell editor, vida editor",
+            ])
+        }
+    }
+
+    /// A team's last manager whose account isn't disabled is told so where the page shows another beside them, whom it
+    /// marks as disabled.
+    @Test func theLastManagerIsToldOfOneWhoseAccountIsDisabled() async throws {
+        let fixture = try await CastFixture(.sqlite)
+        defer { withExtendedLifetime(fixture) {} }
+        let (cuba, root) = (fixture.cuba, "/api/v1/spaces/\(fixture.cuba)")
+        try fixture.store.setMember("otis", role: .manager, in: cuba, makingPerson: false, at: CastFixture.now)
+        try fixture.store.setDisabled(true, of: "otis", at: CastFixture.now)
+        try await fixture.app.test(.router) { client in
+            let team = try decode(SpaceDetail.self, try await fixture.ask(client, "vida", .get, root))
+            #expect(team.members.filter { $0.disabled != nil }.map { "\($0.id) \($0.disabled!)" } == ["otis true"])
+            let left = try await fixture.ask(client, "maren", .post, "\(root)/leave")
+            #expect(left.status == .conflict && problemCode(left) == "LAST_MANAGER")
+            #expect(try decode(APIProblem.Body.self, left).detail
+                == "You are the team's last manager whose account is not disabled, and a team always has one: make someone else a manager first.")
+            #expect(try await fixture.ask(client, "maren", .delete, "\(root)/members/otis").status == .noContent)
+        }
+    }
+
+    /// Runs `meanwhile` before what it stands ahead of: ahead of a team's guard, once the request's body is asked for, as
+    /// for a sender who took that long over it, and behind the guard, between its reading of the role and the route.
+    struct Meanwhile: RouterMiddleware {
+        typealias Context = APIRequestContext
+        let inTheBody: Bool
+        let meanwhile: @Sendable () throws -> Void
+
+        func handle(_ request: Request, context: Context, next: (Request, Context) async throws -> Response) async throws -> Response {
+            guard inTheBody else {
+                try meanwhile()
+                return try await next(request, context)
+            }
+            var request = request
+            let whole = try await request.collectBody(upTo: 1_024)
+            let asked = Runs()
+            request.body = RequestBody(asyncSequence: AsyncThrowingStream(unfolding: { () throws -> ByteBuffer? in
+                guard asked.value == 0 else { return nil }
+                asked.add()
+                try meanwhile()
+                return whole
+            }))
+            return try await next(request, context)
+        }
+    }
+
+    /// Someone taken out of the team, or given another role, while a request of theirs is on its way changes nothing with
+    /// it: neither one whose body they hold open past it, whatever it is for, an import's among them, nor a change of the
+    /// members that meets it after the guard has read their role. So no manager taken out makes themself one again.
+    @Test(arguments: [true, false]) func aRequestOpenAsItsSenderIsTakenOutChangesNothing(_ inTheBody: Bool) async throws {
+        let fixture = try await CastFixture(.sqlite)
+        defer { withExtendedLifetime(fixture) {} }
+        let (store, cuba) = (fixture.store, fixture.cuba)
+        for person in ["otis", "nell"] { try store.setMember(person, role: .manager, in: cuba, makingPerson: false, at: CastFixture.now) }
+        let ran = Runs()
+        func app(_ meanwhile: @escaping @Sendable () throws -> Void) -> some ApplicationProtocol {
+            let router = Router(context: APIRequestContext.self)
+            router.add(middleware: ProblemMiddleware(logger: Logger(label: "test")))
+            let between = Meanwhile(inTheBody: inTheBody, meanwhile: meanwhile)
+            if inTheBody { router.add(middleware: between) }
+            let team = SpaceGroups.group(.path, router: router, services: fixture.services)
+            if !inTheBody { team.add(middleware: between) }
+            SpaceRoutes.addTeam(to: team, services: fixture.services)
+            // An editor's change, and an import, by their lines in the census.
+            for path in ["tags", "import"] as [RouterPath] {
+                team.post(path) { _, _ -> Response in
+                    ran.add()
+                    return Response(status: .created)
+                }
+            }
+            return Application(router: router)
+        }
+        func answer(_ person: String, _ path: String, _ body: String, _ meanwhile: @escaping @Sendable () throws -> Void) async throws -> TestResponse {
+            try await app(meanwhile).test(.router) { try await fixture.ask($0, person, .post, "/api/v1/spaces/\(cuba)\(path)", body) }
+        }
+        let again = #"{"member": "maren", "role": "manager"}"#
+        let stepped = try await answer("maren", "/members", again) {
+            _ = try store.setMember("maren", role: .editor, in: cuba, makingPerson: false, at: CastFixture.now)
+        }
+        #expect(stepped.status == .forbidden && problemCode(stepped) == "ROLE_REQUIRED", "\(String(buffer: stepped.body))")
+        #expect(try decode(APIProblem.Body.self, stepped).teamRole == APIProblem.NeededRole(held: "editor", needed: "manager"))
+        #expect(try store.role(of: "maren", in: cuba) == .editor)
+        try store.setMember("maren", role: .manager, in: cuba, makingPerson: false, at: CastFixture.now)
+        let gone = try await answer("maren", "/members", again) { try store.removeMember("maren", from: cuba) }
+        #expect(gone.status == .notFound && problemCode(gone) == "SPACE_NOT_FOUND", "\(String(buffer: gone.body))")
+        #expect(try store.role(of: "maren", in: cuba) == nil, "and is no member again")
+        guard inTheBody else { return }
+
+        for (person, path) in [("eli", "/tags"), ("otis", "/import")] {
+            let late = try await answer(person, path, "{}") { try store.removeMember(person, from: cuba) }
+            #expect(late.status == .notFound && problemCode(late) == "SPACE_NOT_FOUND", "\(path): \(String(buffer: late.body))")
+        }
+        #expect(ran.value == 0, "neither reached its route")
+        #expect(try await answer("nell", "/import", "{}") {}.status == .created && ran.value == 1, "and a member's does, its body read whole")
+    }
+
+    /// A send to Zotero whose documents were still being gathered as its sender was taken out of the team is queued once the
+    /// removal has looked for sends of theirs to stop. It sends nothing: its job asks first whether they are in the team
+    /// still. Another member's goes.
+    @Test(.timeLimit(.minutes(2))) func aSendQueuedAfterItsSenderIsTakenOutSendsNothing() async throws {
+        let fixture = try await CastFixture(.sqlite)
+        defer { withExtendedLifetime(fixture) {} }
+        let (cuba, library) = (fixture.cuba, ZoteroLibrary.register())
+        var services = fixture.services
+        services.outside = OutsideServices(naraSession: ZoteroLibrary.session, zoteroSession: ZoteroLibrary.session)
+        for person in ["eli", "vida"] { _ = try services.secrets.set(library.key, named: .zotero, for: .user(person), at: CastFixture.now) }
+        let router = buildRouter(state: fixture.server.state, resources: fixture.server.resources, reader: fixture.server.reader, userData: services)
+        try await Application(router: router).test(.router) { client in
+            // Another send holds the queue, so that both wait as Eli is taken out by the store alone, which looks for none.
+            let letGo = Runs()
+            _ = try await fixture.jobs.submit(.zoteroSend, subject: "frus1961-63v06/d1", requestedBy: "otis", id: nil) { job in
+                while letGo.value == 0 {
+                    try await job.checkpoint()
+                    try await Task.sleep(for: .milliseconds(10))
+                }
+                return nil
+            }
+            var sends: [String] = []
+            for person in ["eli", "vida"] {
+                let asked = try await fixture.ask(client, person, .post, "/api/v1/spaces/\(cuba)/volumes/frus1961-63v06/documents/d1/zotero")
+                #expect(asked.status == .accepted, "\(String(buffer: asked.body))")
+                sends.append(try #require(try decode(ZoteroSendState.self, asked).job).id)
+            }
+            try fixture.store.removeMember("eli", from: cuba)
+            letGo.add()
+            await fixture.jobs.waitUntilIdle()
+            let (elis, vidas) = (await fixture.jobs.job(sends[0]), await fixture.jobs.job(sends[1]))
+            #expect(elis?.state == .cancelled && vidas?.state == .succeeded, "\(String(describing: vidas?.error))")
+        }
+        #expect(library.items.count == 1, "Vida's alone: \(library.log)")
+    }
+
+    /// A send to Zotero from the team's space takes its records to its sender's own library, so a member's stops, waiting or
+    /// running, as they are taken out or leave; another member's of the team, and their own from another space, go on.
     @Test(.timeLimit(.minutes(2))) func aMembersSendsFromTheTeamStopAsTheyGo() async throws {
         let fixture = try await CastFixture(.sqlite)
         defer { withExtendedLifetime(fixture) {} }
@@ -376,7 +541,8 @@ import Testing
             #expect(waiting.status == .conflict && problemCode(waiting) == "IMPORT_IN_PROGRESS", "\(String(buffer: waiting.body))")
             let unerased = try await Self.erasure(fixture, client, cuba)
             #expect(unerased.status == .conflict && problemCode(unerased) == "IMPORT_IN_PROGRESS", "\(String(buffer: unerased.body))")
-            #expect(try decode(APIProblem.Body.self, unerased).detail == "An import into the team is queued or running: erase the team's records once it has ended.")
+            #expect(try decode(APIProblem.Body.self, unerased).detail
+                == "An import into the team, or another erasure of its records, is under way: erase the team's records once it has ended.")
             ownSent.finish()
             held.finish()
             await fixture.jobs.waitUntilIdle()

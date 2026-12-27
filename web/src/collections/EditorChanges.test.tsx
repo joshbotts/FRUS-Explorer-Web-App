@@ -443,6 +443,43 @@ describe('the collection editor', () => {
     );
   });
 
+  it('shows a note block’s text as it was typed until it is saved, though it was refused, and opens its editor on it again (S39c)', async () => {
+    fake.unreadable = true;
+    let refused = true;
+    let prose = entry({ id: 'E3', kind: 'prose', text: 'Read these together.' });
+    server({
+      [path]: () => detail({ entries: [prose] }),
+      [`PATCH ${path}/entries/E3`]: (_url: URL, init?: RequestInit) => {
+        if (refused) return new ProblemAnswer(503, 'STORE_BUSY', 'The store is busy.');
+        prose = { ...prose, text: sent(init).body.text as string };
+        return detail({ entries: [prose] });
+      },
+    });
+    const { client } = renderAt(`/collections/${berlinId}`);
+    const edit = async () => userEvent.click(await screen.findByRole('button', { name: 'Edit: Note block' }));
+    const atRest = () => document.querySelector<HTMLElement>('.prose-text');
+    await edit();
+    await userEvent.type(await screen.findByRole('textbox', { name: 'Note block' }), ' Then the reply.');
+    await userEvent.click(screen.getByRole('button', { name: 'Done' }));
+    expect([atRest()!.textContent, atRest()!.dataset['unsaved']]).toEqual(['Read these together. Then the reply.', 'true']);
+    expect(await screen.findByText('The store is busy.')).toBeTruthy();
+    expect(atRest()!.textContent).toBe('Read these together. Then the reply.');
+
+    refused = false;
+    await edit();
+    const plain = (await screen.findByRole('textbox', { name: 'Note block' })) as HTMLTextAreaElement;
+    expect(plain.value).toBe('Read these together. Then the reply.');
+    await userEvent.type(plain, ' At last.');
+    await userEvent.click(screen.getByRole('button', { name: 'Done' }));
+    await waitFor(() => expect(atRest()!.dataset['unsaved']).toBe('false'));
+    expect(atRest()!.textContent).toBe('Read these together. Then the reply. At last.');
+    expect(screen.queryByText('The store is busy.')).toBeNull();
+    // Someone else's change of it then shows, as it did before.
+    prose = { ...prose, text: 'Read this one first.' };
+    await client.invalidateQueries({ queryKey: ['collection'] });
+    await waitFor(() => expect(atRest()!.textContent).toBe('Read this one first.'));
+  });
+
   it('asks before a note block goes with text the server has not yet answered for, reading it as typed (FRUS-Explorer#1941)', async () => {
     fake.unreadable = true;
     const prose = entry({ id: 'E3', kind: 'prose', text: '' });

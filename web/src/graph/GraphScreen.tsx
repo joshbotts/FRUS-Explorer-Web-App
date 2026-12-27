@@ -319,20 +319,22 @@ export function GraphScreen() {
   /** The Save As menu chosen from, the toolbar's or the reference list's, where the keyboard goes as a save's dialog closes. */
   const opener = useRef('graph-save');
   const saving = useCaptureSave(() => document.querySelector<HTMLElement>(`.${opener.current} > button`)?.focus(), key);
-  const saves: GraphSaves | undefined = editor ? {
-    enabled: graph.data !== undefined && !graph.isPlaceholderData && graph.data.nodes.length > 0 && !saving.busy && !preparingVisit,
-    saveAsWorkingCorpus(from) {
-      opener.current = from;
-      void saving.ask({
-        question: () => graphCorpusQuestion(volumeId, documentId, ask),
-        save: () => saveGraphCorpus(editor, volumeId, documentId, ask),
-      });
-    },
-    addToArchivesVisit(from) {
-      opener.current = from;
-      void addToArchivesVisit();
-    },
-  } : undefined;
+  const saves: GraphSaves | undefined = editor
+    ? {
+        enabled: graph.data !== undefined && !graph.isPlaceholderData && graph.data.nodes.length > 0 && !saving.busy && !preparingVisit,
+        saveAsWorkingCorpus(from) {
+          opener.current = from;
+          void saving.ask({
+            question: () => graphCorpusQuestion(volumeId, documentId, ask),
+            save: () => saveGraphCorpus(editor, volumeId, documentId, ask),
+          });
+        },
+        addToArchivesVisit(from) {
+          opener.current = from;
+          void addToArchivesVisit();
+        },
+      }
+    : undefined;
 
   /**
    * Archives Visit… (`addToArchivesVisit()`): the plan picker over every document the graph holds as drawn, as its seeds
@@ -417,7 +419,7 @@ export function GraphScreen() {
         />
       )}
       {/* What a save did, or why there was nothing to save, as the app's toast says it. */}
-      {saving.view}
+      {editor && saving.view}
       {visit && editor && (
         <PlanPicker
           editor={editor}

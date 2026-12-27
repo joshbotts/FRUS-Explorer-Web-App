@@ -26,6 +26,12 @@ export function RoleChoice<Role extends string>({
 }) {
   const [chosen, setChosen] = useState<Role | null>(null);
   const [busy, setBusy] = useState(false);
+  // Someone else has given them another role: what was chosen was chosen over the one the menu showed then.
+  const [shown, setShown] = useState(role);
+  if (shown !== role) {
+    setShown(role);
+    setChosen(null);
+  }
   const area = useRef<HTMLSpanElement>(null);
   const button = useRef<HTMLButtonElement>(null);
 

@@ -456,7 +456,8 @@ export function LassoCard({
       </div>
       {capture.regionNames.length > 0 && <p className="semantic-card-region">{capture.regionNames.join(' · ')}</p>}
       {!empty && <ProvenanceChip source="appModel" />}
-      {capture.stopsIn !== undefined && (
+      {/* What a save would hold, for a reader who may save it. */}
+      {onSave && capture.stopsIn !== undefined && (
         <p className="semantic-card-absent">{onePeriod(words.lasso.truncated(capture.kept, capture.total, capture.stopsIn))}</p>
       )}
       {empty ? (

@@ -23,6 +23,7 @@ import { useNotePage } from '../shell/notePage';
 import { useVersionRead } from '../shell/recordChanged';
 import { useEditorClient } from '../shell/role';
 import { whose } from '../shell/space';
+import { useDraft } from '../shell/unsaved';
 import { useDocumentTitle } from '../shell/useDocumentTitle';
 import { BrowseAxes } from './BrowseAxes';
 import { Breadcrumb } from './Breadcrumb';
@@ -144,7 +145,7 @@ export function ScopeScreen() {
   const catalogue = new Map((volumes.data?.items ?? []).map((volume) => [volume.volumeId, volume]));
   // `ScopeAxis.spec`: its members the catalogue lists, in the scope's own order.
   const listed = (scope?.volumeIds ?? []).map((id) => catalogue.get(id)).filter((volume): volume is Volume => volume !== undefined);
-  const missing = (scope?.volumeIds.length ?? 0) - listed.length;
+  const unlisted = (scope?.volumeIds ?? []).filter((id) => !catalogue.has(id));
   return (
     <section className="screen browse scope">
       <Breadcrumb crumbs={[{ label: scopesTitle, axis: 'scopes' }]} current={title} />
@@ -161,7 +162,9 @@ export function ScopeScreen() {
         <>
           <p className="note">
             {copy.scopes.drillCaption(listed.length)}
-            {missing > 0 && <> {copy.scopes.drillMissing(missing)}</>}
+            {unlisted.length > 0 && <> {copy.scopes.drillMissing(unlisted.length)}</>}
+            {/* Which they are is said in the editor, for those who have it. */}
+            {!editor && unlisted.length > 0 && <> {copy.spaces.viewer.unlisted(unlisted)}</>}
           </p>
           {editor && (
             <div className="manage">
@@ -200,7 +203,8 @@ function ScopeEditor({ editor, scopeId }: { editor: EditorClient; scopeId: strin
   const volumes = useQuery(volumesQuery);
   useDocumentTitle(copy.scopes.editTitle);
   useHeadingReady(!pending);
-  const [name, setName] = useState<string | null>(null);
+  // The scope's name, until the reader types one of their own, which stands until it is saved.
+  const { draft: shownName, unsaved, type, taken } = useDraft(scope?.name ?? '');
   // The members as the editor last set them, which the page shows at once while the server takes them;
   // until the first edit, the scope's.
   const [members, setMembers] = useState<string[] | null>(null);
@@ -214,7 +218,6 @@ function ScopeEditor({ editor, scopeId }: { editor: EditorClient; scopeId: strin
   // in their order.
   const sending = useRef<Promise<void>>(Promise.resolve());
   const catalogue = new Map((volumes.data?.items ?? []).map((volume) => [volume.volumeId, volume]));
-  const shownName = name ?? scope?.name ?? '';
   const shownMembers = members ?? scope?.volumeIds ?? [];
   // The version of the scope the editor's name and members were read from, which each change names (S38d): the scope's
   // while the editor shows what it holds, kept while it shows a name or members of its own, so that a change made over
@@ -240,6 +243,7 @@ function ScopeEditor({ editor, scopeId }: { editor: EditorClient; scopeId: strin
     sending.current = sending.current.then(async () => {
       try {
         await editScope(editor, id, fields, version);
+        if (fields.name !== undefined) taken(fields.name);
       } catch (error) {
         if (fields.name !== undefined) keptName.current = fields.name;
         refused(error);
@@ -252,13 +256,15 @@ function ScopeEditor({ editor, scopeId }: { editor: EditorClient; scopeId: strin
 
   /** The name as typed, written when the field is left, as the editor's binding writes it. */
   function commitName() {
-    if (name !== null && scope && name !== scope.name) edit({ name });
+    if (!unsaved || !scope) return;
+    if (shownName !== scope.name) edit({ name: shownName });
+    else taken(shownName);
   }
   useSentOnLeaving(
     () => {
-      if (name !== sentName.current) commitName();
+      if (shownName !== sentName.current) commitName();
     },
-    () => name !== null && keptName.current === name,
+    () => keptName.current === shownName,
   );
 
   /** The members as one sorted set, as the editor writes them. */
@@ -299,10 +305,10 @@ function ScopeEditor({ editor, scopeId }: { editor: EditorClient; scopeId: strin
               ref={nameField}
               type="text"
               value={shownName}
-              data-unsaved={shownName !== scope.name}
+              data-unsaved={unsaved}
               aria-label={copy.scopes.nameHeader}
               placeholder={copy.scopes.namePrompt}
-              onChange={(event) => setName(event.target.value)}
+              onChange={(event) => type(event.target.value)}
               onBlur={commitName}
               onKeyDown={(event) => {
                 if (event.key === 'Enter') commitName();
@@ -313,7 +319,7 @@ function ScopeEditor({ editor, scopeId }: { editor: EditorClient; scopeId: strin
                 type="button"
                 aria-label={copy.scopes.clearName}
                 onClick={() => {
-                  setName('');
+                  type('');
                   edit({ name: '' });
                   nameField.current?.focus();
                 }}

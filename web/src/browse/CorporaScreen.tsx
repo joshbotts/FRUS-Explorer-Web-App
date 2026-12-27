@@ -496,7 +496,7 @@ function DeleteCorpusDialog({
       <h2 id={headingId} tabIndex={-1}>
         {copy.corpora.deleteTitle(corpusName(corpus))}
       </h2>
-      <p id={messageId}>{copy.corpora.deleteMessage}</p>
+      <p id={messageId}>{whose(copy.corpora.deleteMessage, copy.spaces.teams.corpusDeleteMessage)}</p>
       {failure && (
         <p className="error" role="alert">
           {failure}

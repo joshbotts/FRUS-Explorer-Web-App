@@ -229,7 +229,7 @@ export function ChronologyScreen() {
               <MenuButton
                 label={words.rangeMenu}
                 className="range-menu"
-                hint={words.rangeMenuHelp}
+                hint={editor ? words.rangeMenuHelp : copy.spaces.viewer.rangeMenuHelp}
                 disabled={loaded.isPlaceholderData}
                 entries={[
                   {
@@ -270,7 +270,7 @@ export function ChronologyScreen() {
             </div>
           )}
           {/* What the save did, or why there was nothing to ask, as the app's toast says it. */}
-          {saving.view}
+          {editor && saving.view}
           {exportError && (
             <div className="analytics-alert" role="alert">
               <strong>{exportWords.exportFailed}</strong> {exportError}

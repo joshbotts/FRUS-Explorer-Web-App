@@ -190,6 +190,18 @@ describe('Chronology’s This Range (L56)', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(within(dialog).getByRole('alert').textContent).toBe('The working corpus could not be saved.'));
     expect(requests(fetch, 'POST', '/api/v1/me/working-corpora/chronology')).toHaveLength(2);
+    // But a refusal for what the reader is, which trying again won't change, says so (S39c), in the question and in its place.
+    const only = 'This needs an editor.';
+    saved = new ProblemAnswer(403, 'ROLE_REQUIRED', only);
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(within(dialog).getByRole('alert').textContent).toBe(only));
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    asked = saved;
+    await user.click((await openRangeMenu(user)).getByRole('menuitem', { name: 'Save as Working Corpus…' }));
+    await waitFor(() => expect(outcome()).toBe(only));
+    asked = new ProblemAnswer(500, 'INTERNAL', 'The store failed.');
+    await user.click((await openRangeMenu(user)).getByRole('menuitem', { name: 'Save as Working Corpus…' }));
+    await waitFor(() => expect(outcome()).toBe('The working corpus could not be saved.'));
   });
 
   it('offers the hand-offs alone on a server that keeps no user data', async () => {

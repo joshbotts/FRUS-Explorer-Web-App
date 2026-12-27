@@ -9,7 +9,9 @@
 // to Research and Search. The app's Collections section waits for a row that brings it, and its weighting for a row of
 // its own. Plan a Visit (PLAN's S30d), its button, follows the tiles where that section would begin: it opens the
 // project's plan, or makes one from the project's engaged documents, and is offered with either. A viewer of a team (S39c)
-// reads the question, the subjects and the tags, opens a plan the project has, and changes none of it.
+// reads the question, the subjects and the tags, opens a plan the project has, and changes none of it. In a team's space the
+// page has nothing of its members' histories, each of which is its reader's own: neither the tiles that count what was read
+// and searched, nor those lists of Recent Activity's.
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getRouteApi, Link, useNavigate } from '@tanstack/react-router';
 import { useId, useRef, useState } from 'react';
@@ -29,7 +31,8 @@ import { Modal } from '../shell/Modal';
 import { useNotePage } from '../shell/notePage';
 import { changedRecordOf, useVersionRead } from '../shell/recordChanged';
 import { useEditorClient } from '../shell/role';
-import { whose } from '../shell/space';
+import { useSpace, whose } from '../shell/space';
+import { useDraft } from '../shell/unsaved';
 import { useDocumentTitle } from '../shell/useDocumentTitle';
 import { FocusSubjects } from './FocusSubjects';
 import { ProjectReach } from './ProjectReach';
@@ -95,6 +98,7 @@ export function ProjectHomeScreen() {
 }
 
 function Workspace({ home, onFailure }: { home: ProjectHome; onFailure: () => void }) {
+  const team = useSpace();
   const editor = useEditorClient();
   const project = home.project;
   const dateFocus = dateFocusText(project);
@@ -103,14 +107,24 @@ function Workspace({ home, onFailure }: { home: ProjectHome; onFailure: () => vo
       {editor ? (
         <Question editor={editor} projectId={project.id} question={project.researchQuestion ?? ''} version={project.version?.number} />
       ) : (
-        project.researchQuestion && <p className="research-question-text">{project.researchQuestion}</p>
+        project.researchQuestion && (
+          <p className="research-question-text">
+            <span className="visually-hidden">{copy.projects.questionField}: </span>
+            {project.researchQuestion}
+          </p>
+        )
       )}
       {dateFocus && <p className="date-focus">{dateFocus}</p>}
       <ul className="stat-tiles" aria-label={copy.projectHome.title}>
         <Tile label={copy.projectHome.statCollections} value={home.counts.collections} />
         <Tile label={copy.projectHome.statNotes} value={home.counts.notes} />
-        <Tile label={copy.projectHome.statVisited} value={home.counts.documentsVisited} />
-        <Tile label={copy.projectHome.statSearches} value={home.counts.searches} />
+        {/* A history is its reader's own, and is filed under no project of a team's (S38c). */}
+        {!team && (
+          <>
+            <Tile label={copy.projectHome.statVisited} value={home.counts.documentsVisited} />
+            <Tile label={copy.projectHome.statSearches} value={home.counts.searches} />
+          </>
+        )}
         {home.coverage.map((tile) => (
           <li key={tile.corpusId} className="tile coverage" aria-label={`${tile.corpusName}: ${tile.description}`}>
             <span className="tile-label">{tile.corpusName}</span>
@@ -195,20 +209,25 @@ function Tile({ label, value }: { label: string; value: number }) {
   );
 }
 
-/** The research question, saved as it is typed, as the app saves each edit, trimmed, and none when empty. */
+const sameQuestion = (one: string, other: string) => trimmedQuestion(one) === trimmedQuestion(other);
+
+/**
+ * The research question, saved as it is typed, as the app saves each edit, trimmed, and none when empty. The project's as it is
+ * read again, once someone else in the team has changed it, unless words typed over it are still to be saved.
+ */
 function Question({ editor, projectId, question, version }: { editor: EditorClient; projectId: string; question: string; version?: number }) {
-  const [draft, setDraft] = useState(question);
+  const { draft, unsaved, type, taken: noteTaken } = useDraft(question, sameQuestion);
   // The version of the project the words were read from, which their save names (S38d): the project's while the field
   // shows its question, kept while it shows words of its own, so that words typed over another window's question are
   // refused; then the refusal's, once the question as it now stands has been said.
-  const [read, refused] = useVersionRead(version, trimmedQuestion(draft) === trimmedQuestion(question));
+  const [read, refused] = useVersionRead(version, sameQuestion(draft, question));
   const [failure, setFailure] = useState<string | null>(null);
   // Refused because the project changed after the page read it (S38d): what was typed waits for the reader's next
   // keystroke, a leave sending nothing, and the question as it now stands is said under it.
   const [stale, setStale] = useState(false);
   const nowReadsId = useId();
-  const nowReads = stale && trimmedQuestion(question) !== trimmedQuestion(draft);
-  /** The question last sent, which may be on its way, and the one the last save that succeeded left the project. */
+  const nowReads = stale && !sameQuestion(question, draft);
+  /** The question last sent, which may be on its way, and the one the last save that succeeded left the project; the project's, as the typing begins. */
   const saved = useRef(trimmedQuestion(question));
   const taken = useRef(trimmedQuestion(question));
   const timer = useRef<number | undefined>(undefined);
@@ -216,12 +235,20 @@ function Question({ editor, projectId, question, version }: { editor: EditorClie
   async function commit(text: string) {
     window.clearTimeout(timer.current);
     const trimmed = trimmedQuestion(text);
-    if (trimmed === saved.current) return;
+    if (trimmed === saved.current) {
+      // The project's again, or on its way to it.
+      if (trimmed === taken.current) {
+        noteTaken(text);
+        setFailure(null);
+      }
+      return;
+    }
     saved.current = trimmed;
     try {
       setFailure(null);
       await updateProject(editor, projectId, { researchQuestion: trimmed }, read);
       taken.current = trimmed;
+      noteTaken(text);
     } catch (error) {
       // Not saved, so the next commit of the same words tries again.
       if (saved.current === trimmed) saved.current = taken.current;
@@ -233,9 +260,9 @@ function Question({ editor, projectId, question, version }: { editor: EditorClie
   }
   useSentOnLeaving(
     () => {
-      if (!stale) void commit(draft);
+      if (unsaved && !stale) void commit(draft);
     },
-    () => trimmedQuestion(draft) !== saved.current,
+    () => unsaved && trimmedQuestion(draft) !== saved.current,
   );
 
   return (
@@ -246,16 +273,17 @@ function Question({ editor, projectId, question, version }: { editor: EditorClie
         placeholder={copy.projectHome.questionPlaceholder}
         aria-label={copy.projects.questionField}
         aria-describedby={nowReads ? nowReadsId : undefined}
-        data-unsaved={trimmedQuestion(draft) !== trimmedQuestion(question)}
+        data-unsaved={unsaved}
         onChange={(event) => {
           const text = event.target.value;
-          setDraft(text);
+          if (!unsaved) saved.current = taken.current = trimmedQuestion(question);
+          type(text);
           setStale(false);
           window.clearTimeout(timer.current);
           timer.current = window.setTimeout(() => void commit(text), questionPause);
         }}
         onBlur={() => {
-          if (!stale) void commit(draft);
+          if (unsaved && !stale) void commit(draft);
         }}
       />
       {failure && (
@@ -510,13 +538,14 @@ function Leads({ home, onFailure }: { home: ProjectHome; onFailure: () => void }
 }
 
 function Recent({ home }: { home: ProjectHome }) {
-  const editor = useEditorClient();
+  const team = useSpace();
   const headingId = useId();
   return (
     <section className="recent" aria-labelledby={headingId}>
       <h2 id={headingId}>{copy.projectHome.recentTitle}</h2>
-      {home.isEmpty ? (
-        <p className="note">{editor ? copy.projectHome.recentEmpty : copy.spaces.viewer.noActivity}</p>
+      {/* In a team's, its notes are all there can be. */}
+      {(team ? home.recentNotes.length === 0 : home.isEmpty) ? (
+        <p className="note">{whose(copy.projectHome.recentEmpty, copy.spaces.teams.recentEmpty)}</p>
       ) : (
         <>
           {home.recentVisits.length > 0 && (

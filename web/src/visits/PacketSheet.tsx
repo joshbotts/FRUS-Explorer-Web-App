@@ -19,6 +19,7 @@ import { closeAtOnce, Modal } from '../shell/Modal';
 import { changedRecordOf, useVersionRead } from '../shell/recordChanged';
 import { saveFile } from '../shell/saveFile';
 import { whose } from '../shell/space';
+import { useUnsaved } from '../shell/unsaved';
 import { showsSeededCaption, topicIsUncommitted } from './visitRules';
 
 const words = copy.visits;
@@ -50,6 +51,7 @@ export function PacketSheet({ editor, plan, onClose }: { editor: EditorClient | 
    * never on a packet's answer, which may be older; a live draft is never replaced by one.
    */
   const [draft, setDraft] = useState(plan.inquiryText ?? '');
+  const { unsaved, typed: noteTyped, taken } = useUnsaved((one, other) => !topicIsUncommitted(one, other));
   /** The topic the plan holds, as the last save that succeeded left it, and the last one sent, which may be on its way. */
   const saved = useRef<string | null>(plan.inquiryText ?? null);
   const sent = useRef<string | null>(plan.inquiryText ?? null);
@@ -76,6 +78,7 @@ export function PacketSheet({ editor, plan, onClose }: { editor: EditorClient | 
       .then(
         () => {
           saved.current = text;
+          taken(text);
         },
         (error: unknown) => {
           sent.current = saved.current;
@@ -114,13 +117,17 @@ export function PacketSheet({ editor, plan, onClose }: { editor: EditorClient | 
   function commitTopic(text: string): Promise<unknown> {
     clearTimeout(pending.current);
     waiting.current = null;
-    if (!topicIsUncommitted(text, sent.current)) return chain.current;
+    if (!topicIsUncommitted(text, sent.current)) {
+      if (!topicIsUncommitted(text, saved.current)) taken(text);
+      return chain.current;
+    }
     return saveTopic(text);
   }
 
   /** `scheduleTopicRender()`: saved half a second after typing stops. */
   function typed(text: string) {
     setDraft(text);
+    noteTyped(text);
     setStale(false);
     clearTimeout(pending.current);
     waiting.current = text;
@@ -200,7 +207,7 @@ export function PacketSheet({ editor, plan, onClose }: { editor: EditorClient | 
       ) : !ready ? (
         <div className="empty">
           <h3>{data.unavailable === 'indexUnavailable' ? words.packetNoIndexTitle : words.packetEmptyTitle}</h3>
-          <p>{data.unavailable === 'indexUnavailable' ? words.packetNoIndex : words.packetEmpty}</p>
+          <p>{data.unavailable === 'indexUnavailable' ? words.packetNoIndex : editor ? words.packetEmpty : copy.spaces.viewer.packetEmpty}</p>
         </div>
       ) : (
         <div className="packet-body" aria-busy={packet.isFetching}>
@@ -215,7 +222,7 @@ export function PacketSheet({ editor, plan, onClose }: { editor: EditorClient | 
                 aria-describedby={captionId}
                 placeholder={data.topicPlaceholder}
                 value={draft}
-                data-unsaved={topicIsUncommitted(draft, plan.inquiryText)}
+                data-unsaved={unsaved}
                 onChange={(event) => typed(event.target.value)}
               />
               <p id={captionId} className="note">

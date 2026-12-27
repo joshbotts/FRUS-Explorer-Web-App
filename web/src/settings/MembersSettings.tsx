@@ -2,11 +2,12 @@
 // member sees. Its managers add someone there, set a member's role and take one out, after a question; and any member can leave,
 // after one. A team always has a manager, so its only one has neither another role to choose nor a way out, and is told why. What
 // each change did is said in a status line, and a refusal in an alert, both always on the page; a change of the reader's own role
-// is said over every screen, which it changes (TeamPages.tsx), and their leaving in place of them. What else a manager does for
-// the team, the export and the import of its research and its erasure, is in Settings ▸ Data, to which a line leads.
+// is said over every screen, which it changes (TeamPages.tsx), and their leaving in place of them. The list is read again after a
+// refusal, for another manager may have changed it, and every minute. What else a manager does for the team, the export and the
+// import of its research and its erasure, is in Settings ▸ Data, to which a line leads.
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
-import { type FormEvent, useId, useRef, useState } from 'react';
+import { type FormEvent, useEffect, useEffectEvent, useId, useRef, useState } from 'react';
 import { errorMessage } from '../api/client';
 import type { ManagerClient } from '../api/roles';
 import type { SpaceRole } from '../api/spaces';
@@ -17,7 +18,7 @@ import { focusAfterRequest, useKeptFocus } from '../shell/focus';
 import { useHeadingReady } from '../shell/headingFocus';
 import { HeldButton } from '../shell/HeldButton';
 import { closeAtOnce, Modal } from '../shell/Modal';
-import { useManagerClient } from '../shell/role';
+import { useManagerClient, useRole } from '../shell/role';
 import { RoleChoice } from '../shell/RoleChoice';
 import { useDocumentTitle } from '../shell/useDocumentTitle';
 import { SettingsPanes } from './SettingsPanes';
@@ -29,14 +30,22 @@ type Feedback = { kind: 'done' | 'failed'; message: string } | null;
 
 /** A member as the lists name them. */
 const named = (member: TeamMember) => copy.admin.teams.named(member.displayName, member.id);
+/** Whether they are a manager who can sign in, as the server counts the managers a team always has one of. */
+const runsIt = ({ role, disabled }: TeamMember) => role === 'manager' && !disabled;
 
 export function MembersSettingsScreen() {
   const me = useQuery(meQuery);
   const team = useQuery(teamQuery);
   const manager = useManagerClient();
+  const role = useRole();
   const [feedback, setFeedback] = useState<Feedback>(null);
   useDocumentTitle(words.title);
   useHeadingReady(!team.isPending);
+  // The reader's own role, once it has changed, is in the list too.
+  const follow = useEffectEvent(() => {
+    if (team.data && team.data.role !== role) void team.refetch();
+  });
+  useEffect(() => follow(), [role]);
 
   let body;
   if (!team.data || !me.data) {
@@ -51,7 +60,8 @@ export function MembersSettingsScreen() {
   } else {
     const { members } = team.data;
     const reader = me.data.userId;
-    const isOnly = members.every(({ id, role }) => (id === reader) === (role === 'manager'));
+    const others = members.filter(({ id }) => id !== reader);
+    const isOnly = members.length > others.length && !others.some(runsIt) && members.some((member) => member.id === reader && runsIt(member));
     body = (
       <>
         <p className="note">{words.roles}</p>
@@ -74,7 +84,7 @@ export function MembersSettingsScreen() {
             {words.data} <Link to="/settings/data">{words.toData}</Link>.
           </p>
         )}
-        <LeaveTeam name={team.data.name} isOnly={isOnly} />
+        <LeaveTeam name={team.data.name} isOnly={isOnly} othersDisabled={others.some((member) => member.role === 'manager')} />
       </>
     );
   }
@@ -119,7 +129,7 @@ function MemberTable({
   async function set(client: ManagerClient, member: TeamMember, role: SpaceRole) {
     onFeedback(null);
     try {
-      await setMember(client, member.id, role);
+      await setMember(client, member.id, role, member.role);
       // Of the reader's own, the page itself says so.
       if (member.id !== reader) onFeedback({ kind: 'done', message: words.roleSet(named(member), words.asRole[role]) });
     } catch (error) {
@@ -149,7 +159,7 @@ function MemberTable({
         <tbody>
           {team.members.map((member) => (
             <tr key={member.id}>
-              <th scope="row">{member.id === reader ? words.you(named(member)) : named(member)}</th>
+              <th scope="row">{member.id === reader ? words.you(named(member)) : member.disabled ? words.disabled(named(member)) : named(member)}</th>
               <td>
                 {manager && !(isOnly && member.id === reader) ? (
                   <RoleChoice
@@ -225,7 +235,7 @@ function AddMember({
     const typed = name.trim();
     if (busy || typed === '') return;
     onFeedback(null);
-    // The server would set their role, which the list is for: here it would be someone else's than was meant.
+    // The list is where their role is set. The server refuses one whom another manager has added since it was read.
     const already = members.find(({ id }) => id === typed);
     if (already) {
       setFailure(words.already(named(already)));
@@ -235,7 +245,7 @@ function AddMember({
     setBusy(true);
     setFailure(null);
     try {
-      const team = await setMember(manager, typed, role);
+      const team = await setMember(manager, typed, role, 'none');
       const added = team?.members.find(({ id }) => id === typed);
       setName('');
       setRole('viewer');
@@ -263,6 +273,7 @@ function AddMember({
             autoCapitalize="off"
             spellCheck={false}
             aria-describedby={`${fieldsId}-note`}
+            data-unsaved={name.trim() !== ''}
             onChange={(event) => {
               setName(event.target.value);
               setFailure(null);
@@ -295,17 +306,20 @@ function AddMember({
   );
 }
 
-/** Leave the Team, after a question; or, for its only manager, why there is no leaving. */
-function LeaveTeam({ name, isOnly }: { name: string; isOnly: boolean }) {
+/** Leave the Team, after a question; or, for its only manager, or the only one whose account isn't disabled, why there is no leaving. */
+function LeaveTeam({ name, isOnly, othersDisabled }: { name: string; isOnly: boolean; othersDisabled: boolean }) {
   const client = useQueryClient();
   const [asking, setAsking] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
   const headingId = useId();
   return (
     <section className="admin-add" aria-labelledby={headingId}>
-      <h2 id={headingId}>{words.leave}</h2>
+      <h2 ref={heading} id={headingId} tabIndex={-1}>
+        {words.leave}
+      </h2>
       {isOnly ? (
-        <p>{words.onlyManager}</p>
+        <p>{words.onlyManager(othersDisabled)}</p>
       ) : (
         <>
           <p>{words.leaveLead}</p>
@@ -323,7 +337,8 @@ function LeaveTeam({ name, isOnly }: { name: string; isOnly: boolean }) {
           act={() => leaveTeam(client)}
           onCancel={() => {
             closeAtOnce(() => setAsking(false));
-            button.current?.focus();
+            // The button has gone where a refusal had the members read again, and the reader is their only manager.
+            (button.current ?? heading.current)?.focus();
           }}
         />
       )}

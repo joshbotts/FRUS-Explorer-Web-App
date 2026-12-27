@@ -4,7 +4,7 @@
 // browser loads another space's page, and none of these has anything to wait for.
 import { type QueryClient, useQueryClient } from '@tanstack/react-query';
 import { Outlet, useRouterState } from '@tanstack/react-router';
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { sessionQuery } from '../api/auth';
 import { errorMessage } from '../api/client';
 import { readinessQuery } from '../api/endpoints';
@@ -12,13 +12,16 @@ import { type SpaceRole, spacesQuery, type TeamSpace } from '../api/spaces';
 import { hasLeft } from '../api/team';
 import { meQuery } from '../api/userData';
 import { copy } from '../copy';
-import { announce, sayNoMore } from './announce';
+import { sayNoMore } from './announce';
+import { askBeforeLeaving, closeSpace } from './closed';
 import { requestHeadingFocus } from './headingFocus';
 import { undrawn } from './leaving';
+import { Modal } from './Modal';
 import { useSettledRole } from './role';
 import { addressIn, samePageElsewhere, SpaceContext } from './space';
 import type { Standing } from './standing';
-import { unsavedWords } from './unsaved';
+import { forgetMemories } from './tabMemory';
+import { forgetWords, unsavedWords, wordsLeft } from './unsaved';
 import { useDocumentTitle } from './useDocumentTitle';
 
 const words = copy.spaces;
@@ -38,21 +41,41 @@ export function StandingScreen({ standing }: { standing: Standing }) {
   return standing.kind === 'team' ? <InTeam team={standing.team} /> : <Outlet />;
 }
 
+/** Whether the role in the team has changed while the page is open, and where that was said, with the words it kept from being saved. */
+interface Told {
+  role: SpaceRole;
+  at: { page: string; place: number } | null;
+  texts: string[];
+}
+
 /**
  * The screen in a team's space, by its reader's role there, and, once that has changed while the page is open, a line over it
- * that says so, for controls have come or gone. It stays until they go to another page.
+ * that says so, for controls have come or gone, with what they typed in a field that has gone and that wasn't saved for it. It
+ * stays until they go to another page; not where a page only an editor has gives way to the one a viewer reads, which takes its
+ * place in the browser's history.
  */
 function InTeam({ team }: { team: TeamSpace }) {
   const role = useSettledRole(team.role);
   const space = useMemo(() => ({ ...team, role }), [team, role]);
-  const pathname = useRouterState({ select: ({ location }) => location.pathname });
-  const [told, setTold] = useState<{ role: SpaceRole; at: string | null }>({ role, at: null });
-  if (told.role !== role) setTold({ role, at: pathname });
-  else if (told.at !== null && told.at !== pathname) setTold({ role, at: null });
+  const page = useRouterState({ select: ({ location }) => location.pathname });
+  const place = useRouterState({ select: ({ location }) => location.state.__TSR_index });
+  const [told, setTold] = useState<Told>({ role, at: null, texts: [] });
+  if (told.role !== role) setTold({ role, at: { page, place }, texts: wordsLeft() });
+  else if (told.at && (told.at.page !== page || told.at.place !== place)) {
+    const here = told.at.page === page || told.at.place === place;
+    setTold({ role, at: here ? { page, place } : null, texts: here ? told.texts : [] });
+  }
+  useEffect(() => {
+    if (told.texts.length > 0) forgetWords();
+  }, [told.texts]);
   return (
     <SpaceContext.Provider value={space}>
       {/* In the page from the first, so that what it comes to say is heard. */}
-      <div role="status">{told.at !== null && <p className="role-changed">{words.roleNow[role](team.name)}</p>}</div>
+      <div role="status">
+        {told.at !== null && <p className="role-changed">{words.roleNow[role](team.name)}</p>}
+        {told.texts.length > 0 && <p className="role-changed">{words.roleWords}</p>}
+      </div>
+      {told.texts.length > 0 && <KeptTexts key={told.role} texts={told.texts} />}
       <Outlet />
     </SpaceContext.Provider>
   );
@@ -102,27 +125,55 @@ function TeamsUnread({ error }: { error: unknown }) {
 /** What the page has read that isn't the team's: who is signed in, the teams they are in, and whether the server has an index. */
 const notTheTeams = new Set<unknown>([sessionQuery, meQuery, spacesQuery, readinessQuery].map(({ queryKey }) => queryKey[0]));
 
-/** Has the page hold nothing it read of the team, or said of it. */
+/** Has the page hold nothing it read of the team, kept of it or said of it. */
 function forgetTheTeam(client: QueryClient): void {
   client.removeQueries({ predicate: ({ queryKey }) => !notTheTeams.has(queryKey[0]) });
   client.getMutationCache().clear();
+  forgetMemories();
+  forgetWords();
   sayNoMore();
 }
 
 /**
  * In the place of any page of a team that is the reader's no longer, which showed the team's until now: that it is, and what
- * they were writing on it, to be copied, for it is saved nowhere, and the browser asks before the page goes with any of it.
+ * they were writing on it, to be copied, for it is saved nowhere.
  */
 function TeamGone({ team }: { team: TeamSpace }) {
   const client = useQueryClient();
   // Read as this is first drawn, when the screen whose place it takes is still on the page.
   const [texts] = useState(unsavedWords);
-  const [copied, setCopied] = useState<ReadonlySet<number>>(new Set());
   useDocumentTitle(words.goneTitle(team.name));
+  // Before what the screen does as it goes, which is to send what its fields still held.
+  useLayoutEffect(closeSpace, []);
   useEffect(() => {
     forgetTheTeam(client);
     requestHeadingFocus();
   }, [client]);
+  return (
+    <section className="screen team-gone">
+      <h1 tabIndex={-1}>{words.goneTitle(team.name)}</h1>
+      <p>{hasLeft(client) ? words.leftBody : words.goneBody}</p>
+      {texts.length > 0 && (
+        <>
+          <h2>{words.goneWords}</h2>
+          <p>{words.goneWordsBody}</p>
+          <KeptTexts texts={texts} />
+        </>
+      )}
+      <p>
+        <ToOwnSpace />
+      </p>
+    </section>
+  );
+}
+
+/**
+ * What the reader typed and nothing keeps, each text to be copied; while any isn't, the browser asks before it takes the page away,
+ * and the page before they sign out.
+ */
+function KeptTexts({ texts }: { texts: string[] }) {
+  const [copied, setCopied] = useState<ReadonlySet<number>>(new Set());
+  const [asked, setAsked] = useState<{ answer: (leave: boolean) => void } | null>(null);
   const keeps = copied.size < texts.length;
   useEffect(() => {
     if (!keeps) return;
@@ -132,30 +183,62 @@ function TeamGone({ team }: { team: TeamSpace }) {
       event.returnValue = '';
     };
     window.addEventListener('beforeunload', ask);
-    return () => window.removeEventListener('beforeunload', ask);
+    const release = askBeforeLeaving(() => new Promise((answer) => setAsked({ answer })));
+    return () => {
+      window.removeEventListener('beforeunload', ask);
+      release();
+    };
   }, [keeps]);
   return (
-    <section className="screen team-gone">
-      <h1 tabIndex={-1}>{words.goneTitle(team.name)}</h1>
-      <p>{hasLeft() ? words.leftBody : words.goneBody}</p>
-      {texts.length > 0 && (
-        <>
-          <h2>{words.goneWords}</h2>
-          <p>{words.goneWordsBody}</p>
-          {texts.map((text, index) => (
-            <KeptText
-              key={index}
-              name={words.goneText(index + 1, texts.length)}
-              text={text}
-              onCopied={() => setCopied((held) => new Set(held).add(index))}
-            />
-          ))}
-        </>
+    <>
+      {texts.map((text, index) => (
+        <KeptText
+          key={index}
+          name={words.goneText(index + 1, texts.length)}
+          text={text}
+          onCopied={() => setCopied((held) => new Set(held).add(index))}
+        />
+      ))}
+      {asked && (
+        <LeaveThem
+          onAnswer={(leave) => {
+            setAsked(null);
+            asked.answer(leave);
+          }}
+        />
       )}
-      <p>
-        <ToOwnSpace />
-      </p>
-    </section>
+    </>
+  );
+}
+
+/** The question before a sign-out that would take the words with it. */
+function LeaveThem({ onAnswer }: { onAnswer: (leave: boolean) => void }) {
+  const headingId = useId();
+  const messageId = useId();
+  const cancel = useRef<HTMLButtonElement>(null);
+  return (
+    <Modal
+      className="confirm"
+      role="alertdialog"
+      labelledBy={headingId}
+      describedBy={messageId}
+      initial={cancel}
+      onCancel={() => onAnswer(false)}
+      onClose={() => onAnswer(false)}
+    >
+      <h2 id={headingId} tabIndex={-1}>
+        {words.leaveWordsTitle}
+      </h2>
+      <p id={messageId}>{words.leaveWordsBody}</p>
+      <div className="actions">
+        <button ref={cancel} type="button" onClick={() => onAnswer(false)}>
+          {copy.admin.cancel}
+        </button>
+        <button type="button" className="destructive" onClick={() => onAnswer(true)}>
+          {copy.app.signOut}
+        </button>
+      </div>
+    </Modal>
   );
 }
 
@@ -170,7 +253,6 @@ function KeptText({ name, text, onCopied }: { name: string; text: string; onCopi
     try {
       await navigator.clipboard.writeText(text);
       setOutcome(copy.cite.copied);
-      announce(words.goneCopied(name));
       onCopied();
     } catch {
       // An insecure origin, or a browser that refuses: selected, to copy by hand.
@@ -183,12 +265,23 @@ function KeptText({ name, text, onCopied }: { name: string; text: string; onCopi
   return (
     <div className="kept-text">
       <label htmlFor={id}>{name}</label>
-      <textarea ref={field} id={id} readOnly value={text} rows={Math.min(12, text.split('\n').length + 2)} onCopy={onCopied} />
+      <textarea
+        ref={field}
+        id={id}
+        readOnly
+        value={text}
+        rows={Math.min(12, text.split('\n').length + 2)}
+        // By hand, once the whole of it is what was selected.
+        onCopy={({ currentTarget: { selectionStart, selectionEnd, value } }) => {
+          if (selectionStart === 0 && selectionEnd === value.length) onCopied();
+        }}
+      />
       <div className="actions">
         <button type="button" aria-label={words.goneCopy(name)} onClick={() => void copyIt()}>
           {words.copy}
         </button>
-        <span>{outcome}</span>
+        {/* In the page from the first, so that what it comes to say is heard. */}
+        <span role="status">{outcome}</span>
       </div>
     </div>
   );

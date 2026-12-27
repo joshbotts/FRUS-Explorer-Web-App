@@ -44,7 +44,7 @@ import { type SavedSearch, savedSearchesQuery } from '../api/searchSets';
 import type { CitationStyleName, NoteRun } from '../api/types';
 import { projectsQuery } from '../api/userData';
 import { copy } from '../copy';
-import { runsText } from '../editor/runs';
+import { readsAs, runsText } from '../editor/runs';
 import { MenuButton } from '../shell/MenuButton';
 import { closeAtOnce, Modal } from '../shell/Modal';
 import { useActiveProjectId } from '../shell/ProjectPicker';
@@ -105,7 +105,7 @@ export function SavedText({
   }, [focusOnShow]);
   const [text, setText] = useState(value);
   const [focused, setFocused] = useState(false);
-  const saver = useSaver(onSave, { version, shown: text === value });
+  const saver = useSaver(onSave, { version, shown: text === value, holds: (typed: string) => typed === value });
   if (!focused && !saver.pending && value !== text) setText(value);
   // What the record now holds, said with the field while a change of it waits, refused (S38d).
   const nowReads = saver.stale && value !== text;
@@ -225,7 +225,12 @@ export function CollectionSettings({ editor: client, detail, onClose }: { editor
   const introduction = useSaver(
     (body: { text: string; runs: NoteRun[] | null }, version: number | undefined) =>
       updateCollection(client, detail.id, { introductionText: body.text, introductionRuns: body.runs }, version),
-    { version: detail.version?.number, shown: (introductionTyped ?? introductionOpened) === (detail.introductionText ?? '') },
+    {
+      version: detail.version?.number,
+      shown: (introductionTyped ?? introductionOpened) === (detail.introductionText ?? ''),
+      holds: (body) =>
+        !detail.introductionFormattingKept && readsAs(body, { text: detail.introductionText ?? '', runs: detail.introductionRuns ?? null }),
+    },
   );
   // The step open under the rows, one at a time, as the Mac's popover opens a step in place; none, as the app's starts.
   const [openStep, setOpenStep] = useState<'documents' | 'apparatus' | null>(null);
@@ -1570,7 +1575,7 @@ function WordingField({
   const [focused, setFocused] = useState(false);
   const saver = useSaver(
     (value: string, read: number | undefined) => updateCollection(client, collectionId, { wording: { [label.label]: value } }, read),
-    { version, shown: text === (label.ownWord ?? '') },
+    { version, shown: text === (label.ownWord ?? ''), holds: (typed) => typed === (label.ownWord ?? '') },
   );
   if (!focused && !saver.pending && (label.ownWord ?? '') !== text) setText(label.ownWord ?? '');
   const words = copy.collectionSettings;

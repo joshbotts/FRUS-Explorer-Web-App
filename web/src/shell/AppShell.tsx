@@ -15,6 +15,7 @@ import { corpusQueryKeys, readinessQuery } from '../api/endpoints';
 import { meQuery } from '../api/userData';
 import { copy } from '../copy';
 import { type Appearance, useAppearance, useResolvedScheme } from '../settings/preferences';
+import { mayLeave } from './closed';
 import { caretBeforeFocus } from './focus';
 import { requestHeadingFocus } from './headingFocus';
 import { watchThePageGo } from './leaving';
@@ -77,8 +78,12 @@ export function AppShell() {
     [queryClient],
   );
 
-  /** Ends the session; the page stays as it is if the server could not be told, since its cookie would. */
+  /**
+   * Ends the session, once the reader has been asked where the page holds words of theirs that nothing keeps (S39c); the page
+   * stays as it is if the server could not be told, since its cookie would.
+   */
   async function leave() {
+    if (!(await mayLeave())) return;
     setSignOutFailed(false);
     try {
       await signOut();
@@ -189,7 +194,7 @@ export function AppShell() {
         </nav>
         {/* Before the projects, which are the space's. */}
         {entered && (teams.length > 0 || team) && <SpaceSwitcher here={team} teams={teams} />}
-        {inSpace && <ProjectPicker />}
+        {inSpace && <ProjectPicker viewer={team?.role === 'viewer'} />}
         <label className="appearance">
           {copy.appearance.label}{' '}
           <select value={appearance} onChange={(event) => setAppearance(event.target.value as Appearance)}>

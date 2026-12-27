@@ -21,7 +21,8 @@ export function useActiveProjectId(list: ProjectList | undefined): string | unde
   return pending ? (pending.projectId ?? undefined) : list?.activeProjectId;
 }
 
-export function ProjectPicker() {
+/** `viewer`, for one who only reads the team's projects, and manages none. */
+export function ProjectPicker({ viewer = false }: { viewer?: boolean }) {
   const client = useQueryClient();
   const me = useQuery(meQuery);
   const keepsUserData = me.data?.userData === true;
@@ -60,7 +61,7 @@ export function ProjectPicker() {
           {copy.projectPicker.home}
         </Link>
       )}
-      <Link to="/settings/projects">{copy.projectPicker.manage}</Link>
+      <Link to="/settings/projects">{viewer ? copy.spaces.viewer.projects : copy.projectPicker.manage}</Link>
       {failure && (
         <span className="error" role="alert">
           {failure}

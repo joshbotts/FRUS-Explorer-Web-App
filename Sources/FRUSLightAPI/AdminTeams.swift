@@ -24,6 +24,14 @@ public struct AdminTeamMember: Codable, Equatable, Sendable {
     public var displayName: String
     /// `viewer`, `editor` or `manager`.
     public var role: String
+    /// True for someone whose account an admin has disabled, who can't sign in, and absent for anyone else (PLAN's S39c).
+    public var disabled: Bool?
+}
+
+extension AdminTeamMember {
+    init(_ member: TeamMember) {
+        self.init(id: member.id, displayName: member.displayName, role: member.role.rawValue, disabled: member.isDisabled ? true : nil)
+    }
 }
 
 /// A team, as Administration ▸ Teams lists it.
@@ -170,7 +178,7 @@ enum AdminTeamRoutes {
 
     static func team(_ team: Team) -> AdminTeam {
         AdminTeam(id: team.id, name: team.name, createdAt: team.createdAt.map(UserStoreDate.text),
-                  members: team.members.map { AdminTeamMember(id: $0.id, displayName: $0.displayName, role: $0.role.rawValue) })
+                  members: team.members.map(AdminTeamMember.init))
     }
 
     /// The team a route names, by its id, which has no character a path's segment encodes.
@@ -203,6 +211,8 @@ enum AdminTeamRoutes {
         case .nameTaken: APIProblem(.conflict, code: "TEAM_EXISTS", detail: error.description)
         case .noSuchPerson, .notAMember, .noSuchMember: APIProblem(.badRequest, code: "INVALID_FIELD", detail: error.description)
         case .lastManager: APIProblem(.conflict, code: "LAST_MANAGER", detail: error.description)
+        // An admin's change names no one who asks, and says nothing of what a page showed.
+        case .notAManager, .memberChanged: APIProblem(.conflict, code: "MEMBER_CHANGED", detail: error.description)
         }
     }
 }

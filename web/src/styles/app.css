@@ -1391,6 +1391,8 @@ dialog.card {
   border-radius: 12px;
   background: var(--bg);
   color: var(--text);
+  /* A long name with no space in it, as an e-mail address, breaks where the line ends (PLAN's S39c). */
+  overflow-wrap: break-word;
 }
 
 dialog.card::backdrop {
@@ -5368,20 +5370,27 @@ button.highlight-color[aria-pressed='true'] {
   font-size: 1.25rem;
 }
 
-.admin-facts {
+.admin-facts,
+.settings-reading dl {
   display: grid;
   grid-template-columns: max-content minmax(0, 1fr);
   gap: 0.25rem 1rem;
   margin: 0;
 }
 
-.admin-facts dt {
+.admin-facts dt,
+.settings-reading dt {
   color: var(--text-secondary);
 }
 
-.admin-facts dd {
+.admin-facts dd,
+.settings-reading dd {
   margin: 0;
   overflow-wrap: anywhere;
+}
+
+.settings-reading .note {
+  margin: 0.25rem 0 0;
 }
 
 /* A table scrolls within its pane, never the page, so that a menu in it keeps the width of its words. */
@@ -5454,6 +5463,12 @@ button.highlight-color[aria-pressed='true'] {
 
 .admin-add {
   margin-top: 2rem;
+}
+
+/* What a change did, or why it was refused, which may name someone by a long name with no space in it (PLAN's S39c). */
+.admin-feedback,
+.admin-add .error {
+  overflow-wrap: anywhere;
 }
 
 .erase-holdings {

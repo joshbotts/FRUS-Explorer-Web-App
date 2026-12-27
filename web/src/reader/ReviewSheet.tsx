@@ -240,7 +240,7 @@ function Sections({
           {words.changeHeader}
         </h3>
         <p className={review.change.vanished ? 'error' : review.change.changeKind || review.change.highlightsStale ? 'review-change' : 'note'}>
-          {review.changeLine}
+          {review.change.vanished ? whose(review.changeLine, copy.spaces.teams.reviewVanished) : review.changeLine}
         </p>
         {review.change.foundInTEI && <p className="note">{words.foundInTEI}</p>}
         {editor && review.change.canMarkReviewed && (
@@ -343,30 +343,32 @@ function Sections({
       <section aria-labelledby={othersId} className="review-section">
         <h3 id={othersId}>{words.othersHeader}</h3>
         <p>{parts.length > 0 ? parts.join(' · ') : <span className="note">{words.othersNone}</span>}</p>
-        <ul className="review-links">
-          {others.notes.map((note) => (
-            <li key={note.id}>
-              <button type="button" data-note={note.id} onClick={() => onOpenNote(note.id)}>
-                {note.title ?? words.openNote}
-              </button>
-            </li>
-          ))}
-          {editor && (
-            <li>
-              <button type="button" data-edit-tags onClick={onEditTags}>
-                {words.editTags}
-              </button>
-            </li>
-          )}
-          {/* One row a plan the document seeds: the editor takes a whole plan, so the row promises only to open it. */}
-          {others.plans.map((plan) => (
-            <li key={plan.id}>
-              <Link to="/visits/$planId" params={{ planId: plan.id }}>
-                {words.openPlan(plan.name)}
-              </Link>
-            </li>
-          ))}
-        </ul>
+        {(editor || others.notes.length > 0 || others.plans.length > 0) && (
+          <ul className="review-links">
+            {others.notes.map((note) => (
+              <li key={note.id}>
+                <button type="button" data-note={note.id} onClick={() => onOpenNote(note.id)}>
+                  {note.title ?? words.openNote}
+                </button>
+              </li>
+            ))}
+            {editor && (
+              <li>
+                <button type="button" data-edit-tags onClick={onEditTags}>
+                  {words.editTags}
+                </button>
+              </li>
+            )}
+            {/* One row a plan the document seeds: the editor takes a whole plan, so the row promises only to open it. */}
+            {others.plans.map((plan) => (
+              <li key={plan.id}>
+                <Link to="/visits/$planId" params={{ planId: plan.id }}>
+                  {words.openPlan(plan.name)}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
         <p className="note">{words.othersFooter}</p>
       </section>
       {removing && editor && (

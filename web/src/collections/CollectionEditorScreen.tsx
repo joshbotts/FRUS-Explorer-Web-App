@@ -69,6 +69,7 @@ import {
 } from './collectionRules';
 import { EntryInspector } from './EntryInspector';
 import { SameSettingsSheet } from './SameSettingsSheet';
+import { SettingsReading } from './SettingsReading';
 import {
   DocumentRow,
   ExcerptRow,
@@ -555,6 +556,7 @@ function Editor({ detail }: { detail: CollectionDetail }) {
                 <p className="note">{copy.collectionEditor.addDocumentsFooter}</p>
               </div>
             )}
+            {!editor && <SettingsReading detail={detail} />}
           </div>
         )}
         {(!narrow || pane === 'preview') && (

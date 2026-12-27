@@ -130,6 +130,8 @@ export interface AdminTeamMember {
   id: string;
   displayName: string;
   role: TeamRole;
+  /** Whether their account is disabled (S39c), who can't sign in, and so isn't the manager a team always has; absent otherwise. */
+  disabled?: boolean;
 }
 
 /** A team, as the Teams list shows it: its id, `team-` and a UUID, its name and its members, by name. */
@@ -322,10 +324,13 @@ export async function eraseResearch(client: QueryClient, counted: ResearchHoldin
   return erased;
 }
 
-/** After a change of a team's, or of who is in it (S39c), the switcher's list too, since whoever made it may be in the team (S39a). */
+/**
+ * After a change of a team's, or of who is in it (S39c), the switcher's list too, since whoever made it may be in the team (S39a),
+ * and the team's own page with its members. An answer on its way, asked for before the change, gives way to the one asked for now.
+ */
 export function teamsChanged(client: QueryClient) {
   changed(client);
-  void client.invalidateQueries({ queryKey: spacesQuery.queryKey });
+  for (const queryKey of [spacesQuery.queryKey, ['team']]) void client.invalidateQueries({ queryKey });
 }
 
 /** Makes a team named `name`, with `manager` its first manager (S38b). */

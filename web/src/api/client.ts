@@ -116,6 +116,15 @@ export function errorMessage(error: unknown): string {
 }
 
 /**
+ * What a failed request says on a screen that has words of its own for any failure, the app's `words`: a refusal for what the reader
+ * is in the team, its viewer or in it no more, says that in their place (S39c), and so does one of the screen's own, `code`.
+ */
+export function failureMessage(error: unknown, words: string, code: string): string {
+  const said = error instanceof ApiError && error.code !== undefined && [code, 'ROLE_REQUIRED', 'SPACE_NOT_FOUND'].includes(error.code);
+  return said ? error.message : words;
+}
+
+/**
  * The JSON at `path`, a path at the server's root, under the base path, with `params` as its query
  * string; throws an `ApiError` for an error status.
  */

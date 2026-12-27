@@ -6,7 +6,7 @@
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ApiError } from '../api/client';
+import { ApiError, getJSON } from '../api/client';
 import type { CollectionDetail } from '../api/collections';
 import type { ProjectHome } from '../api/research';
 import type { Me, Problem } from '../api/types';
@@ -15,9 +15,12 @@ import { CollectionExportSheet } from '../collections/CollectionExportSheet';
 import { headnoteChipText } from '../collections/EntryInspector';
 import { copy } from '../copy';
 import { summaryLabel } from '../research/SummarySection';
+import { hearing } from '../test/access';
+import { gate } from '../test/held';
 import { exportContents, me, renderWithClient } from '../test/notes';
 import { preferences } from '../test/research';
 import { coverage, ProblemAnswer, ready, renderAt, stubServer } from '../test/renderRoute';
+import { announce } from './announce';
 import { browser } from './leaving';
 
 const cuba = vi.hoisted(() => {
@@ -242,8 +245,125 @@ describe('a team lost while its page is open', () => {
     expect(document.activeElement).toBe(text);
     expect(text.value.slice(text.selectionStart, text.selectionEnd)).toBe('Who proposed it, and when?');
     expect(asksFirst()).toBe(true);
+    // Not a part of them.
+    text.setSelectionRange(0, 3);
+    fireEvent.copy(text);
+    expect(asksFirst()).toBe(true);
+    text.select();
     fireEvent.copy(text);
     expect(asksFirst()).toBe(false);
+  });
+
+  it('keeps the words of a field that went before they were saved, its page left for another at once', async () => {
+    let lost = false;
+    const fetch = stubServer({ ...answers, '/api/v1/me/spaces': () => ({ spaces: lost ? [] : [desk] }), [`PATCH ${space}/projects/${projectId}`]: gone });
+    const { router } = renderAt(`/projects/${projectId}`, { askSession: true });
+    const field = await screen.findByRole('textbox', { name: 'Research question' });
+    lost = true;
+    fireEvent.change(field, { target: { value: 'Who proposed it, and when?' } });
+    await act(() => router.navigate({ to: '/settings/tags' }));
+    await screen.findByRole('heading', { level: 1, name: title });
+    expect(kept()).toEqual([['Your text', 'Who proposed it, and when?', true]]);
+    // Sent once, as the page was left, and never to a team that has gone.
+    expect(asked(fetch).filter(({ method }) => method === 'PATCH')).toHaveLength(1);
+  });
+
+  it('sends the team nothing once it has gone, and neither saves nor says what comes of it after', async () => {
+    const file = gate();
+    const address = vi.fn(() => 'blob:file');
+    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: address, revokeObjectURL: () => {} }));
+    let lost = false;
+    const fetch = stubServer({
+      ...answers,
+      '/api/v1/me/spaces': () => ({ spaces: lost ? [] : [{ ...desk, role: 'manager' }] }),
+      [`${space}/export/contents`]: exportContents({ ResearchNote: 2 }),
+      [`${space}/notes`]: { total: 2, limit: 1, offset: 0, items: [] },
+      [`${space}/export`]: () => file.opened.then(() => new Response('{}', { headers: { 'Content-Disposition': 'attachment; filename="desk.json"' } })),
+    });
+    const { router } = renderAt('/settings/data', { askSession: true });
+    await userEvent.click(await screen.findByRole('button', { name: 'Export as JSON' }));
+    await waitFor(() => expect(asked(fetch).some(({ path }) => path === `${space}/export`)).toBe(true));
+    await act(() => router.navigate({ to: '/projects/$projectId', params: { projectId } }));
+    const field = await screen.findByRole('textbox', { name: 'Research question' });
+    lost = true;
+    cameBack();
+    fireEvent.change(field, { target: { value: 'Who proposed it, and when?' } });
+    // Said a moment before: the words would come to the page a frame later.
+    act(() => announce('Moved Missiles.'));
+    await screen.findByRole('heading', { level: 1, name: title });
+    expect(kept()).toEqual([['Your text', 'Who proposed it, and when?', true]]);
+    const heard = hearing();
+    act(() => announce('12 results'));
+    await act(async () => file.open());
+    await settle(900);
+    expect(asked(fetch).filter(({ method }) => method === 'PATCH')).toEqual([]);
+    // Nor is a public route asked in the team's name; and what is the reader's own is asked for as ever.
+    const before = fetch.mock.calls.length;
+    await expect(getJSON('/api/v1/search?keywords=cuba')).rejects.toMatchObject({ code: 'SPACE_NOT_FOUND', message: copy.spaces.refused('Cuba Desk') });
+    await getJSON('/api/v1/me/preferences');
+    expect(asked(fetch).slice(before).map(({ path }) => path)).toEqual(['/api/v1/me/preferences']);
+    expect(address).not.toHaveBeenCalled();
+    expect(heard).toEqual([]);
+    expect(document.querySelector('.announcer')!.textContent).toBe('');
+  });
+
+  it('has the focus at its heading where a header’s link had it, which goes with the team', async () => {
+    let lost = false;
+    stubServer({ ...answers, '/api/v1/me/spaces': () => ({ spaces: lost ? [] : [desk] }) });
+    renderAt('/settings/tags', { askSession: true });
+    await screen.findByRole('button', { name: /^Missiles/ });
+    const link = within(screen.getByRole('navigation', { name: copy.app.navigation })).getByRole('link', { name: copy.app.research });
+    link.focus();
+    lost = true;
+    cameBack();
+    const heading = await screen.findByRole('heading', { level: 1, name: title });
+    await waitFor(() => expect(document.activeElement).toBe(heading));
+  });
+
+  it('asks before a sign-out takes the words with it, until they are copied', async () => {
+    let [lost, signedIn] = [false, true];
+    const fetch = stubServer({
+      ...answers,
+      '/api/v1/auth/session': () => ({ auth: 'local', signedIn }),
+      '/api/v1/me/spaces': () => ({ spaces: lost ? [] : [desk] }),
+      [`PATCH ${space}/projects/${projectId}`]: gone,
+      'POST /api/v1/auth/sign-out': () => {
+        signedIn = false;
+        return null;
+      },
+    });
+    const signsOut = () => asked(fetch).filter(({ path }) => path === '/api/v1/auth/sign-out').length;
+    clipboard(async () => {});
+    renderAt(`/projects/${projectId}`, { askSession: true });
+    const field = await screen.findByRole('textbox', { name: 'Research question' });
+    lost = true;
+    fireEvent.change(field, { target: { value: 'Who proposed it, and when?' } });
+    await screen.findByRole('heading', { level: 1, name: title }, { timeout: 3000 });
+    const button = screen.getByRole('button', { name: copy.app.signOut });
+    await userEvent.click(button);
+    const question = await screen.findByRole('alertdialog', { name: copy.spaces.leaveWordsTitle });
+    expect(document.activeElement).toBe(within(question).getByRole('button', { name: 'Cancel' }));
+    await userEvent.click(within(question).getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    await settle();
+    expect([signsOut(), kept().length]).toEqual([0, 1]);
+
+    await userEvent.click(button);
+    await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: copy.app.signOut }));
+    expect(await screen.findByLabelText(copy.signIn.name)).toBeTruthy();
+    expect(signsOut()).toBe(1);
+    cleanup();
+
+    [lost, signedIn] = [false, true];
+    renderAt(`/projects/${projectId}`, { askSession: true });
+    const again = await screen.findByRole('textbox', { name: 'Research question' });
+    lost = true;
+    fireEvent.change(again, { target: { value: 'Who proposed it, and when?' } });
+    await screen.findByRole('heading', { level: 1, name: title }, { timeout: 3000 });
+    await userEvent.click(screen.getByRole('button', { name: 'Copy: Your text' }));
+    await userEvent.click(screen.getByRole('button', { name: copy.app.signOut }));
+    expect(await screen.findByLabelText(copy.signIn.name)).toBeTruthy();
+    expect(signsOut()).toBe(2);
   });
 
   it.each([
@@ -290,6 +410,42 @@ describe('a team lost while its page is open', () => {
     expect(kept()).toEqual([]);
     expect(screen.queryByText(copy.spaces.goneWordsBody)).toBeNull();
     expect(asksFirst()).toBe(false);
+  });
+
+  it('keeps nothing of what was typed to be looked for, and a name of the reader’s own only until it is saved', async () => {
+    let lost = false;
+    let who = eli;
+    stubServer({
+      ...answers,
+      '/api/v1/me/spaces': () => ({ spaces: lost ? [] : [desk] }),
+      '/api/v1/me': () => who,
+      'PATCH /api/v1/me': (_: URL, init?: RequestInit) => (who = { ...who, ...(JSON.parse(String(init!.body)) as { displayName: string }) }),
+    });
+    const lose = async () => {
+      lost = true;
+      cameBack();
+      await screen.findByRole('heading', { level: 1, name: title });
+    };
+    const start = async (address: string, label: string) => {
+      cleanup();
+      vi.mocked(Date.now).mockRestore?.();
+      lost = false;
+      renderAt(address, { askSession: true });
+      return screen.findByRole<HTMLInputElement>('textbox', { name: label });
+    };
+    await userEvent.type(await start('/lookup', copy.lookup.pasteHeader), 'FRUS, 1961–1963, vol. VI, doc. 1');
+    await lose();
+    expect(kept()).toEqual([]);
+
+    await userEvent.type(await start('/settings/account', copy.account.field), ' Voss');
+    await userEvent.click(screen.getByRole('button', { name: copy.account.save }));
+    expect(await screen.findByText(copy.account.saved('Eli Voss'))).toBeTruthy();
+    await lose();
+    expect(kept()).toEqual([]);
+
+    await userEvent.type(await start('/settings/account', copy.account.field), ', at home');
+    await lose();
+    expect(kept()).toEqual([['Your text', 'Eli Voss, at home', true]]);
   });
 
   it('asks no more after a job the team had, or for its leads', async () => {
@@ -460,6 +616,23 @@ describe('a role changed while a page is open', () => {
     expect(screen.queryByText(copy.spaces.viewer.tagsOrderFooter)).toBeNull();
   });
 
+  it('is said still where the page only an editor has gives way to the one a viewer reads', async () => {
+    let role = 'editor';
+    const scope = { id: blockade, name: 'Kennedy', volumeIds: ['frus1961-63v06'] };
+    stubServer({ ...answers, '/api/v1/me/spaces': () => ({ spaces: [{ ...desk, role }] }), '/api/v1/volumes': { total: 0, items: [] }, [`${space}/volume-scopes/${blockade}`]: scope });
+    const { router } = renderAt(`/browse/scopes/${blockade}/edit`, { askSession: true });
+    await screen.findByRole('textbox', { name: copy.scopes.nameHeader });
+    role = 'viewer';
+    cameBack();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Kennedy' })).toBeTruthy();
+    expect(screen.getByText(copy.spaces.roleNow.viewer('Cuba Desk'))).toBeTruthy();
+    // A volume of the scope that the catalog doesn't list is named, where an editor would find it by editing.
+    expect(screen.getByText(/Volume ID: frus1961-63v06\./)).toBeTruthy();
+    await act(() => router.navigate({ to: '/settings/tags' }));
+    await screen.findByText(copy.spaces.viewer.tagsOrderFooter);
+    expect(screen.queryByText(copy.spaces.roleNow.viewer('Cuba Desk'))).toBeNull();
+  });
+
   it('is found out by a change that is refused, which says so by the team’s name, and leaves what was typed to be copied', async () => {
     let role = 'editor';
     const fetch = stubServer({ ...answers, '/api/v1/me/spaces': () => ({ spaces: [{ ...desk, role }] }), [`PATCH ${space}/projects/${projectId}`]: needsEditor });
@@ -480,6 +653,85 @@ describe('a role changed while a page is open', () => {
     expect(screen.getByText(copy.spaces.roleNow.viewer('Cuba Desk'))).toBeTruthy();
     await act(() => router.navigate({ to: '/settings/tags' }));
     expect(await screen.findByText(copy.spaces.viewer.tagsOrderFooter)).toBeTruthy();
+  });
+
+  it('offers the words of a field that went before they were refused, under the line that says why, until they go on', async () => {
+    let role = 'editor';
+    const fetch = stubServer({ ...answers, '/api/v1/me/spaces': () => ({ spaces: [{ ...desk, role }] }), [`PATCH ${space}/projects/${projectId}`]: needsEditor });
+    const { router } = renderAt(`/projects/${projectId}`, { askSession: true });
+    const field = await screen.findByRole('textbox', { name: 'Research question' });
+    role = 'viewer';
+    fireEvent.change(field, { target: { value: 'Who proposed it, and when?' } });
+    await act(() => router.navigate({ to: '/settings/tags' }));
+    const told = await screen.findByText(copy.spaces.roleNow.viewer('Cuba Desk'));
+    const words = within(told.closest<HTMLElement>('[role="status"]')!).getByText(copy.spaces.roleWords);
+    expect(words).toBeTruthy();
+    const text = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Your text' });
+    expect([text.value, text.readOnly]).toEqual(['Who proposed it, and when?', true]);
+    // It is a viewer's page otherwise, and what is on it stands.
+    expect(await screen.findByText(copy.spaces.viewer.tagsOrderFooter)).toBeTruthy();
+    expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBe(false);
+    await act(() => router.navigate({ to: '/settings/projects' }));
+    await waitFor(() => expect(screen.queryByText(copy.spaces.roleWords)).toBeNull());
+    expect(screen.queryByRole('textbox', { name: 'Your text' })).toBeNull();
+    expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBe(true);
+    expect(asked(fetch).filter(({ method }) => method === 'PATCH')).toHaveLength(1);
+  });
+
+  const planId = 'F0000000-0000-4000-8000-000000000000';
+  const plan = {
+    id: planId,
+    projectIds: [],
+    deliverables: { includeLinks: true, includeTargets: true, includeInquiry: true, includeCitationCrib: false },
+    tiers: [],
+    documentCount: 0,
+    indexedDocumentCount: 0,
+    served: true,
+    sections: [],
+    storedTargets: [],
+    documents: [],
+    sparsity: null,
+  };
+  it.each([
+    ['a plan’s name', `/visits/${planId}`, copy.visits.nameA11y, `${space}/visits/${planId}`, '', (name: string) => ({ ...plan, name, displayName: name })],
+    ['a scope’s name', `/browse/scopes/${blockade}/edit`, copy.scopes.nameHeader, `${space}/volume-scopes/${blockade}`, '', (name: string) => ({ id: blockade, name, volumeIds: [] })],
+    ['a research question', `/projects/${projectId}`, copy.projects.questionField, `${space}/projects/${projectId}`, '/home', (researchQuestion: string) => ({ ...project, researchQuestion })],
+  ])('is followed where %s was saved, without the space typed at its end, and someone else has changed it since', async (_, address, label, path, read, record) => {
+    let [role, words] = ['editor', 'Berlin'];
+    const sends: string[] = [];
+    stubServer({
+      ...answers,
+      '/api/v1/volumes': { total: 0, items: [] },
+      '/api/v1/me/spaces': () => ({ spaces: [{ ...desk, role }] }),
+      [`${path}${read}`]: () => (read ? { ...home, project: record(words) } : record(words)),
+      [`PATCH ${path}`]: (_: URL, init?: RequestInit) => {
+        const typed = Object.values(JSON.parse(String(init!.body)) as Record<string, string>)[0]!;
+        sends.push(typed);
+        words = typed.trim();
+        return record(words);
+      },
+    });
+    renderAt(address, { askSession: true });
+    const field = () => screen.getByRole<HTMLInputElement>('textbox', { name: label });
+    await waitFor(() => expect(field().value).toBe('Berlin'));
+    expect(field().dataset['unsaved']).toBe('false');
+    fireEvent.change(field(), { target: { value: 'Vienna ' } });
+    expect(field().dataset['unsaved']).toBe('true');
+    fireEvent.blur(field());
+    await waitFor(() => expect(field().dataset['unsaved']).toBe('false'));
+    expect(sends).toHaveLength(1);
+    // What the reader typed is saved, so that someone else's change takes the field, which leaving it doesn't undo.
+    words = 'Laos';
+    cameBack();
+    await waitFor(() => expect(field().value).toBe('Laos'));
+    fireEvent.focus(field());
+    fireEvent.blur(field());
+    await settle();
+    expect(sends).toHaveLength(1);
+    role = 'viewer';
+    cameBack(200_000);
+    expect(await screen.findByText(copy.spaces.roleNow.viewer('Cuba Desk'))).toBeTruthy();
+    expect(screen.queryByRole('textbox', { name: label })).toBeNull();
   });
 
   it('waits for a dialog, and for a word that waits for a pause in the typing', async () => {
@@ -514,7 +766,7 @@ describe('Settings in a team’s space', () => {
     renderAt('/settings/tags', { askSession: true });
     const lists = (await panes()).getAllByRole('list');
     expect(lists.map((list) => [document.getElementById(list.getAttribute('aria-labelledby')!)!.textContent, within(list).getAllByRole('link').map((link) => link.textContent)])).toEqual([
-      ['Cuba Desk', ['Tags', 'Projects', 'Data']],
+      ['Cuba Desk', ['Members', 'Tags', 'Projects', 'Data']],
       ['Yours in Every Space', ['Research Sessions', 'Reading', 'Word Cloud', 'Account', 'Keys']],
     ]);
   });

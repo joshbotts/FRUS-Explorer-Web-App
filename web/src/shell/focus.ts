@@ -8,13 +8,13 @@ import { flushSync } from 'react-dom';
 type Target = () => HTMLElement | null | undefined;
 
 /**
- * Whether nothing holds the focus: what held it has gone, and the browser has left it at the page; or a pointer's press on
- * what takes none has left it at the main region or the dialog round that, as every press on a button does in Safari. The
- * main region that the Skip link has given it holds it, and the browser draws the focus there.
+ * Whether nothing holds the focus: what held it has gone, or is hidden, and the browser has left it at the page, or is about to;
+ * or a pointer's press on what takes none has left it at the main region or the dialog round that, as every press on a button
+ * does in Safari. The main region that the Skip link has given it holds it, and the browser draws the focus there.
  */
 export function focusIsLost(): boolean {
   const active = document.activeElement;
-  if (!active || active === document.body || !active.isConnected) return true;
+  if (!active || active === document.body || !active.isConnected || active.closest('[hidden]')) return true;
   return active.matches('main, dialog') && !active.matches(':focus-visible');
 }
 

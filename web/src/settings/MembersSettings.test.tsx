@@ -123,7 +123,8 @@ describe('Settings ▸ Members', () => {
     await userEvent.selectOptions(add.getByLabelText('Role'), 'Editor');
     await userEvent.click(add.getByRole('button', { name: 'Add Member' }));
     expect(await screen.findByText('Added eli as an editor.')).toBeTruthy();
-    expect(sent(fetch)).toEqual([['POST', '/members', { member: 'eli', role: 'editor' }]]);
+    // Someone the page doesn't show in the team, which the server holds the change to.
+    expect(sent(fetch)).toEqual([['POST', '/members', { member: 'eli', role: 'editor', held: 'none' }]]);
     await waitFor(() => expect(rows(table).map(([name]) => name)).toEqual(['eli', 'Maren Voss (maren), you', 'Vida Ray (vida)']));
     expect((field as HTMLInputElement).value).toBe('');
     expect((add.getByLabelText('Role') as HTMLSelectElement).value).toBe('viewer');
@@ -181,7 +182,7 @@ describe('Settings ▸ Members', () => {
     await userEvent.click(button());
     answer.open();
     expect(await screen.findByText('eli is now a viewer.')).toBeTruthy();
-    expect(sent(fetch)).toEqual([['POST', '/members', { member: 'eli', role: 'viewer' }]]);
+    expect(sent(fetch)).toEqual([['POST', '/members', { member: 'eli', role: 'viewer', held: 'editor' }]]);
     expect(menu().value).toBe('viewer');
     expect(document.activeElement).toBe(button());
 
@@ -204,9 +205,41 @@ describe('Settings ▸ Members', () => {
     expect(screen.queryByRole('region', { name: 'Add a Member' })).toBeNull();
     // Said once: the pane has nothing of its own to add.
     expect(screen.queryByText('Maren Voss (maren) is now an editor.')).toBeNull();
-    expect(sent(fetch)).toEqual([['POST', '/members', { member: 'maren', role: 'editor' }]]);
+    expect(sent(fetch)).toEqual([['POST', '/members', { member: 'maren', role: 'editor', held: 'manager' }]]);
     // The button that did it has gone.
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('region', { name: 'The members of Cuba Desk, by name' })));
+  });
+
+  it('reads the members again once a change is refused because another manager made one first, and drops what was chosen over it', async () => {
+    const detail = 'eli is a viewer of this team now, so nothing was changed.';
+    const { fetch, kept } = serving(maren!, [eli!, maren!], {
+      [`POST ${space}/members`]: () => {
+        kept.members = [{ ...eli!, role: 'viewer' }, maren!];
+        return new ProblemAnswer(409, 'MEMBER_CHANGED', detail);
+      },
+    });
+    renderAt('/settings/members', { askSession: true });
+    const table = await list();
+    await userEvent.selectOptions(within(table).getByRole('combobox', { name: 'Role of eli' }), 'Manager');
+    await userEvent.click(within(table).getByRole('button', { name: 'Set Role of eli' }));
+    expect(await screen.findByText(detail)).toBeTruthy();
+    expect(sent(fetch)).toEqual([['POST', '/members', { member: 'eli', role: 'manager', held: 'editor' }]]);
+    // As they stand now, with nothing chosen of them.
+    await waitFor(() => expect(rows(table)[0]).toEqual(['eli', '[Viewer]', 'Remove…']));
+    expect(heldOff(within(table).getByRole('button', { name: 'Set Role of eli' }))).toBe(true);
+  });
+
+  it('counts no manager whose account is disabled, whom it marks, as another who runs the team, and says so', async () => {
+    serving(maren!, [{ ...eli!, role: 'manager', disabled: true }, maren!, { ...vida!, disabled: true }]);
+    renderAt('/settings/members', { askSession: true });
+    const table = await list();
+    expect(rows(table)).toEqual([
+      ['eli, account disabled', '[Manager]', 'Remove…'],
+      ['Maren Voss (maren), you', 'Manager', ''],
+      ['Vida Ray (vida), account disabled', '[Viewer]', 'Remove…'],
+    ]);
+    expect(screen.queryByRole('button', { name: 'Leave Cuba Desk' })).toBeNull();
+    expect(screen.getByText(words.onlyManager(true)).textContent).toMatch(/^You’re the team’s only manager whose account isn’t disabled, /);
   });
 
   it('takes a member out after a question, the focus then on the list, and back on the button where the manager thinks again', async () => {
@@ -232,14 +265,24 @@ describe('Settings ▸ Members', () => {
 
   it('keeps the question, and says why, where the member can’t be taken out', async () => {
     const detail = 'eli is not a member of this team.';
-    serving(maren!, [eli!, maren!], { [`DELETE ${space}/members/eli`]: new ProblemAnswer(404, 'MEMBER_NOT_FOUND', detail) });
+    const { kept } = serving(maren!, [eli!, maren!], {
+      // Another manager has, since the page read who is in the team.
+      [`DELETE ${space}/members/eli`]: () => {
+        kept.members = [maren!];
+        return new ProblemAnswer(404, 'MEMBER_NOT_FOUND', detail);
+      },
+    });
     renderAt('/settings/members', { askSession: true });
-    await userEvent.click(within(await list()).getByRole('button', { name: 'Remove eli' }));
+    const table = await list();
+    await userEvent.click(within(table).getByRole('button', { name: 'Remove eli' }));
     const dialog = within(await screen.findByRole('alertdialog'));
     await userEvent.click(dialog.getByRole('button', { name: 'Remove' }));
     expect(await dialog.findByText(detail)).toBeTruthy();
+    await waitFor(() => expect(rows(table)).toEqual([['Maren Voss (maren), you', 'Manager', '']]));
     await userEvent.click(dialog.getByRole('button', { name: 'Cancel' }));
     expect(screen.queryByRole('alertdialog')).toBeNull();
+    // Whose button has gone with the row.
+    expect(document.activeElement).toBe(screen.getByRole('region', { name: 'The members of Cuba Desk, by name' }));
   });
 
   it('offers no one to take themself out in the list, and the only manager neither another role nor a way out, and says why', async () => {
@@ -248,13 +291,13 @@ describe('Settings ▸ Members', () => {
     const table = await list();
     expect(rows(table)).toEqual([['eli', '[Editor]', 'Remove…'], ['Maren Voss (maren), you', 'Manager', '']]);
     expect(screen.queryByRole('button', { name: 'Leave Cuba Desk' })).toBeNull();
-    expect(screen.getByText(words.onlyManager)).toBeTruthy();
+    expect(screen.getByText(words.onlyManager(false)).textContent).toMatch(/^You’re the team’s only manager, /);
     expect(kept.members).toHaveLength(2);
 
     await userEvent.selectOptions(within(table).getByRole('combobox', { name: 'Role of eli' }), 'Manager');
     await userEvent.click(within(table).getByRole('button', { name: 'Set Role of eli' }));
     expect(await screen.findByRole('button', { name: 'Leave Cuba Desk' })).toBeTruthy();
-    expect(screen.queryByText(words.onlyManager)).toBeNull();
+    expect(screen.queryByText(words.onlyManager(false))).toBeNull();
     expect(rows(table)).toEqual([['eli', '[Manager]', 'Remove…'], ['Maren Voss (maren), you', '[Manager]', '']]);
   });
 
@@ -282,16 +325,25 @@ describe('Settings ▸ Members', () => {
     expect(fetch.mock.calls.slice(left + 1).map(([url]) => String(url)).filter((url) => url.includes(space))).toEqual([]);
   });
 
-  it('says why a manager can’t leave whose last fellow manager went first', async () => {
+  it('says why a manager can’t leave whose last fellow manager went first, and has the page say so from then on', async () => {
     const detail = 'You are the team’s last manager, and a team always has one: make someone else a manager first.';
-    serving(maren!, [{ ...eli!, role: 'manager' }, maren!], { [`POST ${space}/leave`]: new ProblemAnswer(409, 'LAST_MANAGER', detail) });
+    const { kept } = serving(maren!, [{ ...eli!, role: 'manager' }, maren!], {
+      [`POST ${space}/leave`]: () => {
+        kept.members = [eli!, maren!];
+        return new ProblemAnswer(409, 'LAST_MANAGER', detail);
+      },
+    });
     renderAt('/settings/members', { askSession: true });
-    await list();
+    const table = await list();
     await userEvent.click(screen.getByRole('button', { name: 'Leave Cuba Desk' }));
     const dialog = within(await screen.findByRole('alertdialog'));
     await userEvent.click(dialog.getByRole('button', { name: 'Leave' }));
     expect(await dialog.findByText(detail)).toBeTruthy();
-    expect(screen.getByRole('table')).toBeTruthy();
+    await waitFor(() => expect(rows(table)[0]).toEqual(['eli', '[Editor]', 'Remove…']));
+    expect(screen.getByText(words.onlyManager(false))).toBeTruthy();
+    await userEvent.click(dialog.getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole('heading', { name: words.leave }));
   });
 
   it('leaves the focus to the list when a row goes that another manager took out', async () => {
@@ -316,7 +368,8 @@ describe('Settings ▸ Data in a team’s space', () => {
       { type: 'TeamSearchRun', table: 'member_search_runs', count: 2 },
       { type: 'RecordVersion', table: 'record_versions', count: 9 },
     ],
-    total: notes + 11,
+    // The versions kept of its records are counted with them, and are none of their own.
+    total: notes + 2,
   });
   const data = { [`${space}/export/contents`]: exportContents({ ResearchNote: 3 }), [`${space}/notes`]: { total: 3, limit: 1, offset: 0, items: [] } };
 
@@ -366,7 +419,7 @@ describe('Settings ▸ Data in a team’s space', () => {
     expect(await within(dialog).findByText(copy.spaces.eraseChanged)).toBeTruthy();
     expect(await within(dialog).findByText('4 Research Notes')).toBeTruthy();
     await userEvent.click(within(dialog).getByRole('button', { name: 'Erase' }));
-    expect(await screen.findByText('Erased 15 records of Cuba Desk’s research.')).toBeTruthy();
+    expect(await screen.findByText('Erased 6 records of Cuba Desk’s research.')).toBeTruthy();
     expect(document.activeElement).toBe(button);
     expect(sent(fetch)).toEqual([3, 4].map((count) => ['POST', '/holdings/erase', { expected: { notes: count, member_search_runs: 2, record_versions: 9 } }]));
     // The page's own count is read again.

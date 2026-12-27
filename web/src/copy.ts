@@ -167,8 +167,10 @@ export const copy = {
     goneText: (number: number, of: number) => (of === 1 ? 'Your text' : `Text ${number} of ${of}`),
     copy: 'Copy',
     goneCopy: (name: string) => `Copy: ${name}`,
-    goneCopied: (name: string) => `Copied: ${name}`,
     goneCopyFailed: 'The browser did not allow copying. The text is selected: press ⌘C or Ctrl+C.',
+    /** Before a sign-out that would take those words with it. */
+    leaveWordsTitle: 'Sign out without copying what you were writing?',
+    leaveWordsBody: 'These words aren’t saved anywhere, and signing out takes them away.',
     /** What a request refused for it says, where the page shows its refusals. */
     refused: (name?: string) =>
       name ? `You are no longer in ${name}, so this can’t be read or saved there.` : 'You aren’t in this team, so nothing of it can be read or saved.',
@@ -182,6 +184,8 @@ export const copy = {
       editor: (name: string) => `You’re now an editor in ${name}. You can add, change, and delete its research.`,
       manager: (name: string) => `You’re now a manager of ${name}. You can also run the team, in Settings ▸ Members.`,
     },
+    /** Under it, over what they had typed in a field that went before the server refused it for the role. */
+    roleWords: 'What you were writing wasn’t saved. Copy what you want to keep before you go to another page.',
     /** Settings' second list in a team's space, under the team's own, which has the team's name. */
     ownSettings: 'Yours in Every Space',
     managersData: 'Only the team’s managers can export its research as JSON, import into it, or erase it.',
@@ -205,6 +209,8 @@ export const copy = {
       /** Beside the switcher, on every page of a team its reader only reads. */
       mark: 'View only',
       done: 'Done',
+      /** The header's way to Settings ▸ Projects, where an editor manages them. */
+      projects: 'All Projects',
       // A document's rail and its review.
       noTags: 'The team has no tags on this document.',
       noHighlights: 'The team has no highlights on this document.',
@@ -217,6 +223,9 @@ export const copy = {
       // The lists, each before it holds anything.
       noCollections: 'Collections the team makes appear here.',
       emptyCollection: 'This collection has no entries yet.',
+      // Of the saved search a smart collection follows, each the app's words without what an editor can do about it.
+      smartMissing: 'The linked saved search could not be found. It may have been deleted.',
+      smartDeletedTag: 'This saved search filters by a tag that has been deleted, here or on another device, so this collection has no documents.',
       noVisits:
         'An Archives Visit uses information drawn from documents’ source notes and footnotes to generate a draft research-trip plan. Those the team makes appear here.',
       noSavedSearches: 'Searches the team saves appear here.',
@@ -224,19 +233,26 @@ export const copy = {
       corporaFooter: 'A corpus is captured from a result set, in Search results, and kept on this server for the team.',
       corporaFilterFooter: 'A working corpus is a fixed set of documents. Applying one searches only inside it.',
       noScopes: 'A scope is a set of volumes someone assembles. Those the team makes appear here.',
+      /** The members of a scope that the server's catalog doesn't list, which an editor sees as they edit it. */
+      unlisted: (ids: string[]) => `${ids.length === 1 ? 'Volume ID' : 'Volume IDs'}: ${ids.join(', ')}.`,
       scopesFilterFooter: 'Applying a scope fills the volume picker with its indexed members.',
       noTagsYet: 'No tags yet. Tags are labels for research notes and documents. Those the team makes appear here.',
-      // An Archives Visit's targets, whose halves an editor switches.
+      // An Archives Visit's targets, whose halves an editor switches, and its packet.
       switchedOff: (half: string) => `${half} (switched off)`,
       allOff: 'Every document’s contributions are switched off.',
+      visitDocumentsFooter:
+        'Each document contributes through two kinds of annotation: its own source note and its footnotes’ citations to unprinted material. References beyond FRUS exist on only about 13% of documents.',
+      packetEmpty: 'This plan has no documents, so its packet has nothing to list.',
+      // Analytics, where an editor can also save a working corpus.
+      rangeMenuHelp: 'Search in the displayed date range, or build a word cloud from it',
+      languageSource:
+        'Every document placed by an AI model’s measurement of its meaning. Regions are named by the vocabulary that distinguishes them. Select a document to open it, draw a lasso to count a set, or pick two poles to see the series along an axis you set.',
       // Project Home, and Settings' Projects and Tags, whose order each reader sets for themselves.
       openVisit: 'Open the Archives Visit',
       noFocusTags: 'The project has no focus tags.',
       noFocusSubjects: 'The project has no focus subjects.',
-      noActivity:
-        'No activity in this project yet. What the team adds to it appears here, and so do the documents you read and the searches you run while it’s active.',
       activeProjectFooter:
-        'You choose this for yourself: each member of the team has an active project of their own. The app files your history under it. In Global Context, your history belongs to no project.',
+        'You choose this for yourself: each member of the team has an active project of their own. The header links to its Project Home, and Browse and Search show its research question.',
       projectsFooter: 'This order is yours alone. It’s also the order of the Active Project picker and the project switcher.',
       tagsOrderFooter: 'This order is yours alone. It’s also the order of the team’s tags in Search.',
     },
@@ -262,6 +278,8 @@ export const copy = {
       searchSummaries: 'Search the text of generated AI summaries and the team’s own',
       savedSearchesHelp: 'Browse and re-run the team’s saved searches',
       corpusDuplicate: 'The team already has a corpus with this name. Both will be kept.',
+      corpusDeleteMessage:
+        'The corpus is deleted. Its documents, and searches saved inside it, are not. Any corpora made from it stay as they are.',
       corporaFooter:
         'A corpus is captured from a result set, in Search results, and kept on this server for the team. Select corpora to build a new one from the team’s existing captures; each seed corpus stays as it was.',
       scopesCoverage: 'Volume sets the team assembles, most recently edited first. Scopes also narrow Search.',
@@ -269,6 +287,9 @@ export const copy = {
       // A document's review, which is the team's record, made for every member.
       reviewFooter:
         'Marking the document reviewed clears it from “Changed by an update” for everyone in the team. Highlights stay flagged until someone confirms each one, and the next update re-opens the document if it changes again.',
+      /** The server's sentence, in the app's words, for a document an update removed. */
+      reviewVanished:
+        'This document is no longer in the volume — either a volume update removed it, or a change to how the app reads the volume no longer finds it. Everything the team attached to it is kept until someone removes it.',
       reviewHighlightsFooter:
         'Confirm keeps a highlight exactly where it is and clears its warning for everyone in the team. Where the app can find the passage again it offers to move the highlight, showing you the words and what surrounds them — it never moves one on its own, and it never guesses when the words appear more than once.',
       // Research.
@@ -280,12 +301,13 @@ export const copy = {
         'Notes the team writes on a document will appear here. A document the team has only tagged, highlighted, or collected appears under All Research Documents instead.',
       // Project Home.
       focusTagsFooter: 'Documents the team has tagged with the chosen tags anchor this project’s Suggested Next.',
-      /** The volumes are of what the team collected or annotated and what the reader opened, whose history is their own. */
+      /** Of what the team collected or annotated, and of nothing its members read, whose history is filed under no project of a team's. */
       focusSubjectsSuggested: 'Suggested from the project’s volumes',
-      focusSubjectsSuggestedDetail:
-        'Subjects that recur across the volumes the team has collected or annotated, or you have opened, in this project.',
+      focusSubjectsSuggestedDetail: 'Subjects that recur across the volumes the team has collected or annotated in this project.',
       leadsPlaceholder:
         'As the team adds documents to this project’s collections, related documents it hasn’t gathered yet will surface here.',
+      /** The team's notes alone: what its members read and search is each one's own history. */
+      recentEmpty: 'No activity in this project yet. Notes the team adds to it appear here.',
       relatedOne: 'Related to 1 of the team’s documents',
       relatedMany: (count: number) => `Related to ${count.toLocaleString('en-US')} of the team’s documents`,
       reachVolume: (documents: number, seeds: number) =>
@@ -293,6 +315,8 @@ export const copy = {
       // Archives Visits.
       visitsCaption: 'Plans for consulting the records behind the team’s documents',
       loadingVisits: 'Loading the team’s Archives Visits…',
+      visitInfoBody:
+        'A target is one archival unit, such as a lot file or a central-file class. “Published from this file” counts the documents whose own source notes name it. “Cited in footnotes” counts the footnotes that cite something there that FRUS doesn’t print. A target can have either or both, and the two counts are never added, because they answer different questions. One document can seed several targets, each prioritized on its own. A row is stored only once someone in the team gives it a tier, a note, or an exclusion — the rest derives from the document seeds each time, so it always reflects the index this server serves.',
       storedCaption:
         'None of this plan’s documents leads to this target on this server. A volume may not be indexed here, or someone in the team may have removed or switched off the document it came from. The app keeps the target’s tier, note, or exclusion until someone removes it.',
       /** Read through `insideQuotes`, as `visits.supersededCaption` is. */
@@ -324,13 +348,16 @@ export const copy = {
       projectsFooter:
         'This order is yours alone. It’s also the order of the Active Project picker, the project switcher, and the note editor’s project list.',
       activeProjectFooter:
-        'You choose this for yourself: each member of the team has an active project of their own. The app files the notes, collections, Archives Visits, and summaries you add, and your history, under it. The team’s lists still show everything, whichever project is active. In Global Context, new work belongs to no project.',
+        'You choose this for yourself: each member of the team has an active project of their own. The app files the notes, collections, Archives Visits, and summaries you add under it, but not your history. The team’s lists still show everything, whichever project is active. In Global Context, new work belongs to no project.',
+      noProjects: 'No projects yet. A project gathers the notes, collections, Archives Visits, and summaries of one line of research.',
       projectManageFooterOnly:
-        'Merging needs a second project to merge into. Deleting keeps the team’s notes and collections, and each member’s history. It only unlinks them from this project.',
+        'Merging needs a second project to merge into. Deleting keeps the team’s notes and collections. It only unlinks them from this project.',
       projectManageFooter:
-        'Merging moves everything filed here into the project you choose. Deleting keeps the team’s notes and collections, and each member’s history. It only unlinks them from this project.',
+        'Merging moves everything filed here into the project you choose. Deleting keeps the team’s notes and collections. It only unlinks them from this project.',
       projectDeleteMessage:
-        'Its research question and focus settings go with it. The team’s notes, collections, Archives Visits, and summaries, and each member’s history, stay, but they no longer belong to this project.',
+        'Its research question and focus settings go with it. The team’s notes, collections, Archives Visits, and summaries stay, but they no longer belong to this project.',
+      mergeExplanation: (name: string) =>
+        `The app moves every note, collection, Archives Visit, and summary in “${name}” to the project you choose. Then it deletes “${name}”, with its research question and focus settings.`,
       importLead:
         'Import the file FRUS Explorer writes on the Mac with Settings ▸ Data & Recovery ▸ Export as JSON; turn on Include AI-Generated Summaries there to bring its summaries. Each record keeps its id from the Mac, and a record the team already has is replaced only by a newer copy. Nothing here is deleted.',
       reportKeptNote: 'Replaced: the team had an older copy here. Kept: the team had a copy as new or newer.',
@@ -4140,6 +4167,8 @@ export const copy = {
     actions: 'Actions',
     /** The reader's own row. */
     you: (name: string) => `${name}, you`,
+    /** Someone who can't sign in until an admin enables their account. */
+    disabled: (name: string) => `${name}, account disabled`,
     /** A role as a sentence names it. */
     asRole: { viewer: 'a viewer', editor: 'an editor', manager: 'a manager' },
     roleSet: (name: string, role: string) => `${name} is now ${role}.`,
@@ -4162,9 +4191,9 @@ export const copy = {
     leaveTitle: (team: string) => `Leave ${team}?`,
     leaveMessage: 'You can’t open the team’s research from then on, unless one of its managers adds you again. What you added to it stays with the team.',
     leaveConfirm: 'Leave',
-    /** In place of another role and a way out, whose absence would puzzle the one who runs the team. */
-    onlyManager:
-      'You’re the team’s only manager, and a team always has one. To leave, or to give yourself another role, make someone else a manager first.',
+    /** In place of another role and a way out, whose absence would puzzle the one who runs the team; `others`, where it has more managers, who can't sign in. */
+    onlyManager: (others: boolean) =>
+      `You’re the team’s only manager${others ? ' whose account isn’t disabled' : ''}, and a team always has one. To leave, or to give yourself another role, make someone else a manager first.`,
     /** To what else a manager does, in Settings ▸ Data. */
     data: 'To export, import, or erase the team’s research, open',
     toData: 'Settings ▸ Data',
@@ -5073,6 +5102,8 @@ export const copy = {
       manageSave: 'Add Manager',
       managed: (name: string, team: string) => `${name} is now a manager of ${team}.`,
       managesAlready: (name: string, team: string) => `${name} is already a manager of ${team}.`,
+      /** Under a team whose managers' accounts are all disabled, as each says beside its name. */
+      noManager: 'None of this team’s managers can sign in, so no one can run it. Add another manager.',
       delete: 'Delete…',
       deleteA11y: (name: string) => `Delete ${name}`,
       make: 'Make a Team',

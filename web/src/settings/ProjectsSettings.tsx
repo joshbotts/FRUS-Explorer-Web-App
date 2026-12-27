@@ -137,7 +137,7 @@ export function ProjectsSettingsScreen() {
         <section aria-labelledby={listId}>
           <h2 id={listId}>{copy.projects.listHeader}</h2>
           {ordered.length === 0 ? (
-            <p>{copy.projects.empty}</p>
+            <p>{whose(copy.projects.empty, copy.spaces.teams.noProjects)}</p>
           ) : (
             <ul className="settings-list">
               {ordered.map((project) => {
@@ -556,7 +556,7 @@ function MergeProjectDialog({
             </label>
           ))}
         </fieldset>
-        <p className="note">{insideQuotes(copy.projects.mergeExplanation(source.name))}</p>
+        <p className="note">{insideQuotes(whose(copy.projects.mergeExplanation(source.name), copy.spaces.teams.mergeExplanation(source.name)))}</p>
         {failure && (
           <p className="error" role="alert">
             {failure}

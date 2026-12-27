@@ -5,7 +5,7 @@
 // saved under its name by rule; and the line after it, what the save did, or the screen's sentence said in the question's
 // place where the save holds nothing, as the app's toast says it.
 import { useEffect, useId, useRef, useState } from 'react';
-import { ApiError } from '../api/client';
+import { failureMessage } from '../api/client';
 import type { CorpusDerivation, WorkingCorpus } from '../api/searchSets';
 import { copy } from '../copy';
 import { closeAtOnce, Modal } from '../shell/Modal';
@@ -56,9 +56,9 @@ export function useCaptureSave(back: () => void, shown: string) {
       if (showing.current !== asked) return;
       if (question.refusal !== undefined) setOutcome(question.refusal);
       else setAsking({ question, save: request.save });
-    } catch {
+    } catch (error) {
       // The app's words where the screen cannot read what it would save (`WorkingCorpusCapture.outcome(savedName: nil)`).
-      if (showing.current === asked) setOutcome(words.saveFailed);
+      if (showing.current === asked) setOutcome(failureMessage(error, words.saveFailed, 'CAPTURE_REFUSED'));
     } finally {
       if (showing.current === asked) setBusy(false);
     }
@@ -138,7 +138,7 @@ function CaptureQuestion({
       closeAtOnce(close);
     } catch (error) {
       setBusy(false);
-      setFailure(error instanceof ApiError && error.code === 'CAPTURE_REFUSED' ? error.message : words.saveFailed);
+      setFailure(failureMessage(error, words.saveFailed, 'CAPTURE_REFUSED'));
     }
   }
 
