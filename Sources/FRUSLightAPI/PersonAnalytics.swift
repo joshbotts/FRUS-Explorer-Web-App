@@ -433,8 +433,8 @@ enum PersonAnalyticsRoutes {
         if let person = PersonAnalyticsAnswer.Comparison.Person(search) { return person }
         let detail = if search.standing == .notGathered {
             "This server has gathered no people from its volumes yet."
-        } else if let name = kept.name {
-            SemanticMapPlateScope.insideQuotes("This server’s volumes list no one by the name “\(name)”.")
+        } else if let name = kept.quotedName {
+            SemanticMapPlateScope.insideQuotes("This server’s volumes list no one by the name \(name).")
         } else {
             "No person of the served index has the rollup id \(kept.rollupId)."
         }
@@ -700,9 +700,9 @@ struct PersonAnalyticsView {
     /// Whom the comparison leaves out and why, by the names its address keeps, or nil for no one. The app keeps no comparison,
     /// so the words are the web's own.
     var missingNote: String? {
-        let names = ask.missing.compactMap(\.name)
+        let names = ask.missing.compactMap(\.quotedName)
         guard !names.isEmpty else { return nil }
-        let people = SemanticMapPlateScope.quotedList(names.map { "“\($0)”" }, locale: SearchItem.locale)
+        let people = SemanticMapPlateScope.quotedList(names, locale: SearchItem.locale)
         let reason = if ask.gatheredNoOne {
             "this server has gathered no people from its volumes yet."
         } else {

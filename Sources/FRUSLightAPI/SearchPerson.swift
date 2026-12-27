@@ -16,6 +16,19 @@ import Foundation
 struct KeptPerson: Hashable, Sendable {
     let rollupId: Int
     let name: String?
+
+    /// The name in quotation marks, for a sentence, which has marks of its own: without the comma that a few of the volumes'
+    /// lists leave at a name's end, as in “Rogers, William P. “Bill,””.
+    var quotedName: String? {
+        guard var name else { return nil }
+        if name.hasSuffix(",”") {
+            name.removeLast(2)
+            name.append("”")
+        } else if name.hasSuffix(",") {
+            name.removeLast()
+        }
+        return "“\(name)”"
+    }
 }
 
 /// A search with its person found among those the served index holds.
@@ -28,7 +41,7 @@ struct SearchPerson: Sendable {
         case found
         /// No volume here names them.
         case notHere
-        /// The index has gathered no people yet, as a new server's has not until its first volumes are indexed.
+        /// The volumes list people whom the index has yet to gather, as a new server's has until its first are indexed.
         case notGathered
     }
 
@@ -86,8 +99,9 @@ struct SearchPerson: Sendable {
         do {
             match = try await people.person(rollupId: number, name: parameters.personLabel, anchor: parameters.personAnchor)
         } catch PersonMentionError.noPeople {
+            // The kit says this of volumes that list no one, too.
             found.personRollupId = nobody
-            return SearchPerson(found, .notGathered)
+            return SearchPerson(found, try await PersonNames.isGathering(people) ? .notGathered : .notHere)
         }
         guard let match, let current = match.person.rollupId else {
             found.personRollupId = nobody

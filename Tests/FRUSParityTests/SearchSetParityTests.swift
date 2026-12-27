@@ -242,8 +242,8 @@ import Testing
         ], file: "Collections.swift")
         NoteViewParityTests.expect(try Self.web("search/SavedSearches.tsx"), holds: [
             "onClick={() => { setFailure(null); setDeleting(item); }}",
-            "supplies={(collections ?? []).filter((collection) => collection.savedSearchId === deleting.id).map((collection) => collection.listName)}",
-            "only === undefined ? undefined : supplies.length === 1 ? insideQuotes(words.deleteCollection(only)) : words.deleteCollections(supplies.length);",
+            "supplies={collections.data?.items.filter((collection) => collection.savedSearchId === deleting.id).map((collection) => collection.listName)}",
+            "return supplies.length === 1 ? insideQuotes(copy.savedSearches.deleteCollection(only)) : copy.savedSearches.deleteCollections(supplies.length);",
         ], file: "SavedSearches.tsx")
     }
 

@@ -344,7 +344,9 @@ enum PeopleRoutes {
             let name = try PersonNames.typed(request.uri.query)
             let served = try await provider.served()
             let list = try await served.people.list(served.persons)
-            return PeopleFilter(try await PersonNames.matching(name, limit: .max, among: served.persons), in: list)
+            let found = try await PersonNames.matching(name, limit: .max, among: served.persons)
+            withExtendedLifetime(served) {}
+            return PeopleFilter(found, in: list)
         }
 
         router.get("/api/v1/people/:rollupId") { request, context -> PersonSheet in

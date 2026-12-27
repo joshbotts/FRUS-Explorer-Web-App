@@ -52,6 +52,12 @@ struct PersonNames: Sendable {
             return PersonNames(people: [], total: 0, gathering: true)
         }
     }
+
+    /// Whether the volumes list people the index has yet to gather. The kit says so where a name finds no one, as any does
+    /// until then.
+    static func isGathering(_ people: PersonMentionStore) async throws -> Bool {
+        try await matching("a", limit: 1, among: people).gathering
+    }
 }
 
 /// The people a typed name finds, for Search's Person field to offer.
@@ -104,7 +110,8 @@ struct PeopleFilter: ResponseEncodable, Codable, Equatable, Sendable {
     ///
     /// The names are read from the file as it is now, and the list as it was when the served stack first asked for it. On a
     /// Standalone server a job that groups the people again numbers them afresh in between, until the stack is opened again as
-    /// the job ends. Whoever has another number in the list is then found there by their name, which stays as it was.
+    /// the job ends. Whoever has another number in the list is then found there by their name. One whose own name the job
+    /// changed is not, and is shown once the stack is opened again.
     init(_ names: PersonNames, in list: ServedPeople.List) {
         lazy var numbersByName = Dictionary(grouping: list.entries, by: \.entry.name).mapValues { $0.compactMap(\.rollupId) }
         var found = Set<Int>()

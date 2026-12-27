@@ -3,8 +3,9 @@
 // people of the tests' own: a name found by a spelling a volume prints, its words in any order and without its accents,
 // with the spelling that has them; how many a cut list leaves out; what a request may ask; an index that has yet to gather
 // its people, which isn't one that finds no one; and none served. Then PLAN's gate for the row, over the fixture volumes: a
-// name typed without its accents, searched, saved, and found again once a volume is added. Last, over values, that the
-// People list is filtered by its own numbers once a job has numbered everyone again under it.
+// name typed without its accents, searched, saved, and found again once a volume is added, and there too a spelling a
+// volume prints, on all three. Last, over values, that the People list is filtered by its own numbers once a job has
+// numbered everyone again under it.
 
 @testable import FRUSCoreKit
 import FRUSLightTestSupport
@@ -106,6 +107,12 @@ import Testing
             let found = try await SearchPersonTests.found(owner, link)
             #expect(!found.isEmpty && person.yearsAndDocuments.hasSuffix("\(found.count) documents"), "\(person.yearsAndDocuments), \(found.count)")
             let saved = try await SearchSetTests.saved(owner, "Boumédiene", link)
+            // A spelling the volume prints, which the person's own name lacks, on each screen.
+            let list = try decode(PeopleList.self, try await owner.get("/api/v1/people"))
+            let qaddafi = try CorrectionRouteTests.person("Qaddafi, Muammar", in: list).rollupId
+            for (route, people) in zip(Self.routes, try await Self.found(owner, "mu'ammar qadhafi")) {
+                #expect(people == [qaddafi: "Qadhafi, Mu’ammar"], "\(route)")
+            }
 
             try RepositoryFiles.mountTEI([SearchPersonTests.added], at: server.users.server.files.volumesDirectory)
             _ = try await server.indexer.index(.asked([SearchPersonTests.added]), requestedBy: nil)

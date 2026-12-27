@@ -116,7 +116,7 @@ import Testing
         #expect(view.contains("let filtered = s.entries.filter { $0.entry.name.lowercased().contains(q) }"))
         #expect(!view.contains("peopleMatchingName"), "the app finds them so too: hold its lines beside the web's")
         let server = try Self.server("Sources/FRUSLightAPI/People.swift")
-        #expect(server.contains("return PeopleFilter(try await PersonNames.matching(name, limit: .max, among: served.persons), in: list)"))
+        #expect(server.contains("let found = try await PersonNames.matching(name, limit: .max, among: served.persons)"))
         NoteViewParityTests.expect(try SearchSetParityTests.web("people/peopleRules.ts"), holds: [
             "const numbers = new Set(found.rollupIds);",
             ".map((section) => ({ letter: section.letter, people: section.people.filter((row) => numbers.has(row.rollupId)) })) .filter((section) => section.people.length > 0);",

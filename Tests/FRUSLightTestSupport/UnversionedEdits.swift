@@ -139,6 +139,15 @@ extension SearchSetStore {
     }
 }
 
+extension TeamStore where Self: SearchSetStore {
+    /// Keeps a member's run that counted the search as it is.
+    @discardableResult
+    public func keepMemberSearchRun(_ freshness: String, of search: String, by member: String, in space: String) throws -> Bool {
+        let parameters = try searchSet(.savedSearches, id: search, of: space)?.values["parameters_data"]?.text
+        return try keepMemberSearchRun(freshness, of: search, counting: parameters, by: member, in: space)
+    }
+}
+
 extension CollectionStore {
     @discardableResult
     public func addCollection(_ change: CollectionChange, for user: String) throws -> CollectionRows {

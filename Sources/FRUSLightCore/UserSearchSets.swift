@@ -57,6 +57,14 @@ public protocol SearchSetStore: Sendable {
     /// that a team's members keep (S38b).
     @discardableResult
     func deleteSearchSet(_ table: SearchSetTable, id: String, for user: String, by edit: RecordEdit) throws -> Bool
+    /// Keeps `freshness`, a run's mark as a saved search's `freshness_data` holds it, on the user's saved search with this
+    /// id, and answers the row as it then stands, or nil, keeping nothing, when the user has none. `parameters` is the
+    /// search's `parameters_data` as the run read them to count by. A merge of two tags can re-point the search between that
+    /// and this (S42a), and the count is then of the tag that is gone: the mark is kept with none, as the merge leaves every
+    /// other, for the next look to count afresh. To run a search is not to change it, so this is checked against no version
+    /// and moves none on.
+    @discardableResult
+    func keepSearchRun(_ freshness: String, of id: String, counting parameters: String?, for user: String) throws -> ExportRow?
 }
 
 extension RelationalUserStore: SearchSetStore {
@@ -94,6 +102,16 @@ extension RelationalUserStore: SearchSetStore {
             _ = try db.query("DELETE FROM member_search_runs WHERE space_id = ? AND upper(search_id) = upper(?)", [.text(user), id])
             try Self.recordDeleted(.savedSearch, key, of: user, in: db)
             return true
+        }
+    }
+
+    @discardableResult
+    public func keepSearchRun(_ freshness: String, of id: String, counting parameters: String?, for user: String) throws -> ExportRow? {
+        let table = SearchSetTable.savedSearches.table
+        return try writing { db in
+            guard let held = try Self.row(table, id: id, of: user, in: db) else { return nil }
+            let mark = Self.runMark(freshness, counting: parameters, of: held.values["parameters_data"])
+            return try Self.update(table, id: id, ["freshness_data": mark], of: user, in: db)
         }
     }
 }
@@ -137,6 +155,12 @@ extension RelationalUserStore {
             changed += 1
         }
         return changed
+    }
+
+    /// A run's mark as it is kept of a search whose parameters are now `held`: as it is where the run counted by those, and
+    /// otherwise with no count.
+    static func runMark(_ freshness: String, counting parameters: String?, of held: SQLiteValue?) -> SQLiteValue {
+        held?.text == parameters ? .text(freshness) : withoutCounts(.text(freshness))
     }
 
     /// A run's mark with no count of what it found, for the next look to count afresh; one that does not decode, or none,

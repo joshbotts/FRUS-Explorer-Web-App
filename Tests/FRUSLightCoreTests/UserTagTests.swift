@@ -208,6 +208,44 @@ import Testing
         #expect(try store.recordVersion(.savedSearch, ids[0], of: "erin").number == 1)
     }
 
+    /// A run counts what a saved search finds and only then keeps its mark, and two tags can be merged in between: a count by
+    /// the tag that is gone is kept nowhere, on the search or as a team member's, though the run's time is. One that counted
+    /// by the search as it stands is kept whole. A run moves no version on.
+    @Test(arguments: UserStoreKind.available) func aRunThatAMergeOvertookIsKeptWithoutItsCount(_ kind: UserStoreKind) async throws {
+        let (store, rows, test) = try await UserTeamTests.open(kind)
+        defer { withExtendedLifetime(test) {} }
+        let team = try store.makeTeam(named: "Cuba Desk", manager: "erin", makingManager: false, at: Self.created).id
+        try UserTeamTests.addMember("frank", to: team, as: .editor, rows)
+        let source = try store.createTag(named: "Cold War", for: team, at: Self.created)
+        let target = try store.createTag(named: "Cold war", for: team, at: Self.created)
+        var parameters = SearchParameters(keywords: "wheat")
+        parameters.userTagIds = [source.id]
+        let read = String(decoding: try JSONEncoder().encode(parameters), as: UTF8.self)
+        let id = "5A000000-0000-4000-8000-000000000001"
+        var values = UserSearchSetTests.savedSearch(id, "Held")
+        values["parameters_data"] = .text(read)
+        try store.addSearchSet(.savedSearches, values, for: team)
+
+        let run = SavedSearchFreshness(lastRunAt: Self.later, matchCountAtLastRun: 7, indexedVolumeCountAtLastRun: 3, countedByPerson: true)
+        let mark = String(decoding: try #require(run.encoded), as: UTF8.self)
+        /// The two marks, the search's own and Frank's, once a run that counted by `parameters` is kept as each.
+        func kept(counting parameters: String?) throws -> [SavedSearchFreshness?] {
+            let row = try #require(try store.keepSearchRun(mark, of: id.lowercased(), counting: parameters, for: team))
+            #expect(try store.keepMemberSearchRun(mark, of: id.lowercased(), counting: parameters, by: "frank", in: team))
+            #expect(try row == store.searchSet(.savedSearches, id: id, of: team), "the row as it stands")
+            return [row.values["freshness_data"]?.text, try store.memberSearchRun(of: id, by: "frank", in: team)]
+                .map { SavedSearchFreshness.decoded(from: $0.map { Data($0.utf8) }) }
+        }
+        #expect(try kept(counting: read) == [run, run])
+        try store.mergeTag(source.id, into: target.id, for: team, at: Self.later, by: RecordEdit(by: "erin", at: Self.later))
+        let uncounted = SavedSearchFreshness(lastRunAt: Self.later, matchCountAtLastRun: nil, indexedVolumeCountAtLastRun: 3)
+        #expect(try kept(counting: read) == [uncounted, uncounted], "counted by the tag that is gone")
+        let now = try #require(try store.searchSet(.savedSearches, id: id, of: team)?.values["parameters_data"]?.text)
+        #expect(try now != read && kept(counting: now) == [run, run])
+        #expect(try store.recordVersion(.savedSearch, id, of: team).number == 2, "the merge's alone")
+        #expect(try store.keepSearchRun(mark, of: "5A000000-0000-4000-8000-000000000009", counting: nil, for: team) == nil, "no such search")
+    }
+
     /// The picker's Done: the document carries exactly the tags asked for, one assignment each, and
     /// a tag it kept keeps its assignment.
     @Test(arguments: UserStoreKind.available) func aDocumentsTagsAreSetOneAssignmentEach(_ kind: UserStoreKind) async throws {

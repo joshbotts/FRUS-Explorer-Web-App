@@ -216,6 +216,34 @@ import Testing
         }
     }
 
+    /// Two tags are merged while a run counts what a saved search by one of them finds: the run is kept with its time and no
+    /// count, in one's own space and in a team's, and what it answers is the search as it then stands, by the tag that stays.
+    @Test(arguments: UserStoreKind.available) func aRunThatAMergeOvertakesKeepsNoCount(_ kind: UserStoreKind) async throws {
+        let fixture = try await CastFixture(kind)
+        defer { withExtendedLifetime(fixture) {} }
+        let store = fixture.store
+        let maren = RequestUser(id: "maren", displayName: "Maren", roles: []), eli = RequestUser(id: "eli", displayName: "Eli", roles: [])
+        for access in [SpaceAccess(own: maren), SpaceAccess(person: eli, team: fixture.cuba, role: .editor)] {
+            let space = access.space
+            let merged = try store.createTag(named: "Cold War", for: space.id, at: CastFixture.now)
+            let kept = try store.createTag(named: "Cold war", for: space.id, at: CastFixture.now)
+            var parameters = SearchParameters(keywords: "treaties")
+            parameters.userTagIds = [merged.id]
+            let search = SavedSearchExport(id: UUID(), name: "Treaties", parameters: parameters, createdAt: CastFixture.now)
+            try store.addSearchSet(.savedSearches, MacImport.savedSearch(search).values, for: space.id)
+
+            var counted = try await SavedSearchRoutes.heldSavedSearch(search.id.uuidString, of: space, in: store)
+            counted.run = .run(at: CastFixture.now, matchCount: 4, indexedVolumeCount: 1)
+            try store.mergeTag(merged.id, into: kept.id, for: space.id, at: CastFixture.now, by: access.making(at: CastFixture.now))
+            var after = try await SavedSearchRoutes.keepRun(counted, for: access, in: store)
+            #expect(after.search.parameters.userTagIds == [kept.id] && after.version.number == 2, "\(space.id)")
+            #expect(after.run == .run(at: CastFixture.now, matchCount: nil, indexedVolumeCount: 1), "\(space.id): counted by the tag that is gone")
+            after.run = .run(at: CastFixture.now, matchCount: 2, indexedVolumeCount: 1)
+            let again = try await SavedSearchRoutes.keepRun(after, for: access, in: store)
+            #expect(again.run == after.run && again.version.number == 2, "\(space.id): counted as it stands")
+        }
+    }
+
     /// A *Documents only* search is not counted on an index from before version 81, which cannot tell the front matter it
     /// leaves out from the historical texts it keeps, as a Standalone server serves one while its upgrade makes the index
     /// again (PLAN's S21e): a run stamps its time and no baseline, and nothing is said to be new, where any other search is

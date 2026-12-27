@@ -4,8 +4,9 @@
 // volume, and on another two other people are merged: the comparison, its figures and its table, and the network, are
 // the same people's before and after, while an address with numbers alone is for whoever has them now, as it always was.
 // Then, over the synthetic export with people of the tests' own: someone the volumes list no one by the name of, who is
-// left out and named, two of the people merged into one, an index that has gathered no one yet, people numbered again
-// while a comparison is computed, and a series kept from before they were; and what an address may say of a person.
+// left out and named, someone whose own name has changed, two of the people merged into one, an index that has gathered no
+// one yet, people numbered again while a comparison is computed, and a series kept from before they were; and what an
+// address may say of a person.
 
 @testable import FRUSCoreKit
 import FRUSLightCore
@@ -40,7 +41,8 @@ import Testing
         let people: [String]
         let points: [String]
         let together: [String]
-        /// The rows of the chart's CSV, without the statement above them, which counts the volumes indexed.
+        /// The rows of the chart's CSV, without the statement above them, which counts the volumes indexed, and without its
+        /// column of the people's numbers.
         let table: [String]
         let focus: String
         let partners: [String]
@@ -51,8 +53,10 @@ import Testing
             points = answer.comparison.points.map { "\($0.name) \($0.period) \($0.value)" }
             together = answer.relationship?.points.map { "\($0.period) \($0.coMentions)" } ?? []
             #expect(answer.comparison.missing.isEmpty && answer.comparison.missingNote == nil)
-            let csv = try await owner.get("/api/v1/analytics/people/export?chart=trajectories&timeZone=UTC&\(query)")
-            table = String(buffer: csv.body).split(separator: "\n").filter { !$0.hasPrefix("#") }.map(String.init)
+            let csv = String(buffer: try await owner.get("/api/v1/analytics/people/export?chart=trajectories&timeZone=UTC&\(query)").body)
+            table = answer.comparison.people.reduce(csv) { table, person in
+                table.replacingOccurrences(of: "\"\(person.name)\",\(person.rollupId),", with: "\"\(person.name)\",")
+            }.split(separator: "\n").filter { !$0.hasPrefix("#") }.map(String.init)
             let graph = try await network(owner, focus)
             self.focus = graph.focus.name
             partners = graph.nodes.map { "\($0.name) \($0.sharedWithFocus)" }
@@ -128,12 +132,48 @@ import Testing
             #expect(several.missingNote == "The comparison leaves out “Baker, Lewis” and “Who?” because this server’s volumes list no one by those names.")
             let alone = try await Self.comparison(owner, "people=9").comparison
             #expect(alone.missing == [9] && alone.missingNote == nil)
-            #expect(problemCode(try await owner.get("/api/v1/analytics/people/export?chart=trajectories&people=\(Self.said(1, "Baker, Lewis"))")) == "NOTHING_TO_EXPORT")
+            // Its CSV and its figure are for whom it finds too, and there are none where that is no one.
+            for file in ["export", "plate"] {
+                let path = "/api/v1/analytics/people/\(file)?chart=trajectories&people="
+                #expect(problemCode(try await owner.get(path + Self.said(1, "Baker, Lewis"))) == "NOTHING_TO_EXPORT", "\(file)")
+                #expect(try await owner.get(path + Self.said(1, khrushchev.name)).status == .ok, "\(file)")
+            }
+            // The comma that a few of the volumes' lists leave at a name's end is not the sentence's.
+            for (people, sentence) in [
+                (["Adams, Jon “Tom,”"], "“Adams, Jon “Tom”,” because this server’s volumes list no one by that name."),
+                (["Hart, Donald F.,", "Adams, Jon “Tom,”"],
+                 "“Hart, Donald F.” and “Adams, Jon “Tom”,” because this server’s volumes list no one by those names."),
+            ] {
+                let query = people.map { "people=\(Self.said(1, $0))" }.joined(separator: "&")
+                #expect(try await Self.comparison(owner, query).comparison.missingNote == "The comparison leaves out \(sentence)")
+            }
             for (focus, detail) in [(Self.said(1, "Baker, L."), "This server’s volumes list no one by the name “Baker, L.”"),
                                     (Self.said(1, "Baker, Lewis"), "This server’s volumes list no one by the name “Baker, Lewis.”"),
+                                    (Self.said(1, "Hart, Donald F.,"), "This server’s volumes list no one by the name “Hart, Donald F.”"),
                                     ("9", "No person of the served index has the rollup id 9.")] {
                 let refused = try problem(try await owner.get("/api/v1/analytics/people/network?focus=\(focus)"), .notFound)
                 #expect(refused.code == "PERSON_NOT_FOUND" && refused.detail == detail, "\(focus)")
+            }
+        }
+    }
+
+    /// An address keeps a name and no entry, so it has a search address's limit. Once its person's own name changes, as a
+    /// merge or a volume removed can change it, it goes on finding them while a volume prints the name it keeps, and finds no
+    /// one after that, not whoever has the number.
+    @Test func anAddressFindsNoOneOnceNothingHasTheNameItKeeps() async throws {
+        let fixture = try await UserDataFixture()
+        defer { withExtendedLifetime(fixture) {} }
+        let kept = Self.said(2, "Khrushchev, Nikita Sergeyevich")
+        func renamed(printing name: String) -> Listed {
+            Listed(number: 1, name: "Khrushchev, N.", entries: [.init(volume: "frus1961-63v06", ref: "p_KNS2", printed: name, documents: ["d1"])])
+        }
+        for (printed, found) in [("Khrushchev, Nikita Sergeyevich", true), ("Khrushchev, N. S.", false)] {
+            try await SearchPersonTests.app(fixture, holding: [renamed(printing: printed), .gresham(2)]).test(.router) { client in
+                let owner = Browser(client: client)
+                let answer = try await Self.comparison(owner, "people=\(kept)").comparison
+                #expect(answer.people == (found ? [.init(rollupId: 1, name: "Khrushchev, N.")] : []) && answer.missing == (found ? [] : [2]), "\(printed)")
+                let network = try await owner.get("/api/v1/analytics/people/network?focus=\(kept)")
+                #expect(found ? network.status == .ok : problemCode(network) == "PERSON_NOT_FOUND", "\(printed)")
             }
         }
     }
@@ -157,17 +197,28 @@ import Testing
         }
     }
 
-    /// While the index has gathered no one, it can't be said that no volume lists them.
+    /// While the index has yet to gather the people its volumes list, it can't be said that they list no one by a name, as
+    /// it can where they list no one at all.
     @Test func anIndexThatHasGatheredNoOneSaysSo() async throws {
-        let fixture = try await UserDataFixture(indexed: true, edits: Listed.statements([]))
-        defer { withExtendedLifetime(fixture) {} }
-        try await fixture.app.test(.router) { client in
-            let owner = Browser(client: client)
-            let answer = try await Self.comparison(owner, "people=\(Self.said(1, "Baker, Lewis"))&people=2").comparison
-            #expect(answer.people.isEmpty && answer.missing == [1, 2])
-            #expect(answer.missingNote == "The comparison leaves out “Baker, Lewis,” because this server has gathered no people from its volumes yet.")
-            let refused = try problem(try await owner.get("/api/v1/analytics/people/network?focus=\(Self.said(1, "Baker, Lewis"))"), .notFound)
-            #expect(refused.code == "PERSON_NOT_FOUND" && refused.detail == "This server has gathered no people from its volumes yet.")
+        let entry = "INSERT INTO persons (volume_id, ref, name) VALUES ('frus1894Nicaragua', 'p_BL1', 'Baker, Lewis');"
+        let yet = "his server has gathered no people from its volumes yet."
+        for (listed, reason, byName, byNumber) in [
+            (entry, "t\(yet)", "T\(yet)", "T\(yet)"),
+            ("", "this server’s volumes list no one by that name.", "This server’s volumes list no one by the name “Baker, Lewis.”",
+             "No person of the served index has the rollup id 2."),
+        ] {
+            let fixture = try await UserDataFixture(indexed: true, edits: Listed.statements([]) + listed)
+            defer { withExtendedLifetime(fixture) {} }
+            try await fixture.app.test(.router) { client in
+                let owner = Browser(client: client)
+                let answer = try await Self.comparison(owner, "people=\(Self.said(1, "Baker, Lewis"))&people=2").comparison
+                #expect(answer.people.isEmpty && answer.missing == [1, 2])
+                #expect(answer.missingNote == "The comparison leaves out “Baker, Lewis,” because \(reason)")
+                for (focus, detail) in [(Self.said(1, "Baker, Lewis"), byName), ("2", byNumber)] {
+                    let refused = try problem(try await owner.get("/api/v1/analytics/people/network?focus=\(focus)"), .notFound)
+                    #expect(refused.code == "PERSON_NOT_FOUND" && refused.detail == detail, "\(focus)")
+                }
+            }
         }
     }
 
