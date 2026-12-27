@@ -149,8 +149,20 @@ test('compares whom a kept address names, whatever number the index gives them n
     ['Person', 'Person id', 'Year'],
     ['Khrushchev, Nikita Sergeyevich', '1', '1960'],
   ]);
-  await expect(page.getByRole('button', { name: 'Remove Khrushchev, Nikita Sergeyevich from comparison' })).toBeVisible();
+  const remove = page.getByRole('button', { name: 'Remove Khrushchev, Nikita Sergeyevich from comparison' });
+  await expect(remove).toBeVisible();
   await expect(textIn(page, /^The comparison leaves out/)).toHaveCount(0);
+  // Taken off, he comes back with the browser's Back, at the address as it was kept, and goes with its Forward.
+  await remove.click();
+  await expect(trajectories).toHaveCount(0);
+  await expect(page).not.toHaveURL(/[?&]people=/);
+  await page.goBack();
+  await expect(page).toHaveURL(/[?&]people=7\+Khrushchev%2C\+Nikita\+Sergeyevich(&|$)/);
+  await expect(remove).toBeVisible();
+  await expect(trajectories).toHaveCount(1);
+  await page.goForward();
+  await expect(trajectories).toHaveCount(0);
+  await expect(remove).toHaveCount(0);
   await page.goto('analytics/people?mode=network&focus=7+Khrushchev%2C+Nikita+Sergeyevich');
   await expect(page.getByRole('heading', { level: 2, name: 'Focus: Khrushchev, Nikita Sergeyevich' })).toBeVisible();
 
