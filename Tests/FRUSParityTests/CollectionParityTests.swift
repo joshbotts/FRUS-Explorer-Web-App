@@ -928,6 +928,72 @@ import Testing
                 && CollectionRoutes.smart().detail == "This is a smart collection: its saved search chooses its documents, so you can’t add any by hand.")
     }
 
+    /// What a Sort by Date did, its line and its Undo (`CollectionDateSort`, L173; PLAN's S42b): the rule and its words, which
+    /// the server keeps, beside the app's; and the line in both editors, how long it is offered and what the next sort is
+    /// told, beside the browser app's.
+    @Test func sortByDatesLineAndUndoAreTheApps() throws {
+        let data = try Self.app("Collections/CollectionEntryData.swift")
+        let editing = try Self.server("Sources/FRUSLightAPI/CollectionEditing.swift")
+        NoteViewParityTests.expect(data, holds: [
+            "let documents = before.filter { $0.entryKind == .document } documentCount = documents.count let old = Self.headings(in: before), new = Self.headings(in: after) changedSectionCount = documents.count { old[$0.id] != new[$0.id] }",
+            "if entry.entryKind == .heading { heading = entry.id } else if entry.entryKind == .document, let heading { byDocument[entry.id] = heading }",
+            "var changedOrder: Bool { orderBefore != orderAfter }",
+            #"guard changedOrder else { return String(localized: "collection.sort.date.change.none", defaultValue: "These documents were already in date order.") }"#,
+            "let documents = CountCopy.documents(documentCount, locale: locale) guard changedSectionCount > 0 else {",
+            #"String(localized: "collection.sort.date.change.sorted", defaultValue: "Sorted %@ by date."), documents)"#,
+            #"let moved = String(localized: "collection.sort.date.change.moved", defaultValue: "Sorted %2$@ by date. That moved %1$@ of them to another section.") return CountCopy.phrase(changedSectionCount, one: moved, many: moved, then: [documents], locale: locale)"#,
+            "let sort = CollectionDateSort(from: last?.ownOrder(of: outline) ?? outline, to: sorted)",
+            "func stands(in outline: [CollectionEntry]) -> Bool { outline.map(\\.id) == orderAfter }",
+            "guard stands(in: outline) else { return nil }",
+            "guard entries[id]?.isEmpty == false else { return nil } return entries[id]?.removeFirst()",
+            "guard let own = ownOrder(of: outline) else { return } outline = own CollectionEntryOrdering.renumber(outline, in: collection)",
+        ], file: "CollectionEntryData.swift")
+        NoteViewParityTests.expect(editing, holds: [
+            "let documents = before.filter { $0.entryKind == .document } documentCount = documents.count let old = Self.headings(in: before), new = Self.headings(in: after) changedSectionCount = documents.count { old[$0.id] != new[$0.id] }",
+            "if entry.entryKind == .heading { heading = entry.id } else if entry.entryKind == .document, let heading { byDocument[entry.id] = heading }",
+            "var changedOrder: Bool { orders.before != orders.after }",
+            #"guard changedOrder else { return appWords("collection.sort.date.change.none", "These documents were already in date order.") }"#,
+            "let documents = CountCopy.documents(documentCount, locale: SearchItem.locale) guard changedSectionCount > 0 else {",
+            #"appWords("collection.sort.date.change.sorted", "Sorted %@ by date."), documents)"#,
+            #"let moved = appWords("collection.sort.date.change.moved", "Sorted %2$@ by date. That moved %1$@ of them to another section.") return CountCopy.phrase(changedSectionCount, one: moved, many: moved, then: [documents], locale: SearchItem.locale)"#,
+            "let sort = DateSort(from: last.flatMap { ownOrder($0, of: collection.entries) } ?? collection.entries, to: sorted)",
+            "guard outline.map(\\.id) == orders.after else { return nil }",
+            "guard entries[id]?.isEmpty == false else { return nil } return entries[id]?.removeFirst()",
+            "guard let own = ownOrder(orders, of: collection.entries) else { return false } collection.entries = own renumber(&collection.entries) return true",
+        ], file: "CollectionEditing.swift")
+
+        // Both editors draw the line while the order the sort left stands, with Undo where it changed the reader's own; drop it
+        // for good at the first change of that order; and tell the next sort of it. The app says it again for each sort, whose
+        // row is its own, and the web's is a new line in its status region.
+        for path in ["Collections/CollectionEditorView.swift", "Collections/MacCollectionManagerView.swift"] {
+            NoteViewParityTests.expect(try Self.app(path), holds: [
+                "if let dateSort, dateSort.stands(in: sortedEntries) {",
+                "CollectionDateSortLine(sort: dateSort) { undoDateSort() }",
+                "documentDates: documentDates, manifest: manifest, after: dateSort)",
+                "dateSort?.undo(outline: &sortedEntries, in: collection) dateSort = nil",
+            ], file: path)
+        }
+        NoteViewParityTests.expect(try Self.app("Collections/CollectionEditorView.swift"), holds: [
+            #"CollectionChangeLine(sentence: sort.sentence(), identifier: "collection.sort.date.change", onUndo: sort.changedOrder ? onUndo : nil) .id(sort.id)"#,
+            ".onChange(of: outline.map(\\.id)) { _, order in if let last = sort, last.orderAfter != order { sort = nil } }",
+        ], file: "CollectionEditorView.swift")
+        NoteViewParityTests.expect(try Self.web("collections/CollectionEditorScreen.tsx"), holds: [
+            "const sortStands = sortRead && dateSortStands(entries, dateSort.order); if (sortRead && !sortStands) setDateSort(null); const sorted = editor && sortStands ? dateSort : null;",
+            #"<div role="status" className="change-line"> {sorted && ( <p key={sorted.serial} id={`${contentsId}-sorted`}> {sorted.sentence} </p> )} </div> {editor && sorted?.undo && ("#,
+            "onClick={() => void undoSort(editor, sorted, sorted.undo!)} > {copy.collectionSettings.undo}",
+            "sentence: answer.sentence, undo: answer.undo, order: answer.collection.entries.map((entry) => entry.id),",
+        ], file: "CollectionEditorScreen.tsx")
+        NoteViewParityTests.expect(try Self.web("collections/collectionRules.ts"), holds: [
+            "return entries.length === order.length && entries.every((entry, at) => entry.id === order[at]);",
+        ], file: "collectionRules.ts")
+        NoteViewParityTests.expect(try Self.web("api/collections.ts"), holds: [
+            "{ scope, last: last.current }, undefined, read); last.current = edit.undo; return edit;",
+        ], file: "collections.ts")
+        NoteViewParityTests.expect(try Self.server("Sources/FRUSLightAPI/CollectionEntries.swift"), holds: [
+            "sentence: sort.sentence, undo: sort.changedOrder ? sort.orders : nil)",
+        ], file: "CollectionEntries.swift")
+    }
+
     /// The server's mirrors of the app's editor rules over its models, each held by the lines the app's
     /// source writes them in.
     @Test func theServersMirrorsAreTheApps() throws {
@@ -977,7 +1043,7 @@ import Testing
         ], file: "CollectionEntryData.swift")
         #expect(try Self.app("Collections/CollectionDocumentAppend.swift").contains("static let bulkDocumentLimit = 1_000"))
         NoteViewParityTests.expect(try Self.server("Sources/FRUSLightAPI/CollectionEditing.swift"), holds: [
-            "guard sorted.map(\\.id) != collection.entries.map(\\.id) else { return } collection.entries = sorted renumber(&collection.entries)",
+            "guard sorted.map(\\.id) != collection.entries.map(\\.id) else { return sort } collection.entries = sorted renumber(&collection.entries) return sort",
             "static let bulkDocumentLimit = 1_000", "static let backMatterRoom = bulkDocumentLimit",
             "if let last = ordered.lastIndex(where: { $0.entryKind != .generated }) { return (last + 1)..<ordered.endIndex }",
             #"let leads = ordered.prefix { entry in CollectionGeneratedBlockType(rawValue: entry.generatedBlockType ?? "")?.defaultPosition == .frontMatter } return leads.endIndex..<ordered.endIndex"#,

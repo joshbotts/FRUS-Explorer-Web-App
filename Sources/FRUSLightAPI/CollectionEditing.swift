@@ -69,6 +69,35 @@ public struct CollectionApparatusUndo: Codable, Equatable, Sendable {
     }
 }
 
+/// `CollectionDateSort`'s two orders (L173, PLAN's S42b), each every entry's id in its place, which the browser keeps while
+/// the order a *Sort by Date* left stands, and sends back: with its *Undo*, which puts the first of them back, and with a
+/// sort made straight after it, since sorts in a row are one change to the reader's order.
+public struct CollectionDateSortOrders: Codable, Equatable, Sendable {
+    /// `orderBefore`: the reader's own order, the one the sort found, or the first of several in a row found.
+    public var before: [UUID]
+    /// `orderAfter`: the order the sort left.
+    public var after: [UUID]
+
+    enum CodingKeys: String, CodingKey { case before, after }
+
+    init(before: [UUID], after: [UUID]) {
+        self.before = before
+        self.after = after
+    }
+
+    /// The two and no more, as a body holds only the fields its route takes.
+    public init(from decoder: any Decoder) throws {
+        let given = try decoder.container(keyedBy: CollectionRoutes.PresetUndo.AnyKey.self).allKeys.map(\.stringValue)
+        if let unknown = given.sorted().first(where: { CodingKeys(stringValue: $0) == nil }) {
+            throw CollectionRoutes.invalidField(decoder.codingPath.first?.stringValue ?? "undo",
+                                                "\(unknown) is not one of a sort's two orders, before and after.")
+        }
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        before = try container.decode([UUID].self, forKey: .before)
+        after = try container.decode([UUID].self, forKey: .after)
+    }
+}
+
 enum CollectionEditing {
 
     // MARK: - Ordering (`CollectionEntryOrdering`)
@@ -463,7 +492,7 @@ enum CollectionEditing {
         return true
     }
 
-    // MARK: - Sort by Date (`CollectionDateSort.apply`, `CollectionEntryData.sortedByDate`)
+    // MARK: - Sort by Date (`CollectionDateSort`, `CollectionEntryData.sortedByDate`)
 
     /// The two scopes of Sort by Date (`CollectionDateSortScope`).
     enum DateSortScope: String, CaseIterable, Sendable {
@@ -471,15 +500,95 @@ enum CollectionEditing {
         case withinSections
     }
 
-    /// `CollectionDateSort.apply(_:to:in:documentDates:manifest:after:)` without the record its Undo reads: the
-    /// documents in date order in `scope`, and the entries numbered in the new order. A sort that moves nothing
-    /// writes nothing (PLAN's S38a).
-    static func sortByDate(_ scope: DateSortScope, in collection: inout CollectionExport,
-                           documentDates: [String: String], manifest: [VolumeManifestEntry]) {
+    /// `CollectionDateSort` (L173, PLAN's S42b): what a *Sort by Date* did to a collection's order, which its line says, and
+    /// the order its *Undo* puts back.
+    struct DateSort: Equatable, Sendable {
+        /// Both orders, for the browser to keep.
+        let orders: CollectionDateSortOrders
+        /// How many documents the sort put in order: every document of the outline, moved or not.
+        let documentCount: Int
+        /// How many of them are in another section than in the reader's own order: under another heading, of any depth, or
+        /// under one where they were ahead of the first, or the other way round.
+        let changedSectionCount: Int
+
+        init(from before: [CollectionEntryExport], to after: [CollectionEntryExport]) {
+            orders = CollectionDateSortOrders(before: before.map(\.id), after: after.map(\.id))
+            let documents = before.filter { $0.entryKind == .document }
+            documentCount = documents.count
+            let old = Self.headings(in: before), new = Self.headings(in: after)
+            changedSectionCount = documents.count { old[$0.id] != new[$0.id] }
+        }
+
+        /// The heading each document of `outline` is under, by the document's id. One ahead of the first heading has none.
+        private static func headings(in outline: [CollectionEntryExport]) -> [UUID: UUID] {
+            var heading: UUID?
+            var byDocument: [UUID: UUID] = [:]
+            for entry in outline {
+                if entry.entryKind == .heading {
+                    heading = entry.id
+                } else if entry.entryKind == .document, let heading {
+                    byDocument[entry.id] = heading
+                }
+            }
+            return byDocument
+        }
+
+        /// Whether the reader's own order changed. Where it did not, there is nothing to undo.
+        var changedOrder: Bool { orders.before != orders.after }
+
+        /// `sentence(locale:)`, the sort's line: how many documents were sorted, and how many of them moved to another
+        /// section, where any did; or that they were in date order already, where nothing moved.
+        var sentence: String {
+            guard changedOrder else {
+                return appWords("collection.sort.date.change.none", "These documents were already in date order.")
+            }
+            let documents = CountCopy.documents(documentCount, locale: SearchItem.locale)
+            guard changedSectionCount > 0 else {
+                return String(format: appWords("collection.sort.date.change.sorted", "Sorted %@ by date."), documents)
+            }
+            // Never one, as the app has it: a document that leaves a section has taken another's place.
+            let moved = appWords("collection.sort.date.change.moved",
+                                 "Sorted %2$@ by date. That moved %1$@ of them to another section.")
+            return CountCopy.phrase(changedSectionCount, one: moved, many: moved, then: [documents], locale: SearchItem.locale)
+        }
+    }
+
+    /// `CollectionDateSort.apply(_:to:in:documentDates:manifest:after:)`: the documents in date order in `scope`, and the
+    /// entries numbered in the new order. A sort that moves nothing writes nothing (PLAN's S38a). `last` is the sort the
+    /// page holds, if any: while its order stands, what this one did is counted from the order that one found, and so is
+    /// its Undo.
+    @discardableResult
+    static func sortByDate(_ scope: DateSortScope, in collection: inout CollectionExport, documentDates: [String: String],
+                           manifest: [VolumeManifestEntry], after last: CollectionDateSortOrders? = nil) -> DateSort {
         let sorted = sortedByDate(collection.entries, scope, documentDates: documentDates, manifest: manifest)
-        guard sorted.map(\.id) != collection.entries.map(\.id) else { return }
+        let sort = DateSort(from: last.flatMap { ownOrder($0, of: collection.entries) } ?? collection.entries, to: sorted)
+        guard sorted.map(\.id) != collection.entries.map(\.id) else { return sort }
         collection.entries = sorted
         renumber(&collection.entries)
+        return sort
+    }
+
+    /// `CollectionDateSort.ownOrder(of:)`: `outline`'s entries in the reader's own order, or nil once the order the sort left
+    /// no longer stands. Nil too, the web's own, for a `before` that is no reordering of them, which no sort's answer gives:
+    /// the entries it does not name would be deleted.
+    private static func ownOrder(_ orders: CollectionDateSortOrders, of outline: [CollectionEntryExport]) -> [CollectionEntryExport]? {
+        guard outline.map(\.id) == orders.after else { return nil }
+        var entries = Dictionary(grouping: outline, by: \.id)
+        let own: [CollectionEntryExport] = orders.before.compactMap { id in
+            guard entries[id]?.isEmpty == false else { return nil }
+            return entries[id]?.removeFirst()
+        }
+        return own.count == outline.count ? own : nil
+    }
+
+    /// `CollectionDateSort.undo(outline:in:)`: the entries in the reader's own order again, and numbered in it. Whether they
+    /// are: once the sort's own order no longer stands, putting the other back would lose what has changed since, and
+    /// nothing is written.
+    static func undoSort(_ orders: CollectionDateSortOrders, in collection: inout CollectionExport) -> Bool {
+        guard let own = ownOrder(orders, of: collection.entries) else { return false }
+        collection.entries = own
+        renumber(&collection.entries)
+        return true
     }
 
     /// `CollectionEntryData.sortedByDate(_:documentDates:manifest:withinSections:)`: the documents reordered by their

@@ -10,7 +10,9 @@
 // halves on and the collection's name for a plan made from it; a search that cannot run says why. From PLAN's S33f a
 // document's menu gives its settings to others of the collection (L47), where the app's does: in a collection that takes
 // hand-added entries, with another document in it. A viewer of a team (S39c) reads the outline beside the preview, and
-// exports the collection: nothing here adds, moves, sets or removes.
+// exports the collection: nothing here adds, moves, sets or removes. From PLAN's S42b Sort by Date says what it did to the
+// order, with Undo (`CollectionDateSortLine`, L173), under the toolbar it is chosen from, whichever pane is shown, and until
+// the order it left changes.
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getRouteApi } from '@tanstack/react-router';
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
@@ -27,17 +29,19 @@ import {
   removeEntriesFromBeforeLink,
   moveEntryBy,
   sortByDate,
+  undoSortByDate,
   updateEntry,
   whenAnswered,
   type CollectionDetail,
   type CollectionEdit,
   type CollectionEntry,
+  type DateSortOrders,
   type EntryHolding,
 } from '../api/collections';
 import type { EditorClient } from '../api/roles';
 import { copy } from '../copy';
 import { announce } from '../shell/announce';
-import { handBack, noteFocus, restoreFocus } from '../shell/focus';
+import { handBack, noteFocus, restoreFocus, useKeptFocus } from '../shell/focus';
 import { useHeadingReady } from '../shell/headingFocus';
 import { closeAtOnce, Modal } from '../shell/Modal';
 import { MenuButton } from '../shell/MenuButton';
@@ -55,6 +59,7 @@ import { CollectionSettings } from './CollectionSettings';
 import {
   canMoveDown,
   contentsRows,
+  dateSortStands,
   deletionHolding,
   earlierCaption,
   earlierTitle,
@@ -126,6 +131,19 @@ export function CollectionEditorScreen() {
   );
 }
 
+/** The last Sort by Date, while its line may be drawn (`CollectionDateSort`). */
+interface DateSort {
+  /** One more than the last's, so that the same words are said again for another sort. */
+  serial: number;
+  sentence: string;
+  /** What its Undo sends, none where the documents were in date order already. */
+  undo?: DateSortOrders;
+  /** Every entry's id in the order it left. */
+  order: string[];
+  /** The version of the collection from which the order that stands decides whether the line does: the sort's own. */
+  version: number;
+}
+
 function Editor({ detail }: { detail: CollectionDetail }) {
   const client = useQueryClient();
   const editor = useEditorClient();
@@ -157,6 +175,27 @@ function Editor({ detail }: { detail: CollectionDetail }) {
   const hand = detail.takesHandAddedEntries;
   const documents = entries.filter((entry) => entry.kind === 'document');
   const sortable = sortIsOffered(detail);
+  const sortMenu = useRef<HTMLDivElement>(null);
+  const sortLine = useRef<HTMLDivElement>(null);
+  const [dateSort, setDateSort] = useState<DateSort | null>(null);
+  // Its orders, which the next sort is sent with; gone with the line.
+  const lastSort = useRef<DateSortOrders | undefined>(undefined);
+  // The line is drawn while the order the sort left stands, and goes for good with the first change to it, so that a row
+  // moved away and back does not bring it back (`CollectionDateSortFollow`). A copy of the collection from before the sort,
+  // which the page may draw once more as its answer comes, says nothing of that order.
+  const sortRead = dateSort !== null && (detail.version?.number ?? 0) >= dateSort.version;
+  const sortStands = sortRead && dateSortStands(entries, dateSort.order);
+  if (sortRead && !sortStands) setDateSort(null);
+  const sorted = editor && sortStands ? dateSort : null;
+  useEffect(() => {
+    if (!dateSort) lastSort.current = undefined;
+  }, [dateSort]);
+  // Undo goes by itself once someone else's change of the order is read, and the keyboard goes back to the menu.
+  useKeptFocus(
+    sortLine,
+    () => null,
+    () => sortMenu.current?.querySelector('button'),
+  );
   const [planning, setPlanning] = useState<PlanPickerRequest | null>(null);
   const [addToVisitError, setAddToVisitError] = useState<string | null>(null);
   // Content or a saved search, the export sheet's own rule: excerpts carry real document provenance, and a smart
@@ -300,10 +339,37 @@ function Editor({ detail }: { detail: CollectionDetail }) {
     } else restoreFocus(() => rowMenu(entryId));
   }
 
-  /** Sort by Date: the order the documents are in now, which no row says. */
+  /** Sort by Date, with the line that says what it did to the order, and its Undo (`CollectionDateSort.apply`, L173). */
   async function sort(editor: EditorClient, scope: 'wholeCollection' | 'withinSections') {
-    const answer = await run(() => sortByDate(editor, detail.id, scope));
-    if (answer) say(scope === 'wholeCollection' ? copy.said.inDateOrder : copy.said.sectionsInDateOrder);
+    const answer = await run(() => sortByDate(editor, detail.id, scope, lastSort));
+    if (!answer) return;
+    setDateSort((last) => ({
+      serial: (last?.serial ?? 0) + 1,
+      sentence: answer.sentence,
+      undo: answer.undo,
+      order: answer.collection.entries.map((entry) => entry.id),
+      version: answer.collection.version?.number ?? 0,
+    }));
+  }
+
+  /**
+   * Undo (`undoDateSort()`): the line and its button go at once, the keyboard back to the menu, so that a second press, a
+   * double click's among them, sends nothing. They come back where the server refuses it, once the page has read what the
+   * refusal says was changed, and only over the order the sort left.
+   */
+  async function undoSort(editor: EditorClient, made: DateSort, undo: DateSortOrders) {
+    setDateSort(null);
+    sortMenu.current?.querySelector('button')?.focus();
+    const undone = await run(async () => {
+      try {
+        return await undoSortByDate(editor, detail.id, undo, lastSort);
+      } catch (error) {
+        lastSort.current ??= undo;
+        setDateSort((later) => later ?? { ...made, version: changedRecordOf(error)?.version.number ?? made.version });
+        throw error;
+      }
+    });
+    if (undone) say(copy.said.sortUndone);
   }
 
   /** Indent or Outdent: the level the heading is at now. */
@@ -414,25 +480,27 @@ function Editor({ detail }: { detail: CollectionDetail }) {
                 <span aria-hidden="true">+</span> {copy.collectionEditor.add}
               </MenuButton>
             </div>
-            <MenuButton
-              label={copy.collectionEditor.sortByDate}
-              entries={[
-                {
-                  kind: 'item',
-                  label: copy.collectionEditor.sortWhole,
-                  detail: copy.collectionEditor.sortWholeDetail,
-                  disabled: !sortable,
-                  onSelect: () => void sort(editor, 'wholeCollection'),
-                },
-                {
-                  kind: 'item',
-                  label: copy.collectionEditor.sortSections,
-                  detail: copy.collectionEditor.sortSectionsDetail,
-                  disabled: !sortable,
-                  onSelect: () => void sort(editor, 'withinSections'),
-                },
-              ]}
-            />
+            <div ref={sortMenu}>
+              <MenuButton
+                label={copy.collectionEditor.sortByDate}
+                entries={[
+                  {
+                    kind: 'item',
+                    label: copy.collectionEditor.sortWhole,
+                    detail: copy.collectionEditor.sortWholeDetail,
+                    disabled: !sortable,
+                    onSelect: () => void sort(editor, 'wholeCollection'),
+                  },
+                  {
+                    kind: 'item',
+                    label: copy.collectionEditor.sortSections,
+                    detail: copy.collectionEditor.sortSectionsDetail,
+                    disabled: !sortable,
+                    onSelect: () => void sort(editor, 'withinSections'),
+                  },
+                ]}
+              />
+            </div>
             <button type="button" onClick={() => openDialog('settings')}>
               {copy.collectionEditor.settings}
             </button>
@@ -450,6 +518,26 @@ function Editor({ detail }: { detail: CollectionDetail }) {
       <p className="visually-hidden" role="status">
         {said}
       </p>
+      <div ref={sortLine} className="sort-line">
+        {/* `CollectionDateSortLine`: a status region there before its words, so that each sort's line is said as it appears. */}
+        <div role="status" className="change-line">
+          {sorted && (
+            <p key={sorted.serial} id={`${contentsId}-sorted`}>
+              {sorted.sentence}
+            </p>
+          )}
+        </div>
+        {editor && sorted?.undo && (
+          <button
+            type="button"
+            className="change-undo"
+            aria-describedby={`${contentsId}-sorted`}
+            onClick={() => void undoSort(editor, sorted, sorted.undo!)}
+          >
+            {copy.collectionSettings.undo}
+          </button>
+        )}
+      </div>
       {narrow && (
         <fieldset className="pane-picker">
           <legend className="visually-hidden">{copy.collectionEditor.pane}</legend>

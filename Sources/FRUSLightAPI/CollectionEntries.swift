@@ -30,6 +30,15 @@ public struct CollectionEdit: Codable, Equatable, Sendable, ResponseEncodable {
     public var entryIds: [String]
 }
 
+/// What a *Sort by Date* did (`CollectionDateSort`, L173): the collection as it then stands, the line that says it, and what
+/// its *Undo* sends back, none where the documents were in date order already.
+public struct CollectionDateSortEdit: Codable, Equatable, Sendable, ResponseEncodable {
+    public var collection: CollectionDetail
+    /// "Sorted 5 documents by date. That moved 3 of them to another section.", or that nothing moved.
+    public var sentence: String
+    public var undo: CollectionDateSortOrders?
+}
+
 /// What each document entry at Selected passages prints (L46), read as the app's rows read it (`EntryPassagesChip`),
 /// for the editor's rows' chips, in the collection's order.
 public struct CollectionPassages: Codable, Equatable, Sendable, ResponseEncodable {
@@ -214,7 +223,15 @@ enum CollectionEntryRoutes {
         let before: String?
     }
 
-    struct Sort: Decodable, Sendable { let scope: String }
+    struct Sort: Decodable, Sendable {
+        let scope: String
+        /// The two orders of the last sort the page holds, if any: the next one is counted from the first of them while the
+        /// second stands.
+        let last: CollectionDateSortOrders?
+    }
+
+    /// A sort's *Undo*: the two orders its answer gave.
+    struct SortUndo: Decodable, Sendable { let undo: CollectionDateSortOrders }
 
     struct Inclusion: Decodable, Sendable {
         let id: String
@@ -467,12 +484,13 @@ enum CollectionEntryRoutes {
             return try await detail(rows, access.space)
         }
         // Sort by Date, `CollectionEntryData.sortedByDate`: each document by its day in the index, else
-        // its volume's first, across the collection or within each section.
-        me.post("collections/:collectionId/sort") { request, context -> CollectionDetail in
+        // its volume's first, across the collection or within each section; with what it did to the order, and what its
+        // Undo takes (`CollectionDateSort`, PLAN's S42b).
+        me.post("collections/:collectionId/sort") { request, context -> CollectionDateSortEdit in
             try FormQuery(request.uri.query).refuseUnknown([])
             let access = try context.requireAccess()
             let id = try context.parameters.require("collectionId")
-            let body = try await JSONBody.decode(Sort.self, from: request, fields: ["scope"])
+            let body = try await JSONBody.decode(Sort.self, from: request, fields: ["scope", "last"], limit: UserDataServices.noteBodyLimit)
             guard let scope = CollectionEditing.DateSortScope(rawValue: body.scope) else {
                 throw CollectionRoutes.invalidField("scope", "\(body.scope) is no scope: wholeCollection or withinSections.")
             }
@@ -485,12 +503,17 @@ enum CollectionEntryRoutes {
                 let read = Set(keys.map { "\($0.volumeId)/\($0.documentId)" })
                 let dates = await CollectionRoutes.documentFacts(keys, provider: provider).compactMapValues(\.dateISO)
                 let time = UserStoreDate.rounded(now())
+                let made = Mutex<CollectionEditing.DateSort?>(nil)
                 do {
                     let rows = try await CollectionRoutes.changed(id, for: access.space, in: store, at: time, by: try access.edit(request, at: time)) { collection in
                         guard collection.entries.allSatisfy({ read.contains("\($0.volumeId)/\($0.documentId)") }) else { throw Stale() }
-                        CollectionEditing.sortByDate(scope, in: &collection, documentDates: dates, manifest: manifest)
+                        let sort = CollectionEditing.sortByDate(scope, in: &collection, documentDates: dates, manifest: manifest,
+                                                                after: body.last)
+                        made.withLock { $0 = sort }
                     }
-                    return try await detail(rows, access.space)
+                    guard let sort = made.withLock({ $0 }) else { throw CollectionRoutes.notFound(id) }
+                    return CollectionDateSortEdit(collection: try await detail(rows, access.space), sentence: sort.sentence,
+                                                  undo: sort.changedOrder ? sort.orders : nil)
                 } catch is Stale where attempt < 3 {
                     continue
                 } catch is Stale {
@@ -499,6 +522,23 @@ enum CollectionEntryRoutes {
                 }
             }
             fatalError("unreachable: the loop returns or throws")
+        }
+        // Its Undo (`CollectionDateSort.undo(outline:in:)`): the order the sort found put back. One made from a version the
+        // collection has moved past is refused before this is asked (S38d), and here one that names no version and finds
+        // another order than the sort left, where the app's, whose line goes with the first change, does nothing.
+        me.post("collections/:collectionId/sort/undo") { request, context -> CollectionDetail in
+            try FormQuery(request.uri.query).refuseUnknown([])
+            let access = try context.requireAccess()
+            let id = try context.parameters.require("collectionId")
+            let body = try await JSONBody.decode(SortUndo.self, from: request, fields: ["undo"], limit: UserDataServices.noteBodyLimit)
+            let time = UserStoreDate.rounded(now())
+            let rows = try await CollectionRoutes.changed(id, for: access.space, in: store, at: time, by: try access.edit(request, at: time)) { collection in
+                guard CollectionEditing.undoSort(body.undo, in: &collection) else {
+                    throw APIProblem(.conflict, code: "ORDER_CHANGED",
+                                     detail: "This collection’s order has changed since it was sorted by date, so the sort can’t be undone.")
+                }
+            }
+            return try await detail(rows, access.space)
         }
         // A row's edit and the inspector's: each field its kind takes, as the row's and the inspector's
         // bindings write them.

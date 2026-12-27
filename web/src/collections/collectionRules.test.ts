@@ -1,5 +1,6 @@
 // The app's collection view rules S18d mirrors: the list's project scope, the rows Contents lists, Move
-// Up and Move Down, a document row's chips, whether the Summary prompt is shown and Sort by Date offered (PLAN's S38a),
+// Up and Move Down, a document row's chips, whether the Summary prompt is shown and Sort by Date offered (PLAN's S38a)
+// and its order still stands (S42b),
 // a row's question before its delete, the pickers' depths and the Add to Collection picker's order and search;
 // CollectionParityTests holds each to the app's source.
 import { describe, expect, it } from 'vitest';
@@ -9,6 +10,7 @@ import {
   bodyDepthOptions,
   canMoveDown,
   contentsRows,
+  dateSortStands,
   deletionHolding,
   entryChips,
   heldOrder,
@@ -142,6 +144,14 @@ describe('what a collection’s own rows decide (S38a)', () => {
     // A section and one document leave nothing to put in order.
     expect(sortIsOffered({ takesHandAddedEntries: true, entries: outline.slice(0, 3) })).toBe(false);
     expect(sortIsOffered({ takesHandAddedEntries: true, entries: [] })).toBe(false);
+  });
+
+  it('has a sort stand while every entry is in the place it left it in (S42b)', () => {
+    const order = outline.map((each) => each.id);
+    expect(dateSortStands(outline, order)).toBe(true);
+    expect(dateSortStands([outline[1]!, outline[0]!, ...outline.slice(2)], order)).toBe(false);
+    expect(dateSortStands(outline.slice(1), order)).toBe(false);
+    expect(dateSortStands([...outline, entry('new', 'prose', 0)], order)).toBe(false);
   });
 });
 

@@ -176,6 +176,14 @@ export function sortIsOffered(collection: Pick<CollectionDetail, 'takesHandAdded
   return collection.takesHandAddedEntries && collection.entries.filter((entry) => entry.kind === 'document').length > 1;
 }
 
+/**
+ * `CollectionDateSort.stands(in:)` (L173): whether the entries are in the order a sort left, `order`, which its line and its
+ * Undo last as long as.
+ */
+export function dateSortStands(entries: readonly Pick<CollectionEntry, 'id'>[], order: readonly string[]): boolean {
+  return entries.length === order.length && entries.every((entry, at) => entry.id === order[at]);
+}
+
 /** Each collection's `passagesSignature`, worked out once for the detail the editor holds. */
 const signatures = new WeakMap<Pick<CollectionDetail, 'entries'>, string>();
 

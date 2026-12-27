@@ -48,6 +48,13 @@ import Testing
         return try decode(CollectionEdit.self, response)
     }
 
+    /// Sort by Date in `scope`, and the collection it leaves; what its answer says is `CollectionDateSortTests`'.
+    static func sorted(_ browser: Browser, _ path: String, _ scope: String) async throws -> CollectionDetail {
+        let response = try await browser.send(.post, "\(path)/sort", try json(["scope": scope]))
+        #expect(response.status == .ok, "\(String(buffer: response.body))")
+        return try decode(CollectionDateSortEdit.self, response).collection
+    }
+
     static func documents(_ ids: [String], volume: String = volume) throws -> String {
         try json(["documents": ids.map { ["volumeId": volume, "documentId": $0] }])
     }
@@ -696,7 +703,7 @@ import Testing
 
             // Sort by Date: d1 (9 November 1960) before d2 (10 November), the apparatus where it was.
             _ = try await Self.edit(owner, "\(path)/blocks", #"{"generatedBlockType": "personsIndex"}"#)
-            let sorted = try await Self.detail(owner, .post, "\(path)/sort", #"{"scope": "wholeCollection"}"#)
+            let sorted = try await Self.sorted(owner, path, "wholeCollection")
             #expect(Self.outline(sorted) == ["document:d1@0", "document:d2@0", "generated:personsIndex@0"])
             #expect(sorted.entries[0].dateISO == "1960-11-09" && sorted.entries[1].dateISO == "1960-11-10")
             // Within sections: a heading between them keeps each in its run.
@@ -709,7 +716,7 @@ import Testing
             detail = try await Self.detail(owner, .post, "\(path)/move", try Self.json(["entryId": try Self.entryId(detail, "d1"),
                                                                                    "before": nil]))
             #expect(Self.outline(detail).filter { !$0.hasPrefix("generated") } == ["heading:@1", "document:d2@1", "document:d1@1"])
-            let within = try await Self.detail(owner, .post, "\(path)/sort", #"{"scope": "withinSections"}"#)
+            let within = try await Self.sorted(owner, path, "withinSections")
             #expect(Self.outline(within).filter { !$0.hasPrefix("generated") } == ["heading:@1", "document:d1@1", "document:d2@1"])
             let refused = try await owner.send(.post, "\(path)/sort", #"{"scope": "byTitle"}"#)
             #expect(refused.status == .badRequest && problemCode(refused) == "INVALID_FIELD")

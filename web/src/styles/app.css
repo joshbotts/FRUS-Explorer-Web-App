@@ -8316,6 +8316,16 @@ button.step-row[aria-expanded='true']::after {
   margin: 0.5rem 0 0.25rem;
 }
 
+/* What Sort by Date did, close under the toolbar it is chosen from, and clear of the panes. */
+.sort-line .change-line p {
+  margin-top: 0;
+  margin-bottom: 0.5rem;
+}
+
+.sort-line .change-undo {
+  margin-bottom: 0.75rem;
+}
+
 /*
  * Step 1's "2 set their own" under a setting (L44), in the accent colour as the app's button is, and the list it opens:
  * each row a button, its name over its value, chosen with a tick; Choose All and Clear under them.

@@ -385,6 +385,22 @@ export interface CollectionEdit {
   entryIds: string[];
 }
 
+/**
+ * A Sort by Date's two orders, each every entry's id in its place (`CollectionDateSort`, L173): the reader's own, which its
+ * Undo puts back, and the one the sort left, which the Undo is offered while it stands.
+ */
+export interface DateSortOrders {
+  before: string[];
+  after: string[];
+}
+
+/** What a Sort by Date did: the collection, the app's line that says it, and its Undo's orders, none where nothing moved. */
+export interface DateSortEdit {
+  collection: CollectionDetail;
+  sentence: string;
+  undo?: DateSortOrders;
+}
+
 /** What the inspector shows of a document entry, or of a heading's section defaults. */
 export interface EntryInspector {
   entryId: string;
@@ -867,11 +883,14 @@ function versionRead(client: QueryClient, id: string, explicit: VersionRead): nu
   return explicit === null ? undefined : (explicit ?? versionShown(client, id));
 }
 
+/** What a collection's change is answered with: the collection as it then stands, or that with what the change made. */
+type CollectionAnswer = CollectionDetail | CollectionEdit | TemplateChoice | ApparatusEdit | TemplateSave | SameSettingsEdit | DateSortEdit;
+
 /**
  * Sends a collection's change, its answer taking the held one's place; one deleted elsewhere leaves; one refused because
  * the collection changed after the version it names (S38d) is read again, so the page shows it as it stands.
  */
-async function send<T extends CollectionDetail | CollectionEdit | TemplateChoice | ApparatusEdit | TemplateSave | SameSettingsEdit>(
+async function send<T extends CollectionAnswer>(
   client: EditorClient,
   id: string,
   method: 'POST' | 'PUT' | 'PATCH' | 'DELETE',
@@ -904,7 +923,7 @@ async function send<T extends CollectionDetail | CollectionEdit | TemplateChoice
 }
 
 /** A collection's change, sent in its turn, from the version the page shows as it is made, or `version`. */
-function changed<T extends CollectionDetail | CollectionEdit | TemplateChoice | ApparatusEdit | TemplateSave | SameSettingsEdit>(
+function changed<T extends CollectionAnswer>(
   client: EditorClient,
   id: string,
   method: 'POST' | 'PUT' | 'PATCH' | 'DELETE',
@@ -1238,8 +1257,40 @@ export function moveEntryBy(
   });
 }
 
-export function sortByDate(client: EditorClient, id: string, scope: 'wholeCollection' | 'withinSections'): Promise<CollectionDetail> {
-  return changed(client, id, 'POST', `${base}/${segment(id)}/sort`, { scope });
+/** The orders of the last sort whose line the page shows, if any, kept by the page from one sort to the next. */
+interface LastSort {
+  current: DateSortOrders | undefined;
+}
+
+/**
+ * Sort by Date in `scope`, with what it did to the order. Sorts in a row are one change to the reader's own order
+ * (`CollectionDateSort.apply(…after:)`): each is sent with the orders of the one before, as they are once that is answered,
+ * so that the last says what became of that order, and its Undo puts it back.
+ */
+export function sortByDate(
+  client: EditorClient,
+  id: string,
+  scope: 'wholeCollection' | 'withinSections',
+  last: LastSort,
+): Promise<DateSortEdit> {
+  const read = versionShown(client, id);
+  return inTurn(id, async () => {
+    const edit = await send<DateSortEdit>(client, id, 'POST', `${base}/${segment(id)}/sort`, { scope, last: last.current }, undefined, read);
+    last.current = edit.undo;
+    return edit;
+  });
+}
+
+/**
+ * The sort's Undo: the reader's own order put back, from the version the page shows. The server refuses one made after
+ * someone else's change (S38d), or where another order stands. A sort pressed just before it and answered since is undone
+ * with the one `undo` is of.
+ */
+export function undoSortByDate(client: EditorClient, id: string, undo: DateSortOrders, last: LastSort): Promise<CollectionDetail> {
+  const read = versionShown(client, id);
+  return inTurn(id, () =>
+    send<CollectionDetail>(client, id, 'POST', `${base}/${segment(id)}/sort/undo`, { undo: last.current ?? undo }, undefined, read),
+  );
 }
 
 export function updateEntry(

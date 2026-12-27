@@ -159,20 +159,12 @@ describe('the collection editor', () => {
     await waitFor(() => expect(editorSays()).toBe('Moved to 3 of 3.'));
   });
 
-  it('says what Sort by Date put in order, and the level an indent gave a section (S36c)', async () => {
+  it('says the level an indent gave a section (S36c)', async () => {
     const heading = (depth: number) => entry({ id: 'H1', kind: 'heading', text: 'Europe', depth, canIndent: depth < 2, canOutdent: depth > 1 });
     const holding = (depth = 1) => detail({ entries: [documentEntry('E1', 'd1'), heading(depth), documentEntry('E2', 'd2')] });
-    const orders = [holding(), holding()];
-    server({ [path]: holding(), [`POST ${path}/sort`]: () => orders.shift(), [`POST ${path}/entries/H1/indent`]: holding(2) });
+    server({ [path]: holding(), [`POST ${path}/entries/H1/indent`]: holding(2) });
     renderAt(`/collections/${berlinId}`);
-    const sort = await screen.findByRole('button', { name: 'Sort by Date' });
-    await userEvent.click(sort);
-    await userEvent.click(within(screen.getByRole('menu')).getByRole('menuitem', { name: 'Across the Whole Collection' }));
-    await waitFor(() => expect(editorSays()).toBe('The documents are in date order.'));
-    await userEvent.click(sort);
-    await userEvent.click(within(screen.getByRole('menu')).getByRole('menuitem', { name: 'Within Each Section' }));
-    await waitFor(() => expect(editorSays()).toBe('The documents are in date order within each section.'));
-    await userEvent.click(screen.getByRole('button', { name: 'Actions: Europe' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Actions: Europe' }));
     await userEvent.click(within(screen.getByRole('menu')).getByRole('menuitem', { name: 'Indent' }));
     await waitFor(() => expect(editorSays()).toBe('The section is at level 2.'));
   });

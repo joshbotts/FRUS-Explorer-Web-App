@@ -3700,8 +3700,8 @@ export const copy = {
     duplicated: (name: string) => `Duplicated as ${name}.`,
     /** A row moved in its list, whose button keeps the focus. */
     movedTo: (place: number, count: number) => `Moved to ${place.toLocaleString('en-US')} of ${count.toLocaleString('en-US')}.`,
-    inDateOrder: 'The documents are in date order.',
-    sectionsInDateOrder: 'The documents are in date order within each section.',
+    /** Sort by Date's Undo, once the order it found is back; the sort's own line, which the server words, went with the press. */
+    sortUndone: 'The documents are in the order they had before the sort.',
     /** A section heading indented or outdented, its level counted from 1. */
     atLevel: (level: number) => `The section is at level ${level}.`,
     passagesAdded: (count: number) => `Added ${count.toLocaleString('en-US')} ${count === 1 ? 'passage' : 'passages'}.`,

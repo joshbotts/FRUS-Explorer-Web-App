@@ -136,6 +136,7 @@ enum SpaceCensus {
         post("/collections/{collectionId}/same-settings/undo", editor, .space),
         post("/collections/{collectionId}/snapshot", editor, .space),
         post("/collections/{collectionId}/sort", editor, .space),
+        post("/collections/{collectionId}/sort/undo", editor, .space),
         get("/collections/{collectionId}/visit-documents", viewer, .space),
         get("/collections/{collectionId}/zotero", viewer, .spaceAndPerson),
         post("/collections/{collectionId}/zotero", viewer, .spaceAndPerson),
