@@ -20,7 +20,7 @@ import {
 import type { UserTag } from '../api/types';
 import { copy } from '../copy';
 import { insideQuotes } from '../quotes';
-import { announce } from '../shell/announce';
+import { announce, useAnswerSaid } from '../shell/announce';
 import { focusIsLost, handBack } from '../shell/focus';
 import { HeldButton } from '../shell/HeldButton';
 import { closeAtOnce, Modal } from '../shell/Modal';
@@ -138,7 +138,7 @@ export function SavedSearchesDialog({ onRecall, onClose }: { onRecall: (search: 
   // The search whose Delete asks, as it was when it was pressed; and the collections, asked for as the sheet opens, so that
   // the question has at once those the search supplies.
   const [deleting, setDeleting] = useState<SavedSearch | null>(null);
-  const collections = useQuery(collectionsQuery).data?.items;
+  const collections = useQuery(collectionsQuery);
 
   // Each row's watermark, one after another, as the Mac evaluates them: a cold count can take a while,
   // and one request per row at once would contend the index. Stopped when the list changes or the sheet
@@ -324,7 +324,8 @@ export function SavedSearchesDialog({ onRecall, onClose }: { onRecall: (search: 
       {deleting && (
         <DeleteSavedSearch
           search={deleting}
-          supplies={(collections ?? []).filter((collection) => collection.savedSearchId === deleting.id).map((collection) => collection.listName)}
+          supplies={collections.data?.items.filter((collection) => collection.savedSearchId === deleting.id).map((collection) => collection.listName)}
+          unread={collections.isError}
           onClose={(deleted) => answered(deleting, deleted)}
         />
       )}
@@ -332,19 +333,30 @@ export function SavedSearchesDialog({ onRecall, onClose }: { onRecall: (search: 
   );
 }
 
+/** What the question says of the smart collections a search supplies, one by its name and several by how many. */
+function suppliedLine(supplies: string[]): string {
+  const [only] = supplies;
+  if (only === undefined) return '';
+  return supplies.length === 1 ? insideQuotes(copy.savedSearches.deleteCollection(only)) : copy.savedSearches.deleteCollections(supplies.length);
+}
+
 /**
  * The question before a saved search is deleted, the app's (`DeleteQuestion.savedSearch(named:smartCollections:)`, L174): its
- * name, what goes and what stays, and the smart collections it supplies, which have no documents without it. One changed since
- * the list was read is not deleted, and the question says who changed it and when.
+ * name, what goes and what stays, and the smart collections it supplies, which have no documents without it. Nothing is deleted
+ * before the question can say which those are, or that they can't be read. One changed since the list was read is not deleted, and
+ * the question says who changed it and when.
  */
 function DeleteSavedSearch({
   search,
   supplies,
+  unread,
   onClose,
 }: {
   search: SavedSearch;
-  /** The smart collections linked to it, by the names their rows print. */
-  supplies: string[];
+  /** The smart collections linked to it, by the names their rows print, once they are read. */
+  supplies: string[] | undefined;
+  /** Whether they couldn't be. */
+  unread: boolean;
   onClose: (deleted: boolean) => void;
 }) {
   const client = useQueryClient();
@@ -355,12 +367,14 @@ function DeleteSavedSearch({
   const [failure, setFailure] = useState<string | null>(null);
   const [version, refused] = useVersionRead(search.version?.number);
   const words = copy.savedSearches;
-  const [only] = supplies;
-  const supplied =
-    only === undefined ? undefined : supplies.length === 1 ? insideQuotes(words.deleteCollection(only)) : words.deleteCollections(supplies.length);
+  // Undefined while they are read.
+  const supplied = supplies ? suppliedLine(supplies) : unread ? words.deleteUnread : undefined;
+  // A question that opens before they are read is read out without them, so they are said as they come.
+  const [early] = useState(supplied === undefined);
+  useAnswerSaid('', supplied, { fromTheFirst: early });
 
   async function remove() {
-    if (busy) return;
+    if (busy || supplied === undefined) return;
     setBusy(true);
     setFailure(null);
     try {
@@ -391,7 +405,9 @@ function DeleteSavedSearch({
       <h2 id={headingId} tabIndex={-1}>
         {words.deleteTitle(search.name)}
       </h2>
-      <p id={messageId}>{[whose(words.deleteMessage, copy.spaces.teams.savedSearchDeleteMessage), supplied].filter(Boolean).join(' ')}</p>
+      <p id={messageId}>
+        {[whose(words.deleteMessage, copy.spaces.teams.savedSearchDeleteMessage), supplied ?? words.deleteReading].filter(Boolean).join(' ')}
+      </p>
       {failure && (
         <p className="error" role="alert">
           {failure}
@@ -401,7 +417,7 @@ function DeleteSavedSearch({
         <button ref={cancel} type="button" aria-disabled={busy} onClick={leave}>
           {words.deleteCancel}
         </button>
-        <button type="button" className="destructive" aria-disabled={busy} onClick={() => void remove()}>
+        <button type="button" className="destructive" aria-disabled={busy || supplied === undefined} onClick={() => void remove()}>
           {words.deleteConfirm}
         </button>
       </div>

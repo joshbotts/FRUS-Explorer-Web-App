@@ -2,7 +2,7 @@
 // saved as, captured as, or runs inside. Each list is the user's, read as the server sorts it, and asked
 // again after a change to it, and after an import, which can bring any of the three (`researchImported`).
 import { queryOptions, type QueryClient, type QueryKey } from '@tanstack/react-query';
-import { getJSON } from './client';
+import { ApiError, getJSON } from './client';
 import { formEncode } from './form';
 import type { Coverage, RecordStamp } from './types';
 import { fromVersion, versionToSend } from './recordVersions';
@@ -172,9 +172,14 @@ export async function renameSavedSearch(client: QueryClient, id: string, name: s
   return saved;
 }
 
+/** Deletes a saved search, from `version`; one already deleted elsewhere is deleted. */
 export async function deleteSavedSearch(client: QueryClient, id: string, version?: number): Promise<void> {
   const path = `/api/v1/me/saved-searches/${segment(id)}`;
-  await versioned(change(client, 'DELETE', path, undefined, versionToSend('savedSearch', id, version)), () => savedSearchesChanged(client));
+  try {
+    await versioned(change(client, 'DELETE', path, undefined, versionToSend('savedSearch', id, version)), () => savedSearchesChanged(client));
+  } catch (error) {
+    if (!(error instanceof ApiError && error.code === 'SAVED_SEARCH_NOT_FOUND')) throw error;
+  }
   savedSearchesChanged(client);
 }
 

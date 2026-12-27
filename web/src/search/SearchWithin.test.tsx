@@ -16,6 +16,7 @@ import { coverage, ProblemAnswer, ready, renderAt, sortChoices, stubServer } fro
 import { checklistStore } from './checklist';
 import { resetHeldLists } from './heldLists';
 import { resetSearchHistory } from './searchHistory';
+import type { SearchState } from './searchState';
 
 afterEach(() => {
   cleanup();
@@ -386,6 +387,40 @@ describe('search within these results', () => {
     await waitFor(() => expect(router.state.location.search.within).toBeUndefined());
     expect(router.state.location.search).toMatchObject({ keywords: 'treaties' });
     expect(screen.getByText(changed.detail, { selector: '.visually-hidden' })).toBeTruthy();
+  });
+
+  it.each([
+    ['that the list was found by', true, false],
+    ['that the list was found by and the filters have no more', true, true],
+    ['chosen inside the list', false, true],
+  ])('runs a search inside a list without a tag %s, deleted since, holding the list without it (S42a)', async (_, foundByIt, turned) => {
+    const berlin = 'C0000000-0000-4000-8000-000000000001';
+    const refusal = new ProblemAnswer(404, 'TAG_NOT_FOUND', `You have no tag with the id ${berlin}.`);
+    let tags = [{ id: berlin, name: 'Berlin' }];
+    const refused = (url: URL) => tags.length === 0 && url.search.includes(berlin);
+    const fetch = server({
+      '/api/v1/me': me,
+      '/api/v1/me/tags': () => ({ items: tags }),
+      'POST /api/v1/me/history/searches': { outcome: 'inserted', anchor: { entryId: 'R1', queryText: 'q' } },
+      '/api/v1/search': (url: URL) => (refused(url) ? refusal : list(keywordRows)),
+      '/api/v1/search/within': (url: URL) => (refused(url) ? refusal : ranked),
+    });
+    const { router } = renderAt(foundByIt ? `/search?keywords=treaties&userTagIds=${berlin}` : '/search?keywords=treaties');
+    const search = () => router.state.matches.at(-1)?.search as SearchState;
+    await screen.findByRole('link', { name: 'Telegram From the Embassy' });
+    await userEvent.click(screen.getByRole('button', { name: 'Rank These Results by a Question' }));
+    const box = await screen.findByRole('searchbox', { name: 'Search the documents' });
+    if (turned) await userEvent.click(await screen.findByRole('checkbox', { name: /Berlin/ }));
+    await waitFor(() => expect(search().userTagIds).toEqual(foundByIt && turned ? undefined : [berlin]));
+    // A teammate deletes it, which this page learns from the next search.
+    tags = [];
+    await userEvent.type(box, 'the Soviet note on Berlin{Enter}');
+    await userEvent.click(await screen.findByRole('button', { name: 'Search Without It' }));
+    expect(await screen.findByText('2 results · 1 ranked · 1 not ranked', { exact: false })).toBeTruthy();
+    expect(search()).toMatchObject({ keywords: 'the Soviet note on Berlin', by: 'meaning', within: 'keywords=treaties', userTagIds: undefined });
+    // A list held again is asked for by its search alone, the server having said nothing of its members yet.
+    expect(query(calls(fetch, 'GET', '/api/v1/search/within').at(-1)![0]).get('within')).toBe(foundByIt ? 'keywords=treaties' : 'keywords=treaties&members=abc');
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('searchbox', { name: 'Search the documents' })));
   });
 
   it('recalls a saved search through the list’s own engine, letting go of the list', async () => {

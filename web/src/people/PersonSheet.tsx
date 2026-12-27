@@ -56,6 +56,8 @@ export function PersonSheet({
 }) {
   const client = useQueryClient();
   const sheet = useQuery(personQuery(row.rollupId));
+  // The list the row came from. It can be read again while the sheet is open, and may then number everyone otherwise.
+  const [opened] = useState(list.version);
   const headingId = useId();
   const body = useRef<HTMLDivElement>(null);
   const mergeButton = useRef<HTMLButtonElement>(null);
@@ -93,7 +95,7 @@ export function PersonSheet({
    */
   async function correct(done: string, send: (version: string) => Promise<CorrectionOutcome>) {
     if (busy || !data) return;
-    if (data.version !== list.version) {
+    if (data.version !== opened || list.version !== opened) {
       changed();
       return;
     }

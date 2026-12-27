@@ -399,6 +399,9 @@ export const copy = {
       `This search supplies the documents for the smart collection “${name}”, which will have none without it.`,
     deleteCollections: (count: number) =>
       `This search supplies the documents for ${count.toLocaleString('en-US')} smart collections, which will have none without it.`,
+    /** The web's own, whose question can come before the collections are read. */
+    deleteReading: 'Checking which smart collections this search supplies…',
+    deleteUnread: 'The app couldn’t check which smart collections this search supplies. Any it supplies will have no documents without it.',
     deleteConfirm: 'Delete',
     deleteCancel: 'Cancel',
     newBadge: 'NEW',
@@ -3963,7 +3966,7 @@ export const copy = {
     deleteTitle: (name: string) => (name.trim() === '' ? 'Delete Tag?' : `Delete “${name.trim()}”?`),
     /** The app's counts the notes and the documents, which no answer here does. */
     deleteMessage: 'Deleting removes this tag from every note and document that carries it; nothing else is deleted.',
-    /** Its sentence for the saved searches that filter by the tag; Merge Tag says it too. One's name is read through `insideQuotes`. */
+    /** Its sentence for the saved searches that filter by the tag. One's name is read through `insideQuotes`. */
     deleteSearch: (name: string) => `This tag is a filter in the saved search “${name}”, which will find nothing without it.`,
     deleteSearches: (count: number) =>
       `This tag is a filter in ${count.toLocaleString('en-US')} saved searches, which will find nothing without it.`,

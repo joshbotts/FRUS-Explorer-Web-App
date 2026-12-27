@@ -8,7 +8,7 @@
 // says; and a result row's ◆ chips, the first three of `UserTag.chips(for:among:)`, which
 // web/src/search/tagRules.ts mirrors. A pin move that changes one fails here until the web follows it.
 
-import FRUSCoreKit
+@testable import FRUSCoreKit
 import FRUSLightTestSupport
 import Foundation
 import Testing
@@ -175,12 +175,13 @@ import Testing
             "<h3>{copy.zeroResult.title}</h3> <p role=\"alert\">{copy.search.unknownTags(Math.max(1, count))}</p>",
             "<button type=\"button\" onClick={onSearchWithout}> {copy.search.searchWithout(count)} </button>",
         ], file: "UnknownTags.tsx")
-        // The tags that are gone leave this run, and every other filter stays.
+        // The tags that are gone leave this run, and the search whose results it is inside, and every other filter stays.
         #expect(try Self.app("App/MacSearchViewModel.swift").contains(
             "parameters.userTagIds.removeAll { UUID(uuidString: $0).map(deleted.contains) ?? false }"))
         NoteViewParityTests.expect(try Self.web("search/SearchScreen.tsx"), holds: [
-            "const left = (state.userTagIds ?? []).filter((id) => !gone.has(id)); update({ userTagIds: left.length > 0 ? left : undefined });",
-            "(refusedForTag(error) ? ( <UnknownTagsRefusal tagIds={state.userTagIds ?? []} tags={userTags} onSearchWithout={onSearchWithout} /> ) : (",
+            "const known = ids.filter((id) => !gone.has(id)); return known.length > 0 ? known : undefined;",
+            "userTagIds: left(state.userTagIds),",
+            "(refusedForTag(error) ? ( <UnknownTagsRefusal tagIds={tagIdsAsked} tags={userTags} onSearchWithout={onSearchWithout} /> ) : (",
         ], file: "SearchScreen.tsx")
         // With the way on, wherever else a search is refused for it: in the facet panel and as it is saved.
         #expect(try Self.web("search/tagRules.ts").contains(

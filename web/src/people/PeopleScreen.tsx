@@ -9,10 +9,10 @@
 // the next export; and what a correction did is said in the screen's status line, as the app's VoiceOver says it.
 import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
-import { useDeferredValue, useId, useRef, useState } from 'react';
+import { memo, useCallback, useDeferredValue, useId, useMemo, useRef, useState } from 'react';
 import { annotationLayerQuery } from '../api/annotations';
 import { errorMessage } from '../api/client';
-import { peopleQuery, personCorrectionsQuery, type PersonRow } from '../api/people';
+import { type PeopleFound, type PeopleList, peopleQuery, personCorrectionsQuery, type PersonRow } from '../api/people';
 import { meQuery } from '../api/userData';
 import { BrowseAxes } from '../browse/BrowseAxes';
 import { volumesLine } from '../browse/annotationRules';
@@ -27,6 +27,51 @@ import { usePeopleFound } from './peopleFound';
 import { displaySections, rowLabel } from './peopleRules';
 import { PersonSheet } from './PersonSheet';
 import { longestName, useTypedName } from './typedName';
+
+/**
+ * The people shown, by letter. They are drawn again only once they change: a full corpus lists 18,000, and a letter typed, or an
+ * answer that is on its way, draws none of them.
+ */
+const PeopleRows = memo(function PeopleRows({
+  sections,
+  spellings,
+  onOpen,
+}: {
+  sections: PeopleList['sections'];
+  /** The spelling a volume prints that the name typed found a person by, by their number. */
+  spellings: PeopleFound['printedSpellings'] | undefined;
+  onOpen: (row: PersonRow, button: HTMLButtonElement) => void;
+}) {
+  return sections.map((section) => (
+    <section key={section.letter} className="people-section" aria-labelledby={`people-${section.letter}`}>
+      <h2 id={`people-${section.letter}`}>{section.letter}</h2>
+      <ul className="people-list">
+        {section.people.map((row) => {
+          const spelling = spellings?.[row.rollupId];
+          return (
+            <li key={row.rollupId}>
+              <button
+                type="button"
+                className="person-row"
+                aria-label={rowLabel(row, spelling)}
+                title={row.possibleDuplicate ? copy.people.candidateHelp : undefined}
+                onClick={(event) => onOpen(row, event.currentTarget)}
+              >
+                <span className="person-name">{row.name}</span>
+                {spelling && <span className="meta">{copy.people.alsoPrinted(spelling)}</span>}
+                {row.subtitle && <span className="meta">{row.subtitle}</span>}
+                <span className="person-marks" aria-hidden="true">
+                  {row.possibleDuplicate && <span className="person-candidate">?</span>}
+                  {row.mentionCount > 0 && <span className="badge">{row.mentionCount.toLocaleString('en-US')}</span>}
+                </span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  ));
+});
 
 export function PeopleScreen() {
   const people = useQuery(peopleQuery);
@@ -49,9 +94,13 @@ export function PeopleScreen() {
   const noIndex = noIndexTitle(people.error, copy.people.preparing);
   const name = useTypedName(query);
   const { found, answered, failure } = usePeopleFound(list, name);
-  // The list is drawn a moment after its people are found, so that typing stays quick over a full corpus's people.
+  // The list is drawn a moment after its people are found, and only then, so that typing stays quick over a full corpus's people.
   const shown = useDeferredValue(found);
-  const sections = list ? displaySections(list, shown) : [];
+  const sections = useMemo(() => (list ? displaySections(list, shown) : []), [list, shown]);
+  const openPerson = useCallback((row: PersonRow, button: HTMLButtonElement) => {
+    opener.current = button;
+    setOpen(row);
+  }, []);
   useAnswerSaid(
     name,
     name === '' ? '' : !answered || !found ? undefined : found.gathering ? copy.people.gatheringTitle : copy.said.matches(found.rollupIds.length),
@@ -138,38 +187,7 @@ export function PeopleScreen() {
               <p>{copy.people.noResultsDetail}</p>
             </div>
           ) : (
-            sections.map((section) => (
-              <section key={section.letter} className="people-section" aria-labelledby={`people-${section.letter}`}>
-                <h2 id={`people-${section.letter}`}>{section.letter}</h2>
-                <ul className="people-list">
-                  {section.people.map((row) => {
-                    const spelling = shown?.printedSpellings[row.rollupId];
-                    return (
-                      <li key={row.rollupId}>
-                        <button
-                          type="button"
-                          className="person-row"
-                          aria-label={rowLabel(row, spelling)}
-                          title={row.possibleDuplicate ? copy.people.candidateHelp : undefined}
-                          onClick={(event) => {
-                            opener.current = event.currentTarget;
-                            setOpen(row);
-                          }}
-                        >
-                          <span className="person-name">{row.name}</span>
-                          {spelling && <span className="meta">{copy.people.alsoPrinted(spelling)}</span>}
-                          {row.subtitle && <span className="meta">{row.subtitle}</span>}
-                          <span className="person-marks" aria-hidden="true">
-                            {row.possibleDuplicate && <span className="person-candidate">?</span>}
-                            {row.mentionCount > 0 && <span className="badge">{row.mentionCount.toLocaleString('en-US')}</span>}
-                          </span>
-                        </button>
-                      </li>
-                    );
-                  })}
-                </ul>
-              </section>
-            ))
+            <PeopleRows sections={sections} spellings={shown?.printedSpellings} onOpen={openPerson} />
           )}
         </>
       )}

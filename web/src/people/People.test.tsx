@@ -5,6 +5,7 @@ import type { PeopleFound, PeopleList, PersonCorrections, PersonSheet, SubjectVo
 import type { Me } from '../api/types';
 import { hearing, said } from '../test/access';
 import { ProblemAnswer, ready, renderAt, stubServer } from '../test/renderRoute';
+import * as rules from './peopleRules';
 import {
   correctionTitle,
   displaySections,
@@ -99,6 +100,23 @@ const berlin: SubjectVolumes = {
   ],
 };
 
+/** The list once a volume was added: the same people under other numbers, and one more, whose number was Adenauer's. */
+const added: PeopleList = {
+  ...list,
+  version: 'v2',
+  count: 4,
+  sections: [
+    {
+      letter: 'A',
+      people: [
+        { rollupId: 1, name: 'Acheson, Dean', subtitle: null, mentionCount: 5, volumeCount: 1, authorityId: null, possibleDuplicate: false },
+        ...list.sections[0]!.people.map((row) => ({ ...row, rollupId: row.rollupId + 1 })),
+      ],
+    },
+    { letter: 'K', people: list.sections[1]!.people.map((row) => ({ ...row, rollupId: 4 })) },
+  ],
+};
+
 /** Whom the server finds in `list` by a name, as `/api/v1/people/filter` answers. */
 const finds = (rollupIds: number[], printedSpellings: Record<string, string> = {}, version = 'v1'): Omit<PeopleFound, 'typed'> => ({
   version, rollupIds, printedSpellings, gathering: false,
@@ -186,23 +204,23 @@ describe('the People screen', () => {
     await waitFor(() => expect(names()).toEqual(['Khrushchev, Nikita S.']));
   });
 
+  it('draws no one again for a letter typed, nor while the people a name finds are looked up', async () => {
+    let next: ((answer: unknown) => void) | undefined;
+    server(reader, { '/api/v1/people/filter': () => new Promise((resolve) => (next = resolve)) });
+    renderAt('/people');
+    const field = await screen.findByRole('searchbox', { name: 'Search people' });
+    await screen.findByText(/only those volumes' people appear here/);
+    const drawn = vi.spyOn(rules, 'rowLabel');
+    await userEvent.type(field, 'khru');
+    await waitFor(() => expect(next).toBeTruthy());
+    expect(screen.getByRole('button', { name: /^Adenauer/ })).toBeTruthy();
+    expect(drawn).not.toHaveBeenCalled();
+    act(() => next?.(finds([3])));
+    await waitFor(() => expect(screen.queryByRole('button', { name: /^Adenauer/ })).toBeNull());
+    expect(drawn.mock.calls.map(([row]) => row.name)).toEqual(['Khrushchev, Nikita S.']);
+  });
+
   it('reads the list again before it filters by numbers of another, as once a volume was added while the page was open', async () => {
-    // The same people under other numbers, and one more: Adenauer's old number is Acheson's now.
-    const added: PeopleList = {
-      ...list,
-      version: 'v2',
-      count: 4,
-      sections: [
-        {
-          letter: 'A',
-          people: [
-            { rollupId: 1, name: 'Acheson, Dean', subtitle: null, mentionCount: 5, volumeCount: 1, authorityId: null, possibleDuplicate: false },
-            ...list.sections[0]!.people.map((row) => ({ ...row, rollupId: row.rollupId + 1 })),
-          ],
-        },
-        { letter: 'K', people: list.sections[1]!.people.map((row) => ({ ...row, rollupId: 4 })) },
-      ],
-    };
     let now = list;
     const fetch = server(reader, {
       '/api/v1/people': () => now,
@@ -444,6 +462,30 @@ describe('the People screen', () => {
     renderAt('/people');
     await userEvent.click(await screen.findByRole('button', { name: /^Adenauer, Conrad/ }));
     const sheet = await screen.findByRole('dialog', { name: 'Adenauer, Conrad' });
+    await userEvent.click(await within(sheet).findByRole('button', { name: 'Separate Adenauer, Konrad into its own identity' }));
+    expect(await screen.findByText('The people have been rebuilt since this page was loaded, so they have been loaded again: choose once more.')).toBeTruthy();
+    expect(fetch.mock.calls.some(([url]) => String(url).endsWith('/api/v1/me/people/separations'))).toBe(false);
+  });
+
+  it('sends no correction once the list was read again behind the sheet, with the person’s number another’s by then (S42a)', async () => {
+    let now = list;
+    let answer: ((found: unknown) => void) | undefined;
+    const fetch = server(curator, {
+      '/api/v1/people': () => now,
+      '/api/v1/people/1': () => ({ ...adenauer, version: now.version }),
+      '/api/v1/people/filter': () => new Promise((resolve) => (answer = resolve)),
+    });
+    renderAt('/people');
+    const field = await screen.findByRole('searchbox', { name: 'Search people' });
+    const row = await screen.findByRole('button', { name: /^Adenauer, Conrad/ });
+    now = added;
+    fireEvent.change(field, { target: { value: 'aden' } });
+    await waitFor(() => expect(answer).toBeTruthy());
+    // The sheet opens on the old list's row, and the name's answer, over the new one, has the list read again behind it.
+    await userEvent.click(row);
+    const sheet = await screen.findByRole('dialog', { name: 'Adenauer, Conrad' });
+    act(() => answer?.(finds([2], {}, 'v2')));
+    await screen.findByRole('button', { name: /^Acheson, Dean/, hidden: true });
     await userEvent.click(await within(sheet).findByRole('button', { name: 'Separate Adenauer, Konrad into its own identity' }));
     expect(await screen.findByText('The people have been rebuilt since this page was loaded, so they have been loaded again: choose once more.')).toBeTruthy();
     expect(fetch.mock.calls.some(([url]) => String(url).endsWith('/api/v1/me/people/separations'))).toBe(false);

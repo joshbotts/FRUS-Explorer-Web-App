@@ -13,7 +13,8 @@ test('the timeline counts the results the search keeps by year, in a chart with 
   const picker = page.getByRole('group', { name: 'Reading' });
   await expect(picker.getByRole('button', { name: 'List' })).toHaveAttribute('aria-pressed', 'true');
 
-  await tabTo(page, picker.getByRole('button', { name: 'Timeline' }));
+  // Past the header, Search by (S27d), the box and the filters, with their Person field (S42a): more than tabTo's forty stops.
+  await tabTo(page, picker.getByRole('button', { name: 'Timeline' }), 60);
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(/[?&]reading=timeline(&|$)/);
   const chart = page.getByRole('img', { name: 'Documents per year, 1894 to 1960: 3 in 2 years' });
@@ -33,7 +34,7 @@ test('the timeline counts the results the search keeps by year, in a chart with 
   await axeCheck(page);
 
   // The list, under each year, in the order the results are in: here the most recent first.
-  await tabTo(page, page.getByRole('group', { name: 'Sort' }).getByRole('button', { name: 'Date ↓' }));
+  await tabTo(page, page.getByRole('group', { name: 'Sort' }).getByRole('button', { name: 'Date ↓' }), 60);
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(/[?&]sort=dateDescending(&|$)/);
   await tabTo(page, page.getByRole('group', { name: 'View mode' }).getByRole('button', { name: 'List' }));

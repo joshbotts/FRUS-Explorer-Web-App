@@ -299,14 +299,26 @@ export function SearchScreen() {
     setBoxFocus((count) => count + 1);
   }
 
+  // The tags the search on screen is refused for if one is gone: its own, and those of the list it runs inside.
+  const listTagIds = held?.base.userTagIds ?? [];
+  const tagIdsAsked = [...new Set([...(state.userTagIds ?? []), ...listTagIds])];
+
   /**
    * Runs the search without the tags this space doesn't have, as the app's Search Without It does (L174): this run alone, for
-   * a saved search keeps them. The button goes with the refusal, and the box takes the focus, as where a filter's token goes.
+   * a saved search keeps them. A list found by one of them is held again as its search finds it without. The button goes with
+   * the refusal, and the box takes the focus, as where a filter's token goes.
    */
   function searchWithoutUnknownTags() {
-    const gone = new Set(unknownTags(state.userTagIds ?? [], userTags));
-    const left = (state.userTagIds ?? []).filter((id) => !gone.has(id));
-    update({ userTagIds: left.length > 0 ? left : undefined });
+    const gone = new Set(unknownTags(tagIdsAsked, userTags));
+    const left = (ids: string[] = []) => {
+      const known = ids.filter((id) => !gone.has(id));
+      return known.length > 0 ? known : undefined;
+    };
+    const relist = held !== undefined && listTagIds.some((id) => gone.has(id));
+    update({
+      userTagIds: left(state.userTagIds),
+      within: relist ? holdList({ ...held.base, userTagIds: left(listTagIds) }, []) : within,
+    });
     setBoxFocus((count) => count + 1);
   }
 
@@ -554,6 +566,7 @@ export function SearchScreen() {
             held={held !== undefined}
             offersFallback={offersMeaning && !held}
             onSearchLibrary={searchTheLibrary}
+            tagIdsAsked={tagIdsAsked}
             onSearchWithout={searchWithoutUnknownTags}
             onBack={leaveTheList}
             reviewed={reviewed}
@@ -1128,6 +1141,7 @@ function Results({
   held,
   offersFallback,
   onSearchLibrary,
+  tagIdsAsked,
   onSearchWithout,
   onBack,
   narrowedFrom,
@@ -1153,6 +1167,8 @@ function Results({
   offersFallback: boolean;
   /** A layer that found nothing: its words searched across the whole library, or the way back to the list. */
   onSearchLibrary: () => void;
+  /** The tags the search filters by, a held list's own among them. */
+  tagIdsAsked: string[];
   /** Runs a search refused for its tags without those this space doesn't have (S42a). */
   onSearchWithout: () => void;
   onBack: () => void;
@@ -1261,7 +1277,7 @@ function Results({
       )}
       {failed &&
         (refusedForTag(error) ? (
-          <UnknownTagsRefusal tagIds={state.userTagIds ?? []} tags={userTags} onSearchWithout={onSearchWithout} />
+          <UnknownTagsRefusal tagIds={tagIdsAsked} tags={userTags} onSearchWithout={onSearchWithout} />
         ) : (
           <p className="error" role="alert">
             {error instanceof ApiError && error.code === 'INDEX_NOT_READY' ? copy.search.notReady(error.problem?.detail ?? '') : errorMessage(error)}

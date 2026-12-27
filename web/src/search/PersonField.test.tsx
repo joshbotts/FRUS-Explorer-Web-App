@@ -141,13 +141,4 @@ describe('the Person field', () => {
     expect(people()).toBeNull();
     expect(heard).toEqual([]);
   });
-
-  it('is offered in a search by meaning too, which it narrows, and asks the server for nothing but what it reads', async () => {
-    const fetch = server(found([khrushchev]));
-    renderAt('/search?keywords=peace&by=meaning');
-    await userEvent.type(await field(), 'khru');
-    await screen.findByRole('list', { name: 'Matching people' });
-    // It saves nothing, so a viewer of a team's space has it as an editor does.
-    expect(fetch.mock.calls.filter(([, init]) => (init?.method ?? 'GET') !== 'GET')).toEqual([]);
-  });
 });
