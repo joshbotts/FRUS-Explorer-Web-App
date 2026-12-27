@@ -294,11 +294,14 @@ struct SummariesNotStored: Error {
         "\(Self.naming(documents.map(\.title))) \(documents.count == 1 ? "has" : "have") no summary stored for this prompt. \(Self.appsReason)"
     }
 
-    /// Documents by their names, three at most, and how many others there are, as a list (`quotedList(_:)`).
+    /// Documents by their names, three at most, and how many others there are, as a list (the kit's
+    /// `SemanticMapPlateScope.quotedList(_:locale:)`).
     static func naming(_ names: [String]) -> String {
         let quoted = names.prefix(3).map { "“\($0)”" }
         let others = names.count - quoted.count
-        return quotedList(others == 0 ? quoted : quoted + ["\(grouped(others)) other \(others == 1 ? "document" : "documents")"])
+        return SemanticMapPlateScope.quotedList(
+            others == 0 ? quoted : quoted + ["\(grouped(others)) other \(others == 1 ? "document" : "documents")"],
+            locale: SearchItem.locale)
     }
 }
 

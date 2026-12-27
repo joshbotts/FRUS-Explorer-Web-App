@@ -383,9 +383,8 @@ enum SearchScreenWords {
 }
 
 /// Why a search the kit refuses as `emptyQuery` has nothing to search for, and the app's sentence for each reason: its
-/// `SearchQueryRefusal.readable(_:for:)`, mirrored, with the two rules the kit keeps to itself
-/// (`QueryInspector.refusesExclusionsAlone(_:)` and `refusesNesting(_:)`), which `QueryInspectorAPIParityTests` holds to
-/// the kit's (PLAN's S38a).
+/// `SearchQueryRefusal.readable(_:for:)`, mirrored, over the kit's two rules, `QueryInspector.refusesExclusionsAlone(_:)`
+/// and `refusesNesting(_:)`. `QueryInspectorAPIParityTests` holds the order of the reasons to the app's (PLAN's S38a).
 enum SearchQueryRefusal: Equatable {
     /// A `NEAR(…)` that holds what a NEAR can't, as the reader typed it.
     case malformedProximity(String)
@@ -405,8 +404,8 @@ enum SearchQueryRefusal: Equatable {
         if let reason = parsed.malformedProximity {
             self = .malformedProximity(reason.text)
         } else if parsed.expression == nil {
-            self = Self.refusesExclusionsAlone(parameters) ? .exclusionsOnly
-                : Self.refusesNesting(parameters) ? .nestedTooDeeply : .nothingToSearch
+            self = QueryInspector.refusesExclusionsAlone(parameters) ? .exclusionsOnly
+                : QueryInspector.refusesNesting(parameters) ? .nestedTooDeeply : .nothingToSearch
         } else if !parameters.includeDocumentText, !parameters.includeSummaries, !parameters.includeNotes {
             self = .everyScopeOff
         } else {
@@ -429,34 +428,6 @@ enum SearchQueryRefusal: Equatable {
         case .everyScopeOff:
             return appWords("search.error.emptyScope", "Enable at least one of Documents, Notes, or Summaries to search.")
         }
-    }
-
-    /// The word the two rules below search for beside the reader's query, so that a parse gives everything in it that a
-    /// search could find or leave out.
-    private static let standIn = "anchor"
-
-    /// The parse of what the reader typed and excluded, beside the stand-in.
-    private static func probe(_ parameters: SearchParameters) -> ParsedQuery {
-        FTS5InlineQueryParser.parseDetailed(
-            parameters.keywords ?? "",
-            structured: StructuredQueryParts(phrase: standIn, prefixWildcard: nil, excludedTerms: parameters.excludedTerms))
-    }
-
-    /// Whether a refused query holds terms and excludes them all.
-    static func refusesExclusionsAlone(_ parameters: SearchParameters) -> Bool {
-        let probe = probe(parameters)
-        let alone = FTS5InlineQueryParser.parseDetailed("", structured: StructuredQueryParts(phrase: standIn))
-        guard let expression = probe.expression, expression != alone.expression else { return false }
-        // The stand-in is the one structured operand searched for: the reader's own structured ones are exclusions.
-        let anchor = probe.operands.firstIndex { $0.source == .structured && !$0.isNegated }
-        return probe.operands.indices.allSatisfy { $0 == anchor || probe.operands[$0].isNegated }
-    }
-
-    /// Whether a refused query's parentheses are what the parser would not take: no parse of it gives an expression, even
-    /// beside a word to search for.
-    static func refusesNesting(_ parameters: SearchParameters) -> Bool {
-        let probe = probe(parameters)
-        return probe.expression == nil && probe.malformedProximity == nil
     }
 }
 

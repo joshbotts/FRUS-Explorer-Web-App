@@ -466,41 +466,6 @@ import Testing
         #expect(seeded.first?.focus?.id == seed.id)
     }
 
-    /// The rows of the bundled usage index, read here apart from the kit: the ids it lists, and the place in that list of
-    /// each row's collection.
-    struct UsageRows: Decodable {
-        let collectionIds: [String]
-        let collections: [Row]
-
-        struct Row: Decodable {
-            let key: Int
-
-            enum CodingKeys: String, CodingKey { case key = "k" }
-        }
-
-        var ids: Set<String> { Set(collections.map { collectionIds[$0.key] }) }
-    }
-
-    /// Which collections the app matched a document to, which an empty network says of its focus. The app asks the usage
-    /// index's `hasRow(forCollectionId:)`, which the kit keeps to itself, so the server reads them from the documents that
-    /// every era ranks: they're the ones the index has a row for, each of them and no other. That takes every volume of the
-    /// series to be in some era, which this says first.
-    @Test func theMatchedCollectionsAreTheUsageIndexs() async throws {
-        let host = try Host.open()
-        let resources = try ServerResources.load(from: ServedFixture.resources)
-        let placed = try await ArchivalAnalyticsRoutes.collections(.whole, resources: resources).volumesPlaced
-        #expect(placed == host.catalogue.count, "a volume in no era has its documents in no ranking")
-        let rows = try JSONDecoder().decode(UsageRows.self, from: Data(contentsOf: ServedFixture.resources.appendingPathComponent("collection-usage-index.json"))).ids
-        let matched = try await ArchivalNetworkRoutes.matchedCollectionIds(resources)
-        #expect(matched.subtracting(rows).sorted() == [])
-        #expect(rows.subtracting(matched).sorted() == [])
-        // For each collection of the authority, what the app's own question answers; some have a document and some have none.
-        let apart = host.authority.collections.map(\.id).filter { matched.contains($0) != host.usage.hasRow(forCollectionId: $0) }
-        #expect(apart == [])
-        let known = host.authority.collections.count { matched.contains($0.id) }
-        #expect(known > 1_000 && known < host.authority.collections.count, "\(known) of \(host.authority.collections.count)")
-    }
-
     // MARK: - Flows
 
     struct FlowsAsk: CustomStringConvertible, Sendable {

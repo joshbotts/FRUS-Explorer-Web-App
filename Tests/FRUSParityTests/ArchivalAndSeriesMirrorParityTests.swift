@@ -317,10 +317,8 @@ import Testing
              Self.networkServer, #"detail: ArchivalNetworkBuilder.cardDetail(for: node, in: graph, usage: usage, locale: SearchItem.locale),"#),
             (Self.network, #"caption: node.kind == .collection ? node.category.displayName : String(localized: "archival.network.class.caption.v2","#,
              Self.networkServer, #"caption: node.kind == .collection ? node.category.displayName : appWords("archival.network.class.caption.v2","#),
-            // The kit keeps `hasRow(forCollectionId:)` to itself, so the server knows a matched collection by the documents
-            // that the Collections mode ranks; `theMatchedCollectionsAreTheUsageIndexs` holds the two alike for every one.
             (Self.network, #"ArchivalCounts.networkNothingToDraw(graph.focus, partners: graph.partnersTotal, isMatched: usage?.hasRow(forCollectionId: graph.focus.id) ?? false)"#,
-             Self.networkServer, #"ArchivalCounts.networkNothingToDraw(graph.focus, partners: graph.partnersTotal, isMatched: isMatched, locale: SearchItem.locale)"#),
+             Self.networkServer, #"ArchivalCounts.networkNothingToDraw(graph.focus, partners: graph.partnersTotal, isMatched: usage?.hasRow(forCollectionId: graph.focus.id) ?? false, locale: SearchItem.locale)"#),
             (Self.network, #"measure.detail(shared: node.sharedVolumeCount, documents: node.sharedDocumentCount))"#,
              Self.networkServer, #"measure.detail(shared: node.sharedVolumeCount, documents: node.sharedDocumentCount))"#),
             (Self.network, #"kind, node.category.displayName,"#,
@@ -510,7 +508,7 @@ import Testing
              Self.seriesServer, #"if let label = ask.scope.label { lines.append(SeriesAnalyticsCopy.scopeLine(label)) }"#),
             // A name's own period or comma goes inside its closing mark, by the rule the kit's plates have.
             (Self.seriesCopy, #"static func scopeLine(_ name: String) -> String { SemanticMapPlateScope.insideQuotes(String(format: String(localized: "series.caveats.scope %@","#,
-             Self.seriesServer, #"static func scopeLine(_ name: String) -> String { insideQuotes(String(format: appWords("series.caveats.scope %@","#),
+             Self.seriesServer, #"static func scopeLine(_ name: String) -> String { SemanticMapPlateScope.insideQuotes(String(format: appWords("series.caveats.scope %@","#),
             (Self.geography, #"SeriesGeographyData(entries: scope.filter(entries), placeRegions: placeRegions)"#,
              Self.seriesServer, #"SeriesGeographyData(entries: scope.filter(resources.manifest), placeRegions: resources.bundledAnalytics.placeRegions(in: resources.directory))"#),
             (Self.geography, #"for tag in store.allTags(inCategory: .places) { map[tag.slug] = GeographicRegion.from(subcategory: tag.subcategory) }"#,
@@ -739,7 +737,7 @@ import Testing
             (Self.administrations, #"if let label = scope.label { Text(SeriesAnalyticsCopy.administrationsScopeLine(label))"#,
              Self.seriesServer, #"if let label = ask.scope.label { lines.append(SeriesAnalyticsCopy.administrationsScopeLine(label)) }"#),
             (Self.seriesCopy, #"static func administrationsScopeLine(_ name: String) -> String { SemanticMapPlateScope.insideQuotes(String(format: String(localized: "series.admin.caveats.scope %@","#,
-             Self.seriesServer, #"static func administrationsScopeLine(_ name: String) -> String { insideQuotes(String(format: appWords("series.admin.caveats.scope %@","#),
+             Self.seriesServer, #"static func administrationsScopeLine(_ name: String) -> String { SemanticMapPlateScope.insideQuotes(String(format: appWords("series.admin.caveats.scope %@","#),
             (Self.administrations, #"Text(CountCopy.phrase(data.volumesCovered, one: String(localized: "series.admin.caveats.body.v2.one","#,
              Self.seriesServer, #"lines.append(CountCopy.phrase(data.volumesCovered, one: appWords("series.admin.caveats.body.v2.one","#),
             (Self.scopeBar, #"for entry in entries where !entry.subseries.isEmpty { byName[entry.subseries, default: []].insert(entry.volumeId) }"#,

@@ -1,5 +1,5 @@
-// The server's own words, each beside the app's sentence it stands for, and the marks the server and the browser set
-// around a name the reader gave, by the kit's rule (PLAN's S38a).
+// The server's own words, each beside the app's sentence it stands for, and the marks the browser sets around a name the
+// reader gave, by the kit's rule, which the server asks for its own (PLAN's S38a).
 //
 // The app's words are the web's wherever they hold. Where a sentence tells a reader what to do on a device (quit the app,
 // update it), the web's says what a reader of a server can do. Each such sentence is here with the app's own text, so that
@@ -145,23 +145,21 @@ import Testing
         let browsers = try NoteViewParityTests.read(NoteViewParityTests.web, "quotes.test.ts")
         for sentence in sentences {
             let kits = SemanticMapPlateScope.insideQuotes(sentence)
-            #expect(insideQuotes(sentence) == kits)
             #expect(browsers.contains("['\(sentence)', '\(kits)']"), "quotes.test.ts holds \(sentence) as \(kits)")
         }
         #expect(SemanticMapPlateScope.insideQuotes("Saved “Who Lost China?”.") == "Saved “Who Lost China?”")
     }
 
-    /// A list of names in quotation marks, as a refusal names the documents with no summary stored: the kit's for any
-    /// number of names, and the web's own end, how many others there are.
+    /// A list of names in quotation marks, as a refusal names the documents with no summary stored: the kit's, with the
+    /// web's own end, how many others there are.
     @Test func aListOfNamesHasItsCommasInsideTheMarks() {
-        let names = ["“Berlin”", "“Cuba”", "“Who lost China?”", "“Relations with the U.S.S.R.”", "“The “Berlin” note”", "“Laos”"]
-        for count in 0...names.count {
-            for first in 0...(names.count - count) {
-                let some = Array(names[first..<(first + count)])
-                #expect(quotedList(some) == SemanticMapPlateScope.quotedList(some, locale: SearchItem.locale), "\(some)")
-            }
-        }
-        #expect(quotedList(["“Berlin”", "“Cuba”", "“Laos”"]) == "“Berlin,” “Cuba,” and “Laos”")
-        #expect(quotedList(["“Berlin”", "“Cuba”", "“Laos”", "2 other documents"]) == "“Berlin,” “Cuba,” “Laos,” and 2 other documents")
+        #expect(SummariesNotStored.naming(["Berlin"]) == "“Berlin”")
+        #expect(SummariesNotStored.naming(["Berlin", "Cuba"]) == "“Berlin” and “Cuba”")
+        #expect(SummariesNotStored.naming(["Berlin", "Cuba", "Laos"]) == "“Berlin,” “Cuba,” and “Laos”")
+        #expect(SummariesNotStored.naming(["Relations with the U.S.S.R.", "Cuba", "Laos"])
+                == "“Relations with the U.S.S.R.,” “Cuba,” and “Laos”")
+        #expect(SummariesNotStored.naming(["Berlin", "Who lost China?", "The “Berlin” note", "Laos"])
+                == "“Berlin,” “Who lost China?,” “The “Berlin” note,” and 1 other document")
+        #expect(SummariesNotStored.naming(["Berlin", "Cuba", "Laos", "Chile", "Peru"]) == "“Berlin,” “Cuba,” “Laos,” and 2 other documents")
     }
 }
