@@ -132,11 +132,9 @@ import Testing
             (p, "async let tagged = store.datedYearsInTaggedVolumes(volumeIds: scopeVolumeIds)",
              s, ".taggedYears(try await store.datedYearsInTaggedVolumes(volumeIds: scope))"),
             (p, "let a = selectedPeople[0].rollupId let b = selectedPeople[1].rollupId",
-             s, "ask.people.count == 2 ? try await relationship(ask.people[0].rollupId, ask.people[1].rollupId,"),
-            (p, "store.coMentionTimeline(rollupA: a, rollupB: b, volumeIds: scopeVolumeIds)", s, "store.coMentionTimeline(rollupA: a, rollupB: b, volumeIds: scope)"),
-            (p, "searchResults = (try? await store.rollupsMatchingName(q, limit: 20)) ?? []",
-             s, "try await served.persons.rollupsMatchingName(text, limit: 20)"),
-            (p, "let q = searchText.trimmingCharacters(in: .whitespaces)", s, "(try query.single(\"q\") ?? \"\").trimmingCharacters(in: .whitespaces)"),
+             s, "ask.people.count == 2 ? try await relationship(ask.people[0], ask.people[1],"),
+            (p, "store.coMentionTimeline(rollupA: a, rollupB: b, volumeIds: scopeVolumeIds)",
+             s, "store.coMentionTimeline(rollupA: a.rollupId, rollupB: b.rollupId, volumeIds: scope)"),
             (p, """
                 ranking.map { (id: String($0.rollupId), name: $0.canonicalName, shortSuffix: String($0.rollupId)) })
                 """, s, """
@@ -166,6 +164,22 @@ import Testing
              s, "footer: capApplied ? PersonCoMentionNetwork.capDisclosure(partnerCount: partners.count)"),
             (g, "} else if vm.partners.isEmpty {", s, "state: partners.isEmpty ? \"empty\" : \"graph\","),
         ])
+    }
+
+    /// The add field and the focus search find a person by any spelling a volume prints, with the kit's finder, which the
+    /// app's Search has; the app's Person Analytics still asks by the person's own name alone (FRUS-Explorer#2350). The web
+    /// goes ahead of it here by the owner's word of 27 December 2026 (PLAN's S42a). This fails at the pin that mends #2350,
+    /// for its lines to be held beside the server's again.
+    @Test func personAnalyticsFindsPeopleByAnySpellingAheadOfTheApp() throws {
+        let app = try Self.app(Self.person)
+        #expect(app.contains("let q = searchText.trimmingCharacters(in: .whitespaces)"))
+        #expect(app.contains("searchResults = (try? await store.rollupsMatchingName(q, limit: 20)) ?? []"))
+        #expect(!app.contains("peopleMatchingName"), "the app finds them so too: hold its lines beside the server's")
+        let server = try Self.server(Self.personServer)
+        #expect(server.contains("let found = try await PersonNames.matching(name, among: served.persons)") && !server.contains("store.rollupsMatchingName")
+                && !server.contains("persons.rollupsMatchingName"))
+        #expect(try Self.server("Sources/FRUSLightAPI/PersonNames.swift").contains(
+            "let found = try await people.peopleMatchingName(name, limit: limit)"))
     }
 
     @Test func crossReferenceAnalyticsRulesAreTheApps() throws {

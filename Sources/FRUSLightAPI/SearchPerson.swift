@@ -6,10 +6,17 @@
 // them the search finds nothing. The rule is the app's (FRUS-Explorer#2210): `PersonRollupRefresh.filterToRun(_:listed:of:using:)`
 // as `SearchParameters.findingPerson(using:)` applies it, app code mirrored, which SearchSetParityTests holds to its source.
 // Every search here goes through it: one that an address says in `SearchUsers.inside`, and a saved one wherever it is run,
-// counted or recalled.
+// counted or recalled. So does everyone an address of Person Analytics keeps (`KeptPerson`, PLAN's S42a).
 
 import FRUSCoreKit
 import Foundation
+
+/// Someone an address outside Search keeps: the number the index gave them when it was made, and their name. An address made
+/// before they had names has the number alone, and is for whoever has it now.
+struct KeptPerson: Hashable, Sendable {
+    let rollupId: Int
+    let name: String?
+}
 
 /// A search with its person found among those the served index holds.
 struct SearchPerson: Sendable {
@@ -91,6 +98,14 @@ struct SearchPerson: Sendable {
         found.personAnchor = match.anchor
         if isNameless(parameters) || (parameters.personAnchor != nil && current != number) { found.personLabel = name }
         return SearchPerson(found, .found, name: name)
+    }
+
+    /// The person `kept` is for, found as a search for them finds them.
+    static func find(_ kept: KeptPerson, among people: PersonMentionStore) async throws -> SearchPerson {
+        var parameters = SearchParameters()
+        parameters.personRollupId = kept.rollupId
+        parameters.personLabel = kept.name
+        return try await find(parameters, among: people)
     }
 
     /// What `run` gives for `parameters` with their person found among `people`. A Standalone server can number everyone

@@ -321,6 +321,8 @@ enum SpaceCensus {
         get("/api/v1/annotations/{layer}/drills/{drill}", .anyone, .corpus),
         get("/api/v1/annotations/{layer}/eras/{era}", .anyone, .corpus),
         get("/api/v1/people", .anyone, .corpus),
+        get("/api/v1/people/filter", .anyone, .corpus),
+        get("/api/v1/people/matches", .anyone, .corpus),
         get("/api/v1/people/{rollupId}", .anyone, .corpus),
         get("/api/v1/subjects/{ref}/volumes", .anyone, .corpus),
         get("/api/v1/citation-lookup", .anyone, .corpus),
