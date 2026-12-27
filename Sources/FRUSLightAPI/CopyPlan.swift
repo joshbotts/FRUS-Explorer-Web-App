@@ -244,14 +244,18 @@ private struct Taking {
         let documents = entries.indices.filter { entries[$0].entryKind == .document }
         let key = { (index: Int) in DocumentKey(volumeId: entries[index].volumeId, documentId: entries[index].documentId) }
 
-        // The notes: those chosen for a document, or all of a document's where it prints them and chose none.
+        // The notes: those chosen for a document, or all of a document's where it prints them and chose none, or only the one
+        // that an entry of an earlier version links to and that is gone.
         let chosen = { (index: Int) in entries[index].selectedNoteIds + [entries[index].researchNoteId].compactMap { $0 } }
-        let onThem = try space.rows("notes", on: Set(documents.filter { printsNotes[$0] && chosen($0).isEmpty }.map(key)))
-        let notes = Set(documents.flatMap(chosen)).union(try onThem.map { try Fields("notes", $0).uuid("id") })
+        let there = Set(try records("notes", Set(documents.flatMap(chosen))) { try $0.uuid("id") })
+        let printsAll = documents.filter { index in
+            printsNotes[index] && entries[index].selectedNoteIds.isEmpty && !(entries[index].researchNoteId.map(there.contains) ?? false)
+        }
+        let notes = there.union(try space.rows("notes", on: Set(printsAll.map(key))).map { try Fields("notes", $0).uuid("id") })
         if withNotes {
             try takeNotes(notes)
         } else {
-            notesLeft = Set(try records("notes", notes) { try $0.uuid("id") })
+            notesLeft = notes
             for index in entries.indices {
                 collection.entries[index].selectedNoteIds = []
                 collection.entries[index].researchNoteId = nil
