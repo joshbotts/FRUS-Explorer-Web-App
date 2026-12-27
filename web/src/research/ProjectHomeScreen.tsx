@@ -26,14 +26,14 @@ import { announce } from '../shell/announce';
 import { restoreFocus } from '../shell/focus';
 import { useHeadingReady } from '../shell/headingFocus';
 import { HeldButton } from '../shell/HeldButton';
-import { useSentOnLeaving } from '../shell/leaving';
 import { Modal } from '../shell/Modal';
 import { useNotePage } from '../shell/notePage';
-import { changedRecordOf, useVersionRead } from '../shell/recordChanged';
+import { NotSaved } from '../shell/NotSaved';
+import { changedRecordOf } from '../shell/recordChanged';
 import { useEditorClient } from '../shell/role';
 import { useSpace, whose } from '../shell/space';
-import { useDraft } from '../shell/unsaved';
 import { useDocumentTitle } from '../shell/useDocumentTitle';
+import { useSavedText } from '../shell/useSaver';
 import { FocusSubjects } from './FocusSubjects';
 import { ProjectReach } from './ProjectReach';
 import { dateFocusText, leadContext, trimmedQuestion } from './projectRules';
@@ -216,86 +216,27 @@ const sameQuestion = (one: string, other: string) => trimmedQuestion(one) === tr
  * read again, once someone else in the team has changed it, unless words typed over it are still to be saved.
  */
 function Question({ editor, projectId, question, version }: { editor: EditorClient; projectId: string; question: string; version?: number }) {
-  const { draft, unsaved, type, taken: noteTaken } = useDraft(question, sameQuestion);
-  // The version of the project the words were read from, which their save names (S38d): the project's while the field
-  // shows its question, kept while it shows words of its own, so that words typed over another window's question are
-  // refused; then the refusal's, once the question as it now stands has been said.
-  const [read, refused] = useVersionRead(version, sameQuestion(draft, question));
-  const [failure, setFailure] = useState<string | null>(null);
-  // Refused because the project changed after the page read it (S38d): what was typed waits for the reader's next
-  // keystroke, a leave sending nothing, and the question as it now stands is said under it.
-  const [stale, setStale] = useState(false);
   const nowReadsId = useId();
-  const nowReads = stale && !sameQuestion(question, draft);
-  /** The question last sent, which may be on its way, and the one the last save that succeeded left the project; the project's, as the typing begins. */
-  const saved = useRef(trimmedQuestion(question));
-  const taken = useRef(trimmedQuestion(question));
-  const timer = useRef<number | undefined>(undefined);
-
-  async function commit(text: string) {
-    window.clearTimeout(timer.current);
-    const trimmed = trimmedQuestion(text);
-    if (trimmed === saved.current) {
-      // The project's again, or on its way to it.
-      if (trimmed === taken.current) {
-        noteTaken(text);
-        setFailure(null);
-      }
-      return;
-    }
-    saved.current = trimmed;
-    try {
-      setFailure(null);
-      await updateProject(editor, projectId, { researchQuestion: trimmed }, read);
-      taken.current = trimmed;
-      noteTaken(text);
-    } catch (error) {
-      // Not saved, so the next commit of the same words tries again.
-      if (saved.current === trimmed) saved.current = taken.current;
-      refused(error);
-      const changed = changedRecordOf(error) !== null;
-      setStale(changed);
-      setFailure(changed ? `${errorMessage(error)} ${copy.recordChanged.keptTyped}` : errorMessage(error));
-    }
-  }
-  useSentOnLeaving(
-    () => {
-      if (unsaved && !stale) void commit(draft);
-    },
-    () => unsaved && trimmedQuestion(draft) !== saved.current,
-  );
-
+  const field = useSavedText({
+    held: question,
+    version,
+    save: (text, read) => updateProject(editor, projectId, { researchQuestion: trimmedQuestion(text) }, read),
+    same: sameQuestion,
+    pause: questionPause,
+  });
   return (
     <div className="research-question">
       <textarea
-        value={draft}
+        value={field.text}
         rows={2}
         placeholder={copy.projectHome.questionPlaceholder}
         aria-label={copy.projects.questionField}
-        aria-describedby={nowReads ? nowReadsId : undefined}
-        data-unsaved={unsaved}
-        onChange={(event) => {
-          const text = event.target.value;
-          if (!unsaved) saved.current = taken.current = trimmedQuestion(question);
-          type(text);
-          setStale(false);
-          window.clearTimeout(timer.current);
-          timer.current = window.setTimeout(() => void commit(text), questionPause);
-        }}
-        onBlur={() => {
-          if (unsaved && !stale) void commit(draft);
-        }}
+        aria-describedby={field.nowReads !== null ? nowReadsId : undefined}
+        data-unsaved={field.unsaved}
+        onChange={(event) => field.type(event.target.value)}
+        onBlur={field.leave}
       />
-      {failure && (
-        <p className="error" role="alert">
-          {failure}
-        </p>
-      )}
-      {nowReads && (
-        <p id={nowReadsId} className="note">
-          {copy.recordChanged.nowReads(question)}
-        </p>
-      )}
+      <NotSaved id={nowReadsId} failure={field.failure} nowReads={field.nowReads} />
     </div>
   );
 }

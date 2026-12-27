@@ -88,7 +88,7 @@ import Testing
             (Self.sheet, #"TripPacketTopicSentence.isUncommitted(draft: topicDraft, edited: model.topicSentence.edited) { applyTopicEdit() }"#,
              Self.packetSheet, #"if (!topicIsUncommitted(draft, saved.current)) { close(); return; }"#),
             (Self.sheet, #"Text(TripPacketTopicSentence.showsSeededCaption(draft: topicDraft, researchQuestion: researchQuestion)"#,
-             Self.packetSheet, #"{showsSeededCaption(draft, data.researchQuestion) ? words.packetTopicSeeded : words.packetTopicUnseeded}"#),
+             Self.packetSheet, #"{showsSeededCaption(draft, data.researchQuestion) ? whose(words.packetTopicSeeded, copy.spaces.teams.packetTopicSeeded) : words.packetTopicUnseeded}"#),
             (Self.sheet, #"prompt: Text(TripPacketTopicSentence.placeholder),"#, Self.packet, #"topicPlaceholder: TripPacketTopicSentence.placeholder,"#),
             (Self.sheet, #"let opened = planModel.topicSentence.openPlanDraft(draft: topicDraft, stored: plan.inquiryText)"#,
              Self.packetSheet, #"const [draft, setDraft] = useState(plan.inquiryText ?? '');"#),

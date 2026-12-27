@@ -100,7 +100,7 @@ import Testing
                  Text(verbatim: SemanticMapCopy.lassoCutShort(result, volumeName: volumeName))
              """#,
              Self.cards, #"""
-             {capture.stopsIn !== undefined && (
+             {onSave && capture.stopsIn !== undefined && (
                <p className="semantic-card-absent">{onePeriod(words.lasso.truncated(capture.kept, capture.total, capture.stopsIn))}</p>
              )}
              """#),
@@ -118,7 +118,7 @@ import Testing
             (Self.mapCopy, #"return sentence.replacingOccurrences(of: ".. ", with: ". ").replacingOccurrences(of: "..", with: ".")"#,
              Self.rules, #"return sentence.replaceAll('.. ', '. ').replaceAll('..', '.');"#),
             (Self.view, #"if result.total == 0 { EmptyView() } else if let saved = savedCorpusName {"#,
-             Self.cards, #"{!empty && canSave && ( saved ? ("#),
+             Self.cards, #"{!empty && onSave && ( saved ? ("#),
             // The coverage the card says is the resolver's, over the volumes served.
             (Self.view, #"WorkingCorpusResolver(indexedVolumeIds: appState.indexedVolumeIds)"#,
              Self.tools, #"CorpusCoverage(WorkingCorpusResolver(indexedVolumeIds: $0.indexedVolumeIds).resolve(documentKeys: capture.documentKeys))"#),
@@ -155,7 +155,7 @@ import Testing
             (Self.view, #"return SemanticMapCapture.region(region, map: map, index: index, scopeMask: scope?.flags)"#,
              Self.tools, #"SemanticMapCapture.region(cluster, map: plane.map.vectors, index: plane.index, scopeMask: mask.mask?.flags)"#),
             (Self.view, #"if let capture = model.regionCapture() { savedRegionCorpusName = saveWorkingCorpus(capture)"#,
-             Self.cards, #"setSaved(await saveRegionCorpus(client, region, layout, scope));"#),
+             Self.cards, #"setSaved(await saveRegionCorpus(editor, region, layout, scope));"#),
             // The card's line once saved, in place of its button, its period inside the name's quotation marks, and the cap's
             // beside it, with the volume the corpus stops in.
             (Self.view, #"""

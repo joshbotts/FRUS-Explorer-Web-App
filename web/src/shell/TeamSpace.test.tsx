@@ -3,7 +3,8 @@
 // that isn't the reader's asks the team for nothing; and a team lost while its page is open takes all of its own off the page
 // (S39c), which says so and keeps what the reader was writing. What a reader may do follows their role as it changes, but
 // never under what they are doing. This file's page is in the team's space from the first, as a page is for as long as it lives.
-import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { act, cleanup, fireEvent, renderHook, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError, getJSON } from '../api/client';
@@ -15,6 +16,8 @@ import { CollectionExportSheet } from '../collections/CollectionExportSheet';
 import { headnoteChipText } from '../collections/EntryInspector';
 import { copy } from '../copy';
 import { summaryLabel } from '../research/SummarySection';
+import { checklistStore } from '../search/checklist';
+import { heldList, holdList } from '../search/heldLists';
 import { hearing } from '../test/access';
 import { gate } from '../test/held';
 import { exportContents, me, renderWithClient } from '../test/notes';
@@ -22,6 +25,7 @@ import { preferences } from '../test/research';
 import { coverage, ProblemAnswer, ready, renderAt, stubServer } from '../test/renderRoute';
 import { announce } from './announce';
 import { browser } from './leaving';
+import { useEditorClient, useManagerClient, useRole } from './role';
 
 const cuba = vi.hoisted(() => {
   const id = 'team-6f1d2c3b-4a59-4687-9a0b-1c2d3e4f5061';
@@ -165,6 +169,14 @@ describe('a page of a team’s', () => {
     expect(await screen.findByRole('button', { name: /^Missiles/ })).toBeTruthy();
   });
 
+  it('has no count and no list of what was read or searched at a project’s Home, a history being its reader’s own', async () => {
+    stubServer({ ...answers, [`${space}/projects/${projectId}/home`]: { ...home, isEmpty: true } });
+    renderAt(`/projects/${projectId}`, { askSession: true });
+    const tiles = within(await screen.findByRole('list', { name: copy.projectHome.title }));
+    expect(tiles.getAllByRole('listitem').map((tile) => tile.textContent)).toEqual([`${copy.projectHome.statCollections}0`, `${copy.projectHome.statNotes}1`]);
+    expect(screen.getByText('No activity in this project yet. Notes the team adds to it appear here.')).toBeTruthy();
+  });
+
   it('keeps its last search and its lookup’s form apart from one’s own, in what the tab keeps', async () => {
     stubServer({ ...answers, [`POST ${space}/history/searches`]: { outcome: 'skipped' } });
     renderAt('/lookup', { askSession: true });
@@ -252,6 +264,22 @@ describe('a team lost while its page is open', () => {
     text.select();
     fireEvent.copy(text);
     expect(asksFirst()).toBe(false);
+  });
+
+  it('holds nothing more of what Search kept for the page alone, a checklist or a list to search within', async () => {
+    let lost = false;
+    stubServer({ ...answers, '/api/v1/me/spaces': () => ({ spaces: lost ? [] : [desk] }) });
+    renderAt('/settings/tags', { askSession: true });
+    await screen.findByRole('button', { name: /^Missiles/ });
+    const canal = { keywords: 'canal' };
+    act(() => checklistStore.setOn(true, canal));
+    const list = holdList(canal, ['frus1961-63v06/d1']);
+    expect([checklistStore.get().on, heldList(list).reviewed]).toEqual([true, ['frus1961-63v06/d1']]);
+    lost = true;
+    cameBack();
+    await screen.findByRole('heading', { level: 1, name: title });
+    await settle();
+    expect([checklistStore.get().on, heldList(list).reviewed]).toEqual([false, []]);
   });
 
   it('keeps the words of a field that went before they were saved, its page left for another at once', async () => {
@@ -586,6 +614,20 @@ describe('a role changed while a page is open', () => {
   /** The server's refusal of a change that needs an editor, from someone made a viewer since. */
   const needsEditor = new ProblemAnswer(403, 'ROLE_REQUIRED', 'You are a viewer in this team, and this needs an editor.', { teamRole: { held: 'viewer', needed: 'editor' } });
   const question = () => screen.queryByRole<HTMLTextAreaElement>('textbox', { name: 'Research question' });
+  /** The page knows of the role that it holds back from its screens: its header says that the reader only views. */
+  const knows = async () => {
+    expect(await within(screen.getByRole('banner')).findByText(copy.spaces.viewer.mark)).toBeTruthy();
+    await settle(600);
+    expect(screen.queryByText(copy.spaces.roleNow.viewer('Cuba Desk'))).toBeNull();
+  };
+
+  it('offers nothing of a team’s before it is known', () => {
+    const client = new QueryClient();
+    const { result } = renderHook(() => ({ role: useRole(), editor: useEditorClient(), manager: useManagerClient() }), {
+      wrapper: ({ children }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>,
+    });
+    expect(result.current).toEqual({ role: 'viewer', editor: null, manager: null });
+  });
 
   it('takes an editor’s controls from a viewer, and says why over the screen until they go to another', async () => {
     let role = 'editor';
@@ -734,7 +776,65 @@ describe('a role changed while a page is open', () => {
     expect(screen.queryByRole('textbox', { name: label })).toBeNull();
   });
 
-  it('waits for a dialog, and for a word that waits for a pause in the typing', async () => {
+  it('waits for the answer to a change', async () => {
+    let role = 'editor';
+    const { opened, open } = gate();
+    stubServer({
+      ...answers,
+      '/api/v1/me/spaces': () => ({ spaces: [{ ...desk, role }] }),
+      // A change of what is the reader's own there, which a viewer may make too.
+      [`PUT ${space}/active-project`]: async () => {
+        await opened;
+        return { projectId };
+      },
+    });
+    renderAt(`/projects/${projectId}`, { askSession: true });
+    const field = await screen.findByRole('textbox', { name: 'Research question' });
+    fireEvent.change(await screen.findByRole('combobox', { name: copy.projectPicker.a11y }), { target: { value: projectId } });
+    role = 'viewer';
+    cameBack();
+    await knows();
+    expect(question()).toBe(field);
+    await act(async () => open());
+    expect(await screen.findByText(copy.spaces.roleNow.viewer('Cuba Desk'))).toBeTruthy();
+    expect(question()).toBeNull();
+  });
+
+  it('waits for a word that its field has yet to send', async () => {
+    let role = 'editor';
+    const scope = { id: blockade, name: 'Kennedy', volumeIds: [] };
+    stubServer({ ...answers, '/api/v1/me/spaces': () => ({ spaces: [{ ...desk, role }] }), '/api/v1/volumes': { total: 0, items: [] }, [`${space}/volume-scopes/${blockade}`]: scope });
+    renderAt(`/browse/scopes/${blockade}/edit`, { askSession: true });
+    const field = await screen.findByRole<HTMLInputElement>('textbox', { name: copy.scopes.nameHeader });
+    fireEvent.change(field, { target: { value: 'Kennedy, 1961' } });
+    role = 'viewer';
+    cameBack();
+    await knows();
+    expect(field.isConnected).toBe(true);
+    expect(field.value).toBe('Kennedy, 1961');
+    // Put back as it was, and left, it holds nothing.
+    fireEvent.change(field, { target: { value: 'Kennedy' } });
+    fireEvent.blur(field);
+    expect(await screen.findByText(copy.spaces.roleNow.viewer('Cuba Desk'))).toBeTruthy();
+    expect(screen.queryByRole('textbox', { name: copy.scopes.nameHeader })).toBeNull();
+  });
+
+  it('waits for a dialog that nothing has been typed in', async () => {
+    let role = 'editor';
+    stubServer({ ...answers, '/api/v1/me/spaces': () => ({ spaces: [{ ...desk, role }] }) });
+    renderAt('/settings/tags', { askSession: true });
+    fireEvent.click(await screen.findByRole('button', { name: /^Missiles/ }));
+    const name = await screen.findByRole('textbox', { name: 'Tag name' });
+    role = 'viewer';
+    cameBack();
+    await knows();
+    expect(name.isConnected).toBe(true);
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancel' }));
+    expect(await screen.findByText(copy.spaces.roleNow.viewer('Cuba Desk'))).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /^Missiles/ })).toBeNull();
+  });
+
+  it('waits for a dialog whose words were refused', async () => {
     let role = 'editor';
     stubServer({ ...answers, '/api/v1/me/spaces': () => ({ spaces: [{ ...desk, role }] }), [`PATCH ${space}/tags/${missiles}`]: needsEditor });
     renderAt('/settings/tags', { askSession: true });

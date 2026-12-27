@@ -6,7 +6,7 @@ import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiError, errorMessage } from '../api/client';
 import type { ChangedRecord, RecordStamp } from '../api/types';
-import { saveDelay, useSaver } from '../collections/useSaver';
+import { saveDelay, useSaver } from './useSaver';
 import { gate } from '../test/held';
 import { changedLine, changedRecordOf, rememberSignedIn, useVersionRead } from './recordChanged';
 import { forgetWords, wordsLeft } from './unsaved';
@@ -145,7 +145,7 @@ describe('a field that saves as it is typed', () => {
     expect([result.current.failure, save.mock.calls.length, wordsLeft()]).toEqual([null, 1, []]);
   });
 
-  it('sends a text put back while another is on its way, which the record then holds', async () => {
+  it('sends a text put back while another is on its way, which the record then holds, once its own pause is over', async () => {
     const [first, second] = [gate(), gate()];
     const save = vi.fn<(value: string) => Promise<unknown>>().mockReturnValueOnce(first.opened).mockReturnValueOnce(second.opened);
     // The page has yet to be drawn with the first save's answer as the second is sent.
@@ -154,7 +154,8 @@ describe('a field that saves as it is typed', () => {
     act(() => result.current.flush());
     act(() => result.current.change('Berlin'));
     await act(async () => first.open());
-    expect(save.mock.calls.map(([value]) => value)).toEqual(['Berlin 1961', 'Berlin']);
+    expect([save.mock.calls.length, wordsLeft()]).toEqual([1, ['Berlin']]);
+    await waitFor(() => expect(save.mock.calls.map(([value]) => value)).toEqual(['Berlin 1961', 'Berlin']), { timeout: saveDelay * 4 });
     expect(wordsLeft()).toEqual(['Berlin']);
     await act(async () => second.open());
     expect([result.current.pending, wordsLeft()]).toEqual([false, []]);

@@ -247,8 +247,11 @@ function AddMember({
     try {
       const team = await setMember(manager, typed, role, 'none');
       const added = team?.members.find(({ id }) => id === typed);
-      setName('');
-      setRole('viewer');
+      // Ready for the next, unless it was begun meanwhile.
+      if (field.current?.value.trim() === typed) {
+        setName('');
+        setRole('viewer');
+      }
       onFeedback({ kind: 'done', message: words.added(added ? named(added) : typed, words.asRole[role]) });
     } catch (error) {
       setFailure(errorMessage(error));

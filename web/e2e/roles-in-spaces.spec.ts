@@ -14,7 +14,7 @@ import { d1Text } from './expected';
 import { expect, test, textIn, underPath } from './fixtures';
 import { dragOver } from './highlights';
 import { getJSON, send, settle } from './notes';
-import { type Done, pressEverything } from './pressing';
+import { type Done, pressEverything, type Refusal } from './pressing';
 import { type Made, makeResearch, settled, teamRoutes, volume } from './routes';
 
 test.skip(!password, 'needs FRUS_E2E_PASSWORD, as scripts/compose-smoke gives it');
@@ -124,12 +124,21 @@ test.describe('a viewer of a team', () => {
     );
   });
 
+  /**
+   * What the server refuses anyone, whatever their role, as the page then says: a search for nothing, and the sentences for an
+   * export of the smart collection whose saved search is gone.
+   */
+  const noOnes = ({ request, code }: Refusal) => code === 'EMPTY_QUERY' || request.endsWith(`/collections/${brought('39')}/export-sentences`);
+
   for (const [name, address] of everyPage) {
-    test(`meets nothing the server refuses at ${name}`, async ({ page }) => {
+    test(`meets nothing the server refuses at ${name}`, async ({ page, problems }) => {
       test.setTimeout(180_000);
-      const { refusals, missed } = await pressEverything(page, `teams/${lisbon}/${address(made)}`, done);
-      expect(refusals).toEqual([]);
+      const { refusals, missed, held } = await pressEverything(page, `teams/${lisbon}/${address(made)}`, done);
+      expect(refusals.filter((refusal) => !noOnes(refusal))).toEqual([]);
       expect(missed).toEqual([]);
+      // The browser reports each that was let off.
+      expect(problems.splice(0).filter((problem) => !refusals.some(({ status }) => problem.includes(`status of ${status}`)))).toEqual([]);
+      for (const description of held) test.info().annotations.push({ type: 'held off, and so not pressed', description });
     });
   }
 
@@ -247,9 +256,11 @@ test('a team always has a manager: an admin names another, and then the first ca
   const oslo = await makeTeam(browser, baseURL, 'Oslo Desk', { eli: 'editor', vida: 'viewer' });
   const maren = await visitor(browser, baseURL, 'maren');
   try {
-    // As the only manager, by the server's word too, whatever a page offers.
+    // As the only manager, whom the page offers no way out, and the server refuses one.
     await maren.page.goto(`teams/${oslo}/settings/members`);
     await expect(textIn(maren.page.getByRole('main'), /^You’re the team’s only manager/)).toBeVisible();
+    const left = await change(maren.page, 'POST', `api/v1/spaces/${oslo}/leave`);
+    expect([left.status(), ((await left.json()) as { code: string }).code]).toEqual([409, 'LAST_MANAGER']);
 
     await signIn(page, 'erin', 'admin/teams');
     await page.getByRole('button', { name: 'Add a Manager to Oslo Desk' }).click();

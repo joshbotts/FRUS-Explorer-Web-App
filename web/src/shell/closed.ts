@@ -3,6 +3,8 @@
 // team or sent to it, which would refuse it (`request` in api/base.ts); and what was asked of it before, a file it was making or
 // a line to be said, and is answered after, is neither saved nor said.
 let closed = false;
+/** Whether that is because they have left it themselves, and weren't taken out of it. */
+let left = false;
 
 /** Whether the page has said that the team is its reader's no longer. */
 export function spaceIsClosed(): boolean {
@@ -14,7 +16,18 @@ export function closeSpace(): () => void {
   closed = true;
   return () => {
     closed = false;
+    left = false;
   };
+}
+
+/** Notes that the reader has left the team, which the page is about to say. */
+export function noteLeft(): void {
+  left = true;
+}
+
+/** Whether they have. */
+export function hasLeft(): boolean {
+  return left;
 }
 
 /** What asks the reader, before they leave a page that holds words nothing keeps, whether to leave them; null for no such words. */

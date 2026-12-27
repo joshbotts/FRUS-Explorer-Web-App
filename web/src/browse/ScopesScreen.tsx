@@ -17,14 +17,14 @@ import { copy } from '../copy';
 import { announce, useMatchesSaid } from '../shell/announce';
 import { handBack } from '../shell/focus';
 import { useHeadingReady } from '../shell/headingFocus';
-import { useSentOnLeaving } from '../shell/leaving';
 import { closeAtOnce, Modal } from '../shell/Modal';
+import { NotSaved } from '../shell/NotSaved';
 import { useNotePage } from '../shell/notePage';
 import { useVersionRead } from '../shell/recordChanged';
 import { useEditorClient } from '../shell/role';
 import { whose } from '../shell/space';
-import { useDraft } from '../shell/unsaved';
 import { useDocumentTitle } from '../shell/useDocumentTitle';
+import { useSavedText } from '../shell/useSaver';
 import { BrowseAxes } from './BrowseAxes';
 import { Breadcrumb } from './Breadcrumb';
 import { matchesFilter } from './CatalogueScreen';
@@ -203,8 +203,6 @@ function ScopeEditor({ editor, scopeId }: { editor: EditorClient; scopeId: strin
   const volumes = useQuery(volumesQuery);
   useDocumentTitle(copy.scopes.editTitle);
   useHeadingReady(!pending);
-  // The scope's name, until the reader types one of their own, which stands until it is saved.
-  const { draft: shownName, unsaved, type, taken } = useDraft(scope?.name ?? '');
   // The members as the editor last set them, which the page shows at once while the server takes them;
   // until the first edit, the scope's.
   const [members, setMembers] = useState<string[] | null>(null);
@@ -214,63 +212,45 @@ function ScopeEditor({ editor, scopeId }: { editor: EditorClient; scopeId: strin
   const addButton = useRef<HTMLButtonElement>(null);
   const deleteButton = useRef<HTMLButtonElement>(null);
   const nameField = useRef<HTMLInputElement>(null);
+  const nowReadsId = useId();
   // Each change is sent once the one before it has been answered, so two made quickly reach the server
   // in their order.
   const sending = useRef<Promise<void>>(Promise.resolve());
   const catalogue = new Map((volumes.data?.items ?? []).map((volume) => [volume.volumeId, volume]));
   const shownMembers = members ?? scope?.volumeIds ?? [];
-  // The version of the scope the editor's name and members were read from, which each change names (S38d): the scope's
-  // while the editor shows what it holds, kept while it shows a name or members of its own, so that a change made over
-  // another window's is refused; then the refusal's.
+  // The version of the scope the editor's members were read from, which their change names (S38d): the scope's while the
+  // editor shows those it holds, kept while it shows others, so that a change made over another window's is refused; then
+  // the refusal's.
   const [read, refused] = useVersionRead(
     scope?.version?.number,
-    shownName === (scope?.name ?? '') && [...shownMembers].sort().join('\n') === [...(scope?.volumeIds ?? [])].sort().join('\n'),
+    [...shownMembers].sort().join('\n') === [...(scope?.volumeIds ?? [])].sort().join('\n'),
   );
+  // The name as typed, written when the field is left, as the editor's binding writes it.
+  const name = useSavedText({
+    held: scope?.name ?? '',
+    version: scope?.version?.number,
+    save: (typed, version) => edit({ name: typed }, version),
+    pause: null,
+  });
 
-  /** The name last sent, and the one refused, which stays in the field: the page left, it is not sent again. */
-  const sentName = useRef<string | null>(null);
-  const keptName = useRef<string | null>(null);
-
-  function edit(fields: { name?: string; volumeIds?: string[] }) {
+  async function edit(fields: { name?: string; volumeIds?: string[] }, version: number | undefined): Promise<void> {
     if (!scope) return;
-    setFailure(null);
     const id = scope.id;
-    const version = read;
-    if (fields.name !== undefined) {
-      sentName.current = fields.name;
-      keptName.current = null;
-    }
-    sending.current = sending.current.then(async () => {
-      try {
-        await editScope(editor, id, fields, version);
-        if (fields.name !== undefined) taken(fields.name);
-      } catch (error) {
-        if (fields.name !== undefined) keptName.current = fields.name;
-        refused(error);
-        setFailure(errorMessage(error));
-        // What the server holds stands again.
-        setMembers(null);
-      }
-    });
+    const edited = sending.current.then(async () => void (await editScope(editor, id, fields, version)));
+    sending.current = edited.catch(() => {});
+    await edited;
   }
-
-  /** The name as typed, written when the field is left, as the editor's binding writes it. */
-  function commitName() {
-    if (!unsaved || !scope) return;
-    if (shownName !== scope.name) edit({ name: shownName });
-    else taken(shownName);
-  }
-  useSentOnLeaving(
-    () => {
-      if (shownName !== sentName.current) commitName();
-    },
-    () => keptName.current === shownName,
-  );
 
   /** The members as one sorted set, as the editor writes them. */
   function setVolumes(volumeIds: string[]) {
     setMembers(volumeIds);
-    edit({ volumeIds });
+    setFailure(null);
+    edit({ volumeIds }, read).catch((error: unknown) => {
+      refused(error);
+      setFailure(errorMessage(error));
+      // What the server holds stands again.
+      setMembers(null);
+    });
   }
 
   function remove(volumeId: string, index: number) {
@@ -304,23 +284,24 @@ function ScopeEditor({ editor, scopeId }: { editor: EditorClient; scopeId: strin
             <input
               ref={nameField}
               type="text"
-              value={shownName}
-              data-unsaved={unsaved}
+              value={name.text}
+              data-unsaved={name.unsaved}
               aria-label={copy.scopes.nameHeader}
+              aria-describedby={name.nowReads !== null ? nowReadsId : undefined}
               placeholder={copy.scopes.namePrompt}
-              onChange={(event) => type(event.target.value)}
-              onBlur={commitName}
+              onChange={(event) => name.type(event.target.value)}
+              onBlur={name.leave}
               onKeyDown={(event) => {
-                if (event.key === 'Enter') commitName();
+                if (event.key === 'Enter') name.leave();
               }}
             />
-            {shownName !== '' && (
+            {name.text !== '' && (
               <button
                 type="button"
                 aria-label={copy.scopes.clearName}
                 onClick={() => {
-                  type('');
-                  edit({ name: '' });
+                  name.type('');
+                  name.leave();
                   nameField.current?.focus();
                 }}
               >
@@ -328,6 +309,7 @@ function ScopeEditor({ editor, scopeId }: { editor: EditorClient; scopeId: strin
               </button>
             )}
           </div>
+          <NotSaved id={nowReadsId} failure={name.failure} nowReads={name.nowReads} />
           <h2>{copy.scopes.volumesHeader(shownMembers.length)}</h2>
           <ul className="scope-members">
             {shownMembers.map((volumeId, index) => {
@@ -371,7 +353,7 @@ function ScopeEditor({ editor, scopeId }: { editor: EditorClient; scopeId: strin
             <button
               type="button"
               onClick={() => {
-                commitName();
+                name.leave();
                 void navigate({ to: '/browse/scopes' });
               }}
             >

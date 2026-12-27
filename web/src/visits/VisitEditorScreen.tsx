@@ -44,13 +44,12 @@ import { focusIsLost, handBack, restoreFocus } from '../shell/focus';
 import { useHeadingReady } from '../shell/headingFocus';
 import { HeldButton } from '../shell/HeldButton';
 import { MenuButton, type MenuEntry } from '../shell/MenuButton';
-import { useSentOnLeaving } from '../shell/leaving';
 import { closeAtOnce, Modal } from '../shell/Modal';
-import { useVersionRead } from '../shell/recordChanged';
+import { NotSaved } from '../shell/NotSaved';
 import { useEditorClient } from '../shell/role';
 import { whose } from '../shell/space';
-import { useDraft } from '../shell/unsaved';
 import { useDocumentTitle } from '../shell/useDocumentTitle';
+import { useSavedText } from '../shell/useSaver';
 import { PacketSheet } from './PacketSheet';
 import { DeleteVisitDialog } from './VisitsScreen';
 import {
@@ -148,13 +147,12 @@ export function VisitEditorScreen() {
   }
 
   /** Runs one of the editor's writes, saying why when it fails. */
-  async function run(write: () => Promise<unknown>, refused?: (error: unknown) => void) {
+  async function run(write: () => Promise<unknown>) {
     setFailure(null);
     try {
       await write();
     } catch (error) {
       restore.current = null;
-      refused?.(error);
       setFailure(errorMessage(error));
     }
   }
@@ -238,7 +236,7 @@ export function VisitEditorScreen() {
       ) : (
         <>
           {editor ? (
-            <NameField plan={plan} onRename={(name, version, refused) => run(() => editVisit(editor, plan.id, { name }, version), refused)} />
+            <NameField editor={editor} plan={plan} />
           ) : (
             <p className="visit-name-text">{plan.displayName}</p>
           )}
@@ -392,63 +390,36 @@ function BackToList() {
 const sameName = (one: string, other: string) => one.trim() === other.trim();
 
 /** The name, edited as a draft: committed on Return or on leaving the field; an empty one puts the name back. */
-function NameField({
-  plan,
-  onRename,
-}: {
-  plan: VisitPlan;
-  onRename: (name: string, version: number | undefined, refused: (error: unknown) => void) => Promise<void>;
-}) {
+function NameField({ editor, plan }: { editor: EditorClient; plan: VisitPlan }) {
+  const nowReadsId = useId();
   // A name changed elsewhere takes the field, unless a draft is being typed over it.
-  const { draft, unsaved, type, taken, putBack } = useDraft(plan.name, sameName);
-  // The version of the plan the name was read from, which a rename names (S38d): the plan's while the field shows its
-  // name, kept while a draft is typed over it, so that a draft typed over another window's name is refused; then the
-  // refusal's.
-  const [read, refused] = useVersionRead(plan.version?.number, draft === plan.name);
-  /** The name last sent, and the one refused, which stays in the field: the page left, it is not sent again. */
-  const sent = useRef<string | null>(null);
-  const kept = useRef<string | null>(null);
-  function commit() {
-    const trimmed = draft.trim();
-    if (trimmed === '') {
-      putBack();
-    } else if (trimmed !== plan.name) {
-      sent.current = draft;
-      kept.current = null;
-      let saved = true;
-      void onRename(draft, read, (error) => {
-        saved = false;
-        kept.current = draft;
-        refused(error);
-      }).then(() => {
-        if (saved) taken(draft);
-      });
-    } else taken(draft);
-  }
-  useSentOnLeaving(
-    () => {
-      // Only what was typed: a name stored with a space at its end is no draft.
-      if (draft !== plan.name && draft !== sent.current) commit();
-    },
-    () => kept.current === draft,
-  );
+  const name = useSavedText({
+    held: plan.name,
+    version: plan.version?.number,
+    save: (draft, version) => editVisit(editor, plan.id, { name: draft }, version),
+    same: sameName,
+    needless: (draft) => draft.trim() === '',
+    pause: null,
+  });
   return (
     <form
       className="visit-name-field"
       onSubmit={(event) => {
         event.preventDefault();
-        commit();
+        name.leave();
       }}
     >
       <input
         type="text"
         aria-label={copy.visits.nameA11y}
+        aria-describedby={name.nowReads !== null ? nowReadsId : undefined}
         placeholder={copy.visits.untitled}
-        value={draft}
-        data-unsaved={unsaved}
-        onChange={(event) => type(event.target.value)}
-        onBlur={commit}
+        value={name.text}
+        data-unsaved={name.unsaved}
+        onChange={(event) => name.type(event.target.value)}
+        onBlur={name.leave}
       />
+      <NotSaved id={nowReadsId} failure={name.failure} nowReads={name.nowReads} />
     </form>
   );
 }

@@ -50,9 +50,9 @@ import { closeAtOnce, Modal } from '../shell/Modal';
 import { useActiveProjectId } from '../shell/ProjectPicker';
 import { focusIsAt, handBack, noteFocus, restoreFocus, useKeptFocus } from '../shell/focus';
 import { whose } from '../shell/space';
+import { useSaver } from '../shell/useSaver';
 import { ChosenCheckbox, ChosenSelect } from './chosen';
 import { bodyDepthChoices, printsASummary } from './collectionRules';
-import { useSaver } from './useSaver';
 
 const RichTextEditor = lazy(() => import('../editor/RichTextEditor'));
 

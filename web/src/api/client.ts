@@ -115,13 +115,17 @@ export function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
+/** Whether the server refused a request for what the reader is in the team by now, in no role that may ask it or in it no more (S39c). */
+export function mayNoLonger(error: unknown): boolean {
+  return error instanceof ApiError && (error.code === 'ROLE_REQUIRED' || error.code === 'SPACE_NOT_FOUND');
+}
+
 /**
  * What a failed request says on a screen that has words of its own for any failure, the app's `words`: a refusal for what the reader
- * is in the team, its viewer or in it no more, says that in their place (S39c), and so does one of the screen's own, `code`.
+ * is in the team says that in their place (S39c), and so does one of the screen's own, `code`.
  */
 export function failureMessage(error: unknown, words: string, code: string): string {
-  const said = error instanceof ApiError && error.code !== undefined && [code, 'ROLE_REQUIRED', 'SPACE_NOT_FOUND'].includes(error.code);
-  return said ? error.message : words;
+  return mayNoLonger(error) || (error instanceof ApiError && error.code === code) ? errorMessage(error) : words;
 }
 
 /**

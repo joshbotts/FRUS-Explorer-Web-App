@@ -24,9 +24,9 @@ import { readsAs, runsText } from '../editor/runs';
 import { MenuButton, type MenuEntry } from '../shell/MenuButton';
 import { handBack } from '../shell/focus';
 import { whose } from '../shell/space';
+import { useSaver } from '../shell/useSaver';
 import { ChosenSelect } from './chosen';
 import { bodyDepthChoices, entryChips, passagesSignature, type EntryChip } from './collectionRules';
-import { useSaver } from './useSaver';
 
 const RichTextEditor = lazy(() => import('../editor/RichTextEditor'));
 
@@ -428,7 +428,7 @@ export function ProseRow({ entry, actions, autoFocus }: { entry: CollectionEntry
   }
   const editorId = useId();
   const editButton = useRef<HTMLButtonElement>(null);
-  // What was typed last, over the block as the page then held it, until the block is read with it.
+  // What was typed last, over the block as the page then held it, until the block is read with it, or it is put back to that.
   const [typed, setTyped] = useState<{ text: string; runs: NoteRun[] | null; over: CollectionEntry } | null>(null);
   // The editor takes the block's text as it opens: its saves name the collection's version then (S38d).
   const saver = useSaver(
@@ -439,7 +439,8 @@ export function ProseRow({ entry, actions, autoFocus }: { entry: CollectionEntry
       holds: (body) => !entry.formattingKept && readsAs(body, { text: entry.text ?? '', runs: entry.runs ?? null }),
     },
   );
-  if (typed !== null && !editing && !saver.pending && typed.over !== entry) setTyped(null);
+  const reads = (body: { text: string; runs: NoteRun[] | null }) => readsAs(body, { text: entry.text ?? '', runs: entry.runs ?? null });
+  if (typed !== null && !editing && !saver.pending && (typed.over !== entry || reads(typed))) setTyped(null);
   const save = (body: { text: string; runs: NoteRun[] | null }) => {
     setTyped({ ...body, over: entry });
     saver.change(body);

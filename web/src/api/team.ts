@@ -8,7 +8,8 @@ import { getJSON } from './client';
 import { retryServerFaults } from './endpoints';
 import type { ManagerClient } from './roles';
 import { isTeamGone, type SpaceRole, spacesQuery } from './spaces';
-import { change, meQuery, runTeam } from './userData';
+import { noteLeft } from '../shell/closed';
+import { change, runTeam } from './userData';
 
 /** A member of the team: their name on the server, the name they show, and their role. */
 export type TeamMember = AdminTeamMember;
@@ -67,17 +68,10 @@ export async function removeMember(client: ManagerClient, member: string): Promi
   teamsChanged(client);
 }
 
-/** Who has left the team on this page, by the name the server has them under. */
-let leaver: string | undefined;
-const reader = (client: QueryClient) => client.getQueryData(meQuery.queryKey)?.userId;
-
-/** Whether the reader has left the team on this page, and wasn't taken out of it. */
-export const hasLeft = (client: QueryClient) => leaver !== undefined && leaver === reader(client);
-
 /** Leaves the team, whose page then shows nothing more of it (`shell/TeamPages.tsx`), from the server's answer on. */
 export async function leaveTeam(client: QueryClient): Promise<void> {
   await changing(client, () => change(client, 'POST', '/api/v1/me/leave'));
-  leaver = reader(client);
+  noteLeft();
   client.setQueryData(spacesQuery.queryKey, (teams) => teams?.filter(({ id }) => id !== pageSpace));
   // The list of teams alone: the team would refuse to say who is in it.
   void client.invalidateQueries({ queryKey: spacesQuery.queryKey });

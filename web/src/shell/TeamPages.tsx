@@ -9,11 +9,10 @@ import { sessionQuery } from '../api/auth';
 import { errorMessage } from '../api/client';
 import { readinessQuery } from '../api/endpoints';
 import { type SpaceRole, spacesQuery, type TeamSpace } from '../api/spaces';
-import { hasLeft } from '../api/team';
 import { meQuery } from '../api/userData';
 import { copy } from '../copy';
 import { sayNoMore } from './announce';
-import { askBeforeLeaving, closeSpace } from './closed';
+import { askBeforeLeaving, closeSpace, hasLeft } from './closed';
 import { requestHeadingFocus } from './headingFocus';
 import { undrawn } from './leaving';
 import { Modal } from './Modal';
@@ -21,7 +20,7 @@ import { useSettledRole } from './role';
 import { addressIn, samePageElsewhere, SpaceContext } from './space';
 import type { Standing } from './standing';
 import { forgetMemories } from './tabMemory';
-import { forgetWords, unsavedWords, wordsLeft } from './unsaved';
+import { forgetWords, letGoWords, unsavedWords, wordsLeft } from './unsaved';
 import { useDocumentTitle } from './useDocumentTitle';
 
 const words = copy.spaces;
@@ -41,11 +40,15 @@ export function StandingScreen({ standing }: { standing: Standing }) {
   return standing.kind === 'team' ? <InTeam team={standing.team} /> : <Outlet />;
 }
 
-/** Whether the role in the team has changed while the page is open, and where that was said, with the words it kept from being saved. */
+/**
+ * Whether the role in the team has changed while the page is open, and where that was said, with the words it kept from being saved;
+ * and those that were said on a page the reader has gone on from.
+ */
 interface Told {
   role: SpaceRole;
   at: { page: string; place: number } | null;
   texts: string[];
+  passed: string[];
 }
 
 /**
@@ -59,15 +62,15 @@ function InTeam({ team }: { team: TeamSpace }) {
   const space = useMemo(() => ({ ...team, role }), [team, role]);
   const page = useRouterState({ select: ({ location }) => location.pathname });
   const place = useRouterState({ select: ({ location }) => location.state.__TSR_index });
-  const [told, setTold] = useState<Told>({ role, at: null, texts: [] });
-  if (told.role !== role) setTold({ role, at: { page, place }, texts: wordsLeft() });
+  const [told, setTold] = useState<Told>({ role, at: null, texts: [], passed: [] });
+  if (told.role !== role) setTold({ role, at: { page, place }, texts: wordsLeft(), passed: [] });
   else if (told.at && (told.at.page !== page || told.at.place !== place)) {
     const here = told.at.page === page || told.at.place === place;
-    setTold({ role, at: here ? { page, place } : null, texts: here ? told.texts : [] });
+    setTold(here ? { ...told, at: { page, place } } : { role, at: null, texts: [], passed: told.texts });
   }
-  useEffect(() => {
-    if (told.texts.length > 0) forgetWords();
-  }, [told.texts]);
+  // Until then the words are still to be saved, for the line about another role, or the page of a team that is theirs no longer,
+  // to offer again.
+  useEffect(() => told.passed.forEach(letGoWords), [told.passed]);
   return (
     <SpaceContext.Provider value={space}>
       {/* In the page from the first, so that what it comes to say is heard. */}
@@ -142,6 +145,7 @@ function TeamGone({ team }: { team: TeamSpace }) {
   const client = useQueryClient();
   // Read as this is first drawn, when the screen whose place it takes is still on the page.
   const [texts] = useState(unsavedWords);
+  const [left] = useState(hasLeft);
   useDocumentTitle(words.goneTitle(team.name));
   // Before what the screen does as it goes, which is to send what its fields still held.
   useLayoutEffect(closeSpace, []);
@@ -152,7 +156,7 @@ function TeamGone({ team }: { team: TeamSpace }) {
   return (
     <section className="screen team-gone">
       <h1 tabIndex={-1}>{words.goneTitle(team.name)}</h1>
-      <p>{hasLeft(client) ? words.leftBody : words.goneBody}</p>
+      <p>{left ? words.leftBody : words.goneBody}</p>
       {texts.length > 0 && (
         <>
           <h2>{words.goneWords}</h2>
@@ -196,7 +200,10 @@ function KeptTexts({ texts }: { texts: string[] }) {
           key={index}
           name={words.goneText(index + 1, texts.length)}
           text={text}
-          onCopied={() => setCopied((held) => new Set(held).add(index))}
+          onCopied={() => {
+            letGoWords(text);
+            setCopied((held) => new Set(held).add(index));
+          }}
         />
       ))}
       {asked && (

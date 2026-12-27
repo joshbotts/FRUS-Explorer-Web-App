@@ -99,7 +99,7 @@ import Testing
             (Self.view, #"if savedCapture.isTruncated { saved.foregroundStyle(FRUSTheme.warningText) } else { saved }"#,
              Self.screen, #"<p className={saved?.warns ? 'note warning' : 'note'} role="status">"#),
             (Self.view, #".disabled(keys.isEmpty)"#,
-             Self.screen, #"<button type="button" disabled={first.total === 0} aria-disabled={saving ? 'true' : undefined} onClick={() => void save(first)}>"#),
+             Self.screen, #"<button type="button" disabled={first.total === 0} aria-disabled={saving ? 'true' : undefined} onClick={() => void save(editor, first)}>"#),
             (Self.view, #".disabled(keys.isEmpty)"#, Self.server, #"guard !capture.documentKeys.isEmpty else {"#),
             // The app reloads its rows' metadata when the count of indexed volumes changes; the web lists its pages again.
             (Self.view, #".clusterMetadataLoad(clusterId: clusterId, indexedVolumeCount: appState.indexedVolumeIds.count) {"#,

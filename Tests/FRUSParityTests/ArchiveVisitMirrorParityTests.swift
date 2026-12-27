@@ -109,7 +109,7 @@ import Testing
             (Self.editor, #"derived?.model.targets.first { $0.key == key }?.label ?? ArchiveVisitCopy.storedTargetName(forKey: key)"#,
              Self.server, #"partOf: model.targets.first { $0.key == entry.targetKey }?.label ?? ArchiveVisitCopy.storedTargetName(forKey: entry.targetKey),"#),
             (Self.editor, #"Text(SemanticMapPlateScope.insideQuotes(String( format: String(localized: "archiveVisit.superseded.caption %@","#,
-             Self.screen, #"insideQuotes(copy.visits.supersededCaption(stored.partOf ?? stored.label))"#),
+             Self.screen, #"insideQuotes(whose(copy.visits.supersededCaption(partOf), copy.spaces.teams.supersededCaption(partOf)))"#),
             (Self.editor, #"if entry.excluded {"#, Self.server, #"excludedWhenOwn: entry.excluded))"#),
             (Self.editor, #"ArchiveVisitCopy.removeStoredMessage(nowPartOf: derived?.overlay.superseded[key].map { targetName(forKey: $0.targetKey) })"#,
              Self.screen, #"partOf: stored.kind === 'superseded' ? (stored.partOf ?? stored.label) : null })"#),
@@ -158,7 +158,7 @@ import Testing
             (Self.editor, #"ForEach(derived.overlay.tiers) { tier in Text(derived.overlay.displayName(for: tier)) .tag(TierFilter.tier(tier.id)) }"#,
              Self.screen, #"{plan.tiers.map((tier) => ( <option key={tier.id} value={`tier:${tier.id}`}>"#),
             // The empty states, in the view's order.
-            (Self.editor, #"if (plan.documents ?? []).isEmpty { Section { noSeedsView }"#, Self.screen, #"if (plan.documents.length === 0) return <NoSeeds />;"#),
+            (Self.editor, #"if (plan.documents ?? []).isEmpty { Section { noSeedsView }"#, Self.screen, #"if (plan.documents.length === 0) return <NoSeeds takesMore={edits !== null} />;"#),
             (Self.editor, #"} else if derived.model.targets.isEmpty {"#, Self.screen, #"{plan.sections.length === 0 ? ("#),
             (Self.editor, #"} else if visibleTargets(derived).isEmpty {"#, Self.screen, #") : sections.length === 0 ? ("#),
             (Self.editor, #"let anyOn = seeds.contains { $0.includeSource || $0.includeExternalRefs }"#,
@@ -169,7 +169,7 @@ import Testing
     @Test func theMenusTheSeedsAndTheListAreTheViews() throws {
         try ArchivalAndSeriesMirrorParityTests.expect([
             // A target's menu: Edit Note…, and Include or Exclude; a stored row's Remove Stored Target in its place.
-            (Self.editor, #"setIncluded(excluded, forKey: key)"#, Self.screen, #"onSelect: () => onIncluded(target.excluded),"#),
+            (Self.editor, #"setIncluded(excluded, forKey: key)"#, Self.screen, #"onSelect: () => edits.onIncluded(target.excluded),"#),
             (Self.editor, #"Button(String(localized: "archiveVisit.tier.unprioritized", defaultValue: "Unprioritized")) { setTier(nil, forKey: key) }"#,
              Self.screen, #"{ kind: 'item', label: copy.visits.unprioritized, onSelect: () => onTier(null) },"#),
             (Self.editor, #"if let project = plan.owningProject(among: projects) {"#, Self.screen, #"...(plan.project ? ["#),
@@ -178,9 +178,9 @@ import Testing
             (Self.editor, #"toast = String(localized: "archiveVisit.duplicate.toast", defaultValue: "Duplicated as “\(copy.displayName)”")"#,
              Self.screen, #"tell(copy.visits.duplicated(copied.displayName));"#),
             (Self.editor, #"plan.replaceInquiryTopic(with: pending.question)"#,
-             Self.screen, #"onReplace={() => editVisit(client, plan.id, { inquiryText: dialog.question })}"#),
+             Self.screen, #"onReplace={() => editVisit(editor, plan.id, { inquiryText: dialog.question })}"#),
             (Self.editor, #"let name = ArchiveVisitPlanWrites.name(fromDraft: nameDraft) if name == nil { nameDraft = plan.name }"#,
-             Self.screen, #"if (trimmed === '') { setDraft(plan.name);"#),
+             Self.screen, #"if (trimmed === '') { putBack();"#),
             // The tiers' sheet: each tier's members, the stored targets it holds.
             (Self.editor, #"let members = (plan.targets ?? []).filter { $0.tierId == tier.id }.count"#,
              Self.server, #"members: plan.targets.filter { $0.tierId == tier.id }.count)"#),
@@ -199,9 +199,9 @@ import Testing
              Self.screen, #"{!seed.includeSource && !seed.includeExternalRefs && <p className="count warning">{copy.visits.nothing}</p>}"#),
             (Self.editor, #"if let unread = facts?.unread { rowCaption(unread) }"#, Self.screen, #"{seed.indexed === false && <p className="meta">{copy.visits.notIndexed}</p>}"#),
             (Self.editor, #"half(facts?.source ?? .offered(SeedFacts.sourceLabel), isOn: seedBinding(seed, \.includeSource))"#,
-             Self.screen, #"<Half half={halves.source} checked={seed.includeSource} onSwitch={(on) => void onSwitch(seed.key, { includeSource: on })} />"#),
+             Self.screen, #"<Half half={halves.source} checked={seed.includeSource} onSwitch={edits && ((on) => void edits.onSwitch(seed.key, { includeSource: on }))} />"#),
             (Self.editor, #"half(facts?.references ?? .offered(SeedFacts.referencesLabel), isOn: seedBinding(seed, \.includeExternalRefs))"#,
-             Self.screen, #"<Half half={halves.references} checked={seed.includeExternalRefs} onSwitch={(on) => void onSwitch(seed.key, { includeExternalRefs: on })} />"#),
+             Self.screen, #"<Half half={halves.references} checked={seed.includeExternalRefs} onSwitch={edits && ((on) => void edits.onSwitch(seed.key, { includeExternalRefs: on }))} />"#),
             (Self.editor, #"isIndexed && !hasSourceNote ? .nothing("#,
              Self.rules, #"source: read && seed.hasSourceNote === false ? { nothing: copy.visits.noSource } : { offered: copy.visits.source },"#),
             (Self.editor, #"guard isIndexed else { return .offered(Self.referencesLabel) } guard referenceCount > 0 else { return .nothing("#,
