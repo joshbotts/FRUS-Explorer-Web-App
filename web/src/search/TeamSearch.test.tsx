@@ -1,6 +1,7 @@
 // Search in a team's space (PLAN's S42a): the question before one of the team's saved searches is deleted says that it goes for
-// everyone in the team, and names the smart collection of the team's that it supplies. This file's page is in the team's space
-// from the first, as shell/TeamSpace.test.tsx's is.
+// everyone in the team, and names the smart collection of the team's that it supplies. A viewer runs the team's saved searches,
+// with nothing to rename or delete one by (S39c). This file's page is in the team's space from the first, as
+// shell/TeamSpace.test.tsx's is.
 import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
@@ -26,18 +27,24 @@ afterEach(() => {
 
 const eli: Me = { ...me, userId: 'eli', displayName: 'Eli', auth: 'local', roles: ['reader'] };
 const space = `/api/v1/spaces/${cuba}`;
+const blockade: SavedSearch = { id: 'S1', name: 'Blockade', queryText: 'blockade', search: { keywords: ['blockade'] }, notRecalled: [] };
+
+/** What the server answers someone who has `role` in the team. */
+const answersTo = (role: 'viewer' | 'editor') => ({
+  '/readyz': ready,
+  '/api/v1/auth/session': { auth: 'local', signedIn: true },
+  '/api/v1/me': eli,
+  '/api/v1/me/spaces': { spaces: [{ id: cuba, name: 'Cuba Desk', kind: 'team', role }] },
+  '/api/v1/me/preferences': preferences,
+  '/api/v1/search': { total: 0, countBasis: 'exact', limit: 20, offset: 0, retainedLimit: 7500, sort: 'relevance', sortChoices, coverage, items: [] },
+  [`${space}/tags`]: { total: 0, items: [] },
+});
 
 it('asks before a team’s saved search is deleted for everyone in the team, naming the team’s smart collection it supplies', async () => {
-  let items: SavedSearch[] = [{ id: 'S1', name: 'Blockade', queryText: 'blockade', search: { keywords: ['blockade'] }, notRecalled: [] }];
+  let items = [blockade];
   const linked: CollectionListItem = { id: 'C1', name: 'Quarantine', listName: 'Quarantine', documentCount: 0, countLine: '', isSmart: true, savedSearchId: 'S1', projectIds: [] };
   const fetch = stubServer({
-    '/readyz': ready,
-    '/api/v1/auth/session': { auth: 'local', signedIn: true },
-    '/api/v1/me': eli,
-    '/api/v1/me/spaces': { spaces: [{ id: cuba, name: 'Cuba Desk', kind: 'team', role: 'editor' }] },
-    '/api/v1/me/preferences': preferences,
-    '/api/v1/search': { total: 0, countBasis: 'exact', limit: 20, offset: 0, retainedLimit: 7500, sort: 'relevance', sortChoices, coverage, items: [] },
-    [`${space}/tags`]: { total: 0, items: [] },
+    ...answersTo('editor'),
     [`${space}/saved-searches`]: () => ({ total: items.length, items }),
     [`${space}/collections`]: { total: 1, items: [linked] },
     [`DELETE ${space}/saved-searches/S1`]: () => {
@@ -61,4 +68,24 @@ it('asks before a team’s saved search is deleted for everyone in the team, nam
   expect(fetch.mock.calls.filter(([, init]) => init?.method === 'DELETE').map(([url]) => new URL(url, 'http://localhost').pathname)).toEqual([
     `${space}/saved-searches/S1`,
   ]);
+});
+
+it('lists a team’s saved searches to a viewer, who can run one and has nothing to rename or delete it by (S39c)', async () => {
+  const fetch = stubServer({ ...answersTo('viewer'), [`${space}/saved-searches`]: { total: 1, items: [blockade] } });
+  renderAt('/search', { askSession: true });
+  await userEvent.click(await screen.findByRole('button', { name: 'Saved searches' }));
+  const sheet = within(await screen.findByRole('dialog', { name: 'Saved Searches' }));
+  const row = await sheet.findByRole('button', { name: /^Blockade/ });
+  expect(sheet.getAllByRole('button')).toEqual([row, sheet.getByRole('button', { name: 'Done' })]);
+  // The team's collections are read for the question before a deletion, which a viewer is never asked.
+  expect(fetch.mock.calls.map(([url]) => new URL(url, 'http://localhost').pathname)).not.toContain(`${space}/collections`);
+});
+
+it('says what appears among a team’s saved searches, not how to save one, to a viewer of a team that has none (S39c)', async () => {
+  stubServer({ ...answersTo('viewer'), [`${space}/saved-searches`]: { total: 0, items: [] } });
+  renderAt('/search', { askSession: true });
+  await userEvent.click(await screen.findByRole('button', { name: 'Saved searches' }));
+  const sheet = within(await screen.findByRole('dialog', { name: 'Saved Searches' }));
+  const heading = await sheet.findByRole('heading', { name: 'No Saved Searches' });
+  expect(heading.parentElement?.querySelector('p')?.textContent).toBe('Searches the team saves appear here.');
 });
