@@ -255,7 +255,101 @@ Not started: `PLAN.md`'s row S40c. The session that does it replaces this line, 
 
 ## Session 39b: copies and the inbox
 
-Not started: `PLAN.md`'s row S39b. The session that does it replaces this line, keeping the heading (PLAN, How sessions run beside each other).
+27 December 2026 · branch `claude/s39b-copies-and-inbox-da5caf` · [#246](https://github.com/joshbotts/FRUS-Explorer-Web-App/pull/246) · upstream `c43039b7`, unchanged
+
+Phase 6's row S39b, the last of the Spaces track, in wave 6, on the owner's word of 27 December. There is no upstream pull request and no pin move; the migration is 14. The branch was cut from the shared-browser fix's (`52282327`) before that was in `main`. It wasn't merged with `main` afterward, having no conflict with it: its last runs were on a copy of the two merged. The row was not divided. Every person and team it made was made up, on servers of its own.
+
+**What a reader sees,** once they are in a team:
+- **Each record has *Copy to…* and *Send a Copy to…*,** in a *Copy* menu of its own or in the menu it had: a note, a highlight, a summary, a tag, a collection, a saved collection template, a project, a saved search, a working corpus, a volume scope and an Archives Visit. A viewer has them too.
+- **A dialog asks where the copy goes, or who gets it,** and says what goes with it. A collection's research notes go only where the reader includes them. Then the same dialog says where the copy went, how much went along, what the other space had already, and what stayed, with the way to the copy. After a send it says what went with it and what stayed.
+- **The header has *Inbox*,** with how many copies wait there. Each says who sent it, what it is and what comes with it. *Keep* makes it a record of the reader's own space, and *Dismiss…* asks and deletes it.
+- **Someone in no team** has none of this, and their pages ask the server for nothing more.
+
+**What a copy is.** SPEC's Teams, Copies and the inbox, has the table of what goes with each record and the rules for what the other space lacks. In short: a copy takes what its record can't do without, under ids of its own; what it names is found in the other space by name, or by what it says; and whatever stays is said.
+
+**How it is made:**
+- **The record is taken out of its space as the kit's export writes it** (`RecordPack`, `CopyPlan.swift`), with what goes along, and written into the other as an import writes one (`CopyPlan`), each row an addition. So a copy holds what the Mac app's own file would, and the kit's import plan can hold the gate. *Copy to…* does both in one transaction. *Send a Copy to…* does the first and keeps the JSON; *Keep* does the second.
+- **The store decides who may,** in the transaction that writes (`CopyStore`, `UserCopies.swift`): the role in the space it reads and the role in the space it writes, or that the two people share a team. The guard has found the first already, and the second is in the body, which no guard reads.
+- **The inbox is one table,** `inbox`, whose rows go with the person whose inbox it is and with the space they were taken from. A row has a `kind`, so that S40b's mentions can wait there too.
+- **In the browser** one hook, `useCopying`, gives the two commands to whichever menu the record has, and one dialog serves them all. The number that waits comes with the list of the reader's teams, so it is read when that is, and by nobody who has none.
+
+**The choices the plan left to the row,** each for the owner to change. The three that matter most:
+- **A collection asks before it takes its notes,** off to begin with, in the app's words for its collection file. A collection prints every note on its documents unless it is told otherwise, so they could have gone unasked, or never.
+- **A document's review can't be copied,** nor its list of tags on its own: the other 11 kinds can. A review's id is made of what it records, so its copy could have none of its own, and it says that somebody here looked at a change. A document's tags have no id, and go with the tag.
+- **An unanswered copy goes when its recipient leaves the team it came from,** or is taken out of it, since they may no longer read what it holds. It could have stayed, as what was sent to them. It stays when its sender leaves.
+
+The rest:
+- **A highlight goes without the note linked to it,** and says so. A note takes its highlights, which are the volume's own words.
+- **A copied tag joins the other space's tag of its name,** where it could have been a second one. Every other record that is copied is a new one, and keeps its name beside one of the same name.
+- **A project isn't made for a copy.** A copy is filed under the other space's project of the same name, or under none, which it says. A tag is made, since a note without it would say less.
+- **The tags on a collection's documents don't go with it,** though its thematic index and its Zotero items print them: they are the space's, not the collection's, and would be added for everyone there. The dialog says that the copy prints those of the space it is in.
+- **Whoever keeps a copy isn't told of the notes its sender left out,** since they weren't given them. The sender is.
+- **What goes along uses what the other space has that says the same,** so a collection copied twice doesn't double its notes. The record itself is always new.
+- **A copy's dates are its own,** and its maker whoever copied it, where it could have kept its original's.
+- **What waits in an inbox is the record as it was when it was sent,** where it could have been read when it is kept.
+- **It is kept in the reader's own space,** where they could have been asked which. From there *Copy to…* puts it in a team's.
+- **A sender can't take one back,** and is told so before they send.
+- **A viewer may copy a team's records,** and send one to someone in another of their teams, who is told who sent it but not which team it is from. They read it already, and could show it to them.
+- **An inbox holds 200 copies,** and a copy to send may be 16 MiB.
+- **The *Inbox* button is there for everyone in a team,** with nothing waiting too, where it could have come with the first copy.
+- **A page of one's own reads the count again as its window is come back to** after a minute, and a team's page each minute in view, as each reads the list of teams already.
+- **A dismissal asks first,** since nothing keeps what it takes until S40c's trash, which is a team's.
+- **A saved template is copied from a collection's settings,** the one place that lists them, which only an editor can open. So a viewer copies every kind but that one.
+
+**Tests:**
+- **PLAN's gate,** `CopyParityTests`, on both stores. A library holds every kind of record with every field a file of version 8 carries, and records that name what is gone. Each of its 26 records that can be copied is copied straight into another space, and sent and kept:
+  - the copy says what its original says, field by field, with what goes with it and nothing more;
+  - no id is in both, but those of the app's own prompts, and its mark for no highlight chosen;
+  - by the kit's own import plan, a Mac library that has imported either adds every record of the other, and replaces and keeps none.
+
+  Then the same into a space where one import has brought the same records under the same ids: each row a copy makes is new there, and every record that was there is as it was.
+- **The store,** `UserCopyTests`, eight tests, on both stores: who may copy from where to where, that a refused copy writes nothing, what takes an unanswered copy with it, and the limit.
+- **The routes,** `CopyRouteTests`, nine: each kind copied and read at its new address, with what the answer says of it; a saved search's copy never run; a copied collection that prints, to the byte, what its original prints; the inbox; and each refusal.
+- **Check 14** asks the two routes as each of its cast, from every space, to every other and to each person.
+- **The browser app,** 40 unit tests in `web/src/copies`.
+- **The pages,** `web/e2e/copies.spec.ts`, in Chromium at the root and under a path, and in Firefox under a path. A viewer copies one of each kind but a template, and a smart collection too, from the page that shows it, and finds each in their own space by the way the dialog gives. None has an id of its original's, and the team's records are as they were. A template is copied from a collection's settings. One person sends another two copies by keyboard, who is told on an open page, keeps one and dismisses the other. In WebKit nobody can sign in to a server without HTTPS, so it wasn't run there.
+- **The walks** of `roles-in-spaces.spec.ts` and `spaces.spec.ts`, 187 tests: a viewer presses every *Copy to…* and *Send a Copy to…* there is, on each page, and the server refuses none. Someone in no team is asked for nothing more, and has neither the menu nor the button.
+
+**The cold review.** A fresh subagent read the whole diff with the brief, by reading alone, and was asked above all for a way into a space someone has no role in and for an id that a copy shares with its original. It found neither: it followed every id of all 11 kinds through the kit's export types, and each is made new, found or dropped. What it did find:
+- **Mended:**
+  - the dialog chose by itself the only teammate or space left once the one the reader had chosen was gone, so that a second press could send a copy to someone they never chose, which can't be taken back. It now chooses only where there was one from the first;
+  - *The copy leaves out 1 research note that the original prints* was said of notes that a collection had chosen but doesn't print, and of one linked to a highlight. The line now says they go with the original;
+  - nothing said that an ordinary collection prints the tags of the space it is in, in its thematic index, nor all of a document's notes and highlights there. The dialog says it, and SPEC has why the tags don't go too;
+  - a sender wasn't told that the prompts of their summaries go with a note or a collection, nor, once a copy was sent, what went with it;
+  - after *Keep*, the Research page behind the inbox stayed as it was;
+  - a note copied from one's own page into a team didn't show among that team's notes there;
+  - an entry with an old link to a deleted note prints all of its document's notes, which were neither taken nor counted;
+  - SPEC said that whoever keeps a copy is told of the notes that stayed. They aren't, since they weren't given them, and SPEC says so.
+- **Found beside it,** by the session: an open inbox was read again on a clock of its own, which behind a proxy that drops the header would have shown the next person's inbox on the last one's page. It asks first who is at the browser, as the list of teams does.
+
+**The second look,** by another fresh subagent at those mends alone, found them right, and four smaller things, each mended since:
+- the dialog didn't say that a copy whose notes stayed prints the notes its own space has, wherever the original prints notes, since its entries then choose none;
+- a highlight that was kept over its document's page left out that page's line on what an update changed;
+- behind a proxy that drops the header, something answered while the inbox was being read again could show there for a moment more;
+- SPEC had an open inbox read as often as the list of teams, where it is read each minute.
+
+The second and the third have a test each, which fails without its mend. No one has read these four cold.
+
+**Known, and left:**
+- A collection's preview that is open behind the inbox doesn't draw a highlight or a summary that a kept copy brought, until the collection changes or its page is opened again.
+- In a collection from an earlier version's file, an entry may hold both chosen notes and an older link to one. A collection prints the chosen ones alone, and a copy counts or takes the linked one too.
+
+**Runs,** on this Mac, the Swift ones and the images' build behind the lock the sessions share:
+- **Swift:** all 21 targets with PostgreSQL, 7,438 tests, where the shared-browser fix, which this branch is cut from, had 7,417: FRUSCoreKitTests 4,311, FRUSLightServerTests 696 in 95 suites, FRUSParityTests 546 in 103, SourceNoteKitTests 480, FRUSLightCoreTests 384 in 57 and FTS5StoreTests 223 among them. The 21 more are this row's. What changed after it is in the browser app, its tests and the documents, in no line that a parity test quotes.
+- **The browser app,** on this branch merged with `main` at `aececc9d`, which has S42d: the typecheck, the linter and the build, and 2,449 unit tests in 165 files. Two failed in that run: they list every button a viewer has on two pages, and *Copy* is one now. They pass since, and so do the suites of what the second look's mends touch, with the typecheck and the linter.
+- **The teams' specs,** on two servers of the image built from that merged copy: `copies.spec.ts`, `roles-in-spaces.spec.ts` and `spaces.spec.ts` at the root, and `copies.spec.ts`, `teams.spec.ts` and `team-notes.spec.ts` under a path. The second look's mends came after them: one sentence of the dialog, and what is read again.
+- **`scripts/compose-smoke --e2e`** wasn't run whole on this Mac before the pull request was opened: other sessions had the lock, and the week's usage was nearly at its end. The pull request's `compose` job runs it, with `main` as it is then, which has S36c's follow-up on closing dialogs ([#245](https://github.com/joshbotts/FRUS-Explorer-Web-App/pull/245)) since.
+
+**For the rows that follow** (the hand-over in the shared notes folder has more):
+- **S40b:** a mention can wait in `inbox` beside the copies: a row with a `kind` of its own, its `record_kind`, `record_id` and `payload` null, and `about` what the list shows. `InboxItem.Kind` takes a case, and the page draws what it knows and lets the rest be dismissed. The limit of 200 counts copies alone.
+- **S40c:** what is in the trash must be left out of what a copy reads (`SpaceRows`), and out of what it finds in the other space by name.
+- **S40d:** a copy from the shelf is a copy from a space where the reader is a viewer: `standing(of:in:)` in `UserCopies.swift` is where the shelf's readers get their role. Nobody is a teammate by the shelf alone.
+- **Whoever adds specs of their own:** CI's `compose` job took 98 minutes on S42d's pull request, of the 120 it may. This row adds about five, for a walk that presses two more commands on each page and a spec that runs twice.
+- **A later kind of record** takes a case in `RecordPack`'s and `CopyPlan`'s switches, which don't compile without it, a line in `copyRules.ts`, and its row in `CopyParityTests`.
+
+**Delivered here:** the code and tests above; this entry; S39b's paragraph in PLAN's Where phase 6's rows stand; SPEC's Teams (Copies and the inbox, and the census's counts); INSTALL's section 6, Teams, its API section and Administration's erasure; and the README's Next.
+
+**Next:** S40c, activity and the trash, once the self-saving fields' fix is in `main`. S42b is under way beside it.
 
 ## Session 42a: people in Search, and what a saved search keeps
 
