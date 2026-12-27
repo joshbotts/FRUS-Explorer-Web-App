@@ -36,7 +36,7 @@ import Testing
              Self.catalog, #"if (served.corpus.documentsByVolume[volumeId] ?? 0) > 0 { detail.week = .none(.undated) }"#),
             // A press before the index has answered isn't lost.
             (Self.rail, #"if week == .loading { await loadWeek() } guard let days = week.range else { return }"#,
-             Self.tile, #"const answer = await client.fetchQuery(documentQuery(volumeId, documentId)); const found = range(answer.week);"#),
+             Self.tile, #"const answer = await client.fetchQuery(documentQuery(volumeId, documentId)).catch((error: unknown) => errorMessage(error));"#),
         ])
     }
 
