@@ -22,6 +22,7 @@ import { copy } from '../copy';
 import { runsText } from '../editor/runs';
 import { MenuButton, type MenuEntry } from '../shell/MenuButton';
 import { handBack } from '../shell/focus';
+import { doneWith } from '../shell/whoseWords';
 import { ChosenSelect } from './chosen';
 import { bodyDepthChoices, entryChips, passagesSignature, type EntryChip } from './collectionRules';
 import { useSaver } from './useSaver';
@@ -418,6 +419,8 @@ export function ProseRow({ entry, actions, autoFocus }: { entry: CollectionEntry
                     onChange={(runs) => save({ text: runsText(runs), runs })}
                     onDiscard={() => {
                       saver.flush();
+                      // It says that they aren't saved, and stays with them until Done is pressed.
+                      if (saver.inDoubt()) return;
                       setEditing(false);
                       handBack(() => editButton.current);
                     }}
@@ -429,12 +432,14 @@ export function ProseRow({ entry, actions, autoFocus }: { entry: CollectionEntry
           )}
           <button
             type="button"
-            onClick={() => {
-              saver.flush();
-              setEditing(false);
-              setPlain(null);
-              handBack(() => editButton.current);
-            }}
+            onClick={() =>
+              doneWith(() => {
+                saver.flush();
+                setEditing(false);
+                setPlain(null);
+                handBack(() => editButton.current);
+              })
+            }
           >
             {copy.collectionEditor.proseDone}
           </button>

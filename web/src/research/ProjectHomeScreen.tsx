@@ -12,7 +12,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getRouteApi, Link, useNavigate } from '@tanstack/react-router';
 import { useId, useRef, useState } from 'react';
-import { underWay } from '../api/changes';
+import { ifStillTheirs, underWay } from '../api/changes';
 import { errorMessage } from '../api/client';
 import { dismissLead, findingLeads, projectHomeQuery, type ProjectHome, refreshLeads, updateProject } from '../api/research';
 import { meQuery, tagsQuery } from '../api/userData';
@@ -28,6 +28,7 @@ import { useNotePage } from '../shell/notePage';
 import { changedRecordOf, useVersionRead } from '../shell/recordChanged';
 import { useSpace } from '../shell/space';
 import { useDocumentTitle } from '../shell/useDocumentTitle';
+import { refusalOfWords, useWhoseWords } from '../shell/whoseWords';
 import { FocusSubjects } from './FocusSubjects';
 import { ProjectReach } from './ProjectReach';
 import { dateFocusText, leadContext, trimmedQuestion } from './projectRules';
@@ -190,6 +191,9 @@ function Question({ projectId, question, version }: { projectId: string; questio
   // Refused because the project changed after the page read it (S38d): what was typed waits for the reader's next
   // keystroke, a leave sending nothing, and the question as it now stands is said under it.
   const [stale, setStale] = useState(false);
+  const heldBack = useRef(false);
+  // Nor are those sent by themselves that may be someone else's, who has been at the browser since (S39a's follow-up).
+  const whose = useWhoseWords();
   const nowReadsId = useId();
   const nowReads = stale && trimmedQuestion(question) !== trimmedQuestion(draft);
   /** The question last sent, which may be on its way, and the one the last save that succeeded left the project. */
@@ -201,6 +205,11 @@ function Question({ projectId, question, version }: { projectId: string; questio
     window.clearTimeout(timer.current);
     const trimmed = trimmedQuestion(text);
     if (trimmed === saved.current) return;
+    if (heldBack.current) return;
+    if (whose.inDoubt()) {
+      setFailure(copy.whosePage.keptTyped);
+      return;
+    }
     saved.current = trimmed;
     try {
       setFailure(null);
@@ -211,14 +220,13 @@ function Question({ projectId, question, version }: { projectId: string; questio
       if (saved.current === trimmed) saved.current = taken.current;
       refused(error);
       const changed = changedRecordOf(error) !== null;
+      heldBack.current = changed;
       setStale(changed);
-      setFailure(changed ? `${errorMessage(error)} ${copy.recordChanged.keptTyped}` : errorMessage(error));
+      setFailure(changed ? `${errorMessage(error)} ${copy.recordChanged.keptTyped}` : refusalOfWords(error));
     }
   }
   useSentOnLeaving(
-    () => {
-      if (!stale) void commit(draft);
-    },
+    () => void commit(draft),
     () => trimmedQuestion(draft) !== saved.current,
   );
 
@@ -234,12 +242,12 @@ function Question({ projectId, question, version }: { projectId: string; questio
           const text = event.target.value;
           setDraft(text);
           setStale(false);
+          heldBack.current = false;
+          whose.claim();
           window.clearTimeout(timer.current);
           timer.current = window.setTimeout(() => void commit(text), questionPause);
         }}
-        onBlur={() => {
-          if (!stale) void commit(draft);
-        }}
+        onBlur={() => void commit(draft)}
       />
       {failure && (
         <p className="error" role="alert">
@@ -321,10 +329,11 @@ function FocusTagsEditor({
     setFailure(null);
     const { current } = saving;
     current.count += 1;
+    const sends = ifStillTheirs((next: string[]) => updateProject(client, projectId, { defaultUserTagIds: next }, read.current));
     const save = async () => {
       const next = [...held.current.filter((each) => each !== id), ...(on ? [id] : [])];
       try {
-        await updateProject(client, projectId, { defaultUserTagIds: next }, read.current);
+        await sends(next);
         held.current = next;
       } catch (error) {
         setFailure(errorMessage(error));

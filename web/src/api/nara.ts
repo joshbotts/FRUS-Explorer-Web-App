@@ -6,7 +6,7 @@
 // stopped part-way is kept, and the next send of its subject finishes it.
 import { queryOptions, type QueryClient } from '@tanstack/react-query';
 import { getJSON } from './client';
-import { whenAnswered } from './collections';
+import { onceAnswered } from './collections';
 import { isTeamGone } from './spaces';
 import { ask, change } from './userData';
 
@@ -213,6 +213,5 @@ export async function startZoteroSend(client: QueryClient, path: string): Promis
 
 /** The export sheet's send: the collection as the user last left it, its name and entries once their edits have been answered. */
 export async function sendCollectionToZotero(client: QueryClient, collectionId: string): Promise<ZoteroSendState> {
-  await whenAnswered(collectionId);
-  return await startZoteroSend(client, zoteroCollectionPath(collectionId));
+  return onceAnswered(collectionId, () => startZoteroSend(client, zoteroCollectionPath(collectionId)));
 }

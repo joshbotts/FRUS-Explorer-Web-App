@@ -210,7 +210,7 @@ function SearchTab({ row }: { row: Row }) {
         <label htmlFor={fieldId} className="visually-hidden">
           {words.searchPlaceholder}
         </label>
-        <input id={fieldId} type="search" value={text} placeholder={words.searchPlaceholder} onChange={(event) => setText(event.target.value)} />
+        <input id={fieldId} type="search" autoComplete="off" value={text} placeholder={words.searchPlaceholder} onChange={(event) => setText(event.target.value)} />
         <button type="submit">{words.search}</button>
       </form>
       {keywords === null || keywords === '' ? (
@@ -300,7 +300,7 @@ function BrowseTab({ row }: { row: Row }) {
       <label htmlFor={fieldId} className="visually-hidden">
         {words.filter}
       </label>
-      <input id={fieldId} type="search" value={filter} placeholder={words.filter} onChange={(event) => setFilter(event.target.value)} />
+      <input id={fieldId} type="search" autoComplete="off" value={filter} placeholder={words.filter} onChange={(event) => setFilter(event.target.value)} />
       {volumes.isError ? (
         <p className="error" role="alert">
           {errorMessage(volumes.error)}

@@ -7,6 +7,7 @@
 // two shares, save the text the sheet shows, PDF while the server's PDF service answers.
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useId, useRef, useState } from 'react';
+import { ifStillTheirs } from '../api/changes';
 import { errorMessage } from '../api/client';
 import { offersPdf, pdfServiceQuery } from '../api/pdf';
 import { editVisit, packetFile, packetQuery, type VisitDeliverables, type VisitPacket, type VisitPlan } from '../api/visits';
@@ -16,6 +17,7 @@ import { useSentOnLeaving } from '../shell/leaving';
 import { closeAtOnce, Modal } from '../shell/Modal';
 import { changedRecordOf, useVersionRead } from '../shell/recordChanged';
 import { saveFile } from '../shell/saveFile';
+import { refusalOfWords, useWhoseWords } from '../shell/whoseWords';
 import { showsSeededCaption, topicIsUncommitted } from './visitRules';
 
 const words = copy.visits;
@@ -63,12 +65,13 @@ export function PacketSheet({ plan, onClose }: { plan: VisitPlan; onClose: () =>
   // refused because the plan changed since, the refusal's, the topic as it now stands said under the draft.
   const [read, refused] = useVersionRead(plan.version?.number);
   const [stale, setStale] = useState(false);
+  const whose = useWhoseWords();
 
   /** A save of `text`, after the saves before it; a save that fails leaves the plan's topic unsaved, as it is. */
   function saveTopic(text: string): Promise<unknown> {
     sent.current = text;
     const write = chain.current
-      .then(() => editVisit(client, plan.id, { inquiryText: text }, read))
+      .then(ifStillTheirs(() => editVisit(client, plan.id, { inquiryText: text }, read)))
       .then(
         () => {
           saved.current = text;
@@ -91,7 +94,7 @@ export function PacketSheet({ plan, onClose }: { plan: VisitPlan; onClose: () =>
       clearTimeout(pending.current);
       const text = waiting.current;
       waiting.current = null;
-      if (text !== null && topicIsUncommitted(text, sent.current)) void saveTopic(text).catch(() => {});
+      if (text !== null && !whose.inDoubt() && topicIsUncommitted(text, sent.current)) void saveTopic(text).catch(() => {});
     },
     () => topicIsUncommitted(draft, sent.current),
   );
@@ -116,36 +119,47 @@ export function PacketSheet({ plan, onClose }: { plan: VisitPlan; onClose: () =>
 
   /** `scheduleTopicRender()`: saved half a second after typing stops. */
   function typed(text: string) {
+    whose.claim();
     setDraft(text);
     setStale(false);
     clearTimeout(pending.current);
     waiting.current = text;
-    pending.current = setTimeout(() => void run(() => commitTopic(text)), topicPause);
+    pending.current = setTimeout(() => {
+      if (whose.inDoubt()) setFailure(copy.whosePage.keptTyped);
+      else void run(() => commitTopic(text), refusalOfWords);
+    }, topicPause);
   }
 
-  async function run(write: () => Promise<unknown>) {
+  async function run(write: () => Promise<unknown>, says = errorMessage) {
     setFailure(null);
     try {
       await write();
     } catch (error) {
-      setFailure(errorMessage(error));
+      setFailure(says(error));
     }
   }
 
   /**
    * Done: a topic the plan does not hold yet is saved first, so that closing never races what was just typed; one that
-   * cannot be saved keeps the sheet open, saying why.
+   * cannot be saved keeps the sheet open, saying why. Escape does the same, but for a topic that someone else may have typed, which
+   * it says isn't saved, and then, asked again, closes without.
    */
-  async function finish() {
+  async function finish(asked = false) {
+    if (asked) whose.claim();
     if (!topicIsUncommitted(draft, saved.current)) {
       close();
+      return;
+    }
+    if (whose.inDoubt()) {
+      if (failure === copy.whosePage.keptTyped) close();
+      else setFailure(copy.whosePage.keptTyped);
       return;
     }
     setFailure(null);
     try {
       await commitTopic(draft);
     } catch (error) {
-      setFailure(errorMessage(error));
+      setFailure(refusalOfWords(error));
       return;
     }
     // A save of this text that was already on its way, and failed, said so when it failed.
@@ -281,7 +295,7 @@ export function PacketSheet({ plan, onClose }: { plan: VisitPlan; onClose: () =>
             {words.packetSavePDF}
           </HeldButton>
         )}
-        <button ref={done} type="button" onClick={() => void finish()}>
+        <button ref={done} type="button" onClick={() => void finish(true)}>
           {words.done}
         </button>
       </div>

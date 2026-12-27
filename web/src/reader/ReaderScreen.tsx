@@ -29,6 +29,7 @@ import { lastPanelVisible, rememberPanelVisible, useDocumentMode, useSyncedPrefe
 import { useScheme } from '../shell/AppShell';
 import { handBack } from '../shell/focus';
 import { useHeadingReady } from '../shell/headingFocus';
+import { useAddressOf } from '../shell/useAddressOf';
 import { plainTitle, useDocumentTitle } from '../shell/useDocumentTitle';
 import { LinkCard } from './LinkCard';
 import { LookUpDialog } from './LookUpDialog';
@@ -65,15 +66,16 @@ async function checkPage(url: string, signal: AbortSignal): Promise<{ renderingV
  * Sessions is on; while that is on, a document opened during Checklist Mode leaves its list (S17e), as
  * the Mac's reading history hides it, once the user's preferences say so; with no user data kept, it
  * leaves the list, as before the switch. It runs to its end after the reader is left, so a document
- * left before the user and their preferences are read is visited all the same.
+ * left before the user and their preferences are read is visited all the same. One at an address that
+ * the tab's last reader chose is no visit of whoever is there now (S39a's follow-up).
  */
-async function recordArrival(client: QueryClient, volumeId: string, documentId: string, documentLoaded: boolean): Promise<void> {
+async function recordArrival(client: QueryClient, address: string, volumeId: string, documentId: string, documentLoaded: boolean): Promise<void> {
   const key = reviewedKey(volumeId, documentId);
   if (!(await client.ensureQueryData(meQuery)).userData) {
     checklistStore.opened(key);
     return;
   }
-  const visit = documentLoaded ? recordVisit(client, volumeId, documentId).catch(() => {}) : undefined;
+  const visit = documentLoaded ? recordVisit(client, volumeId, documentId, address).catch(() => {}) : undefined;
   const preferences = { ...(await client.ensureQueryData(preferencesQuery)), ...pendingPreferenceChanges() };
   if (preferences.researchLoggingEnabled) checklistStore.opened(key);
   await visit;
@@ -148,12 +150,13 @@ export function ReaderScreen() {
   // Each arrival at a document, once its account has loaded (`recordArrival`), taken once: a reader
   // left before the user's preferences are read still records it.
   const visited = useRef<string | null>(null);
+  const address = useAddressOf(documentKey);
   const loaded = detail.isSuccess || detail.isError;
   useEffect(() => {
     if (!loaded || visited.current === documentKey) return;
     visited.current = documentKey;
-    void recordArrival(queryClient, volumeId, documentId, detail.isSuccess).catch(() => {});
-  }, [loaded, documentKey, detail.isSuccess, volumeId, documentId, queryClient]);
+    void recordArrival(queryClient, address.current, volumeId, documentId, detail.isSuccess).catch(() => {});
+  }, [loaded, documentKey, detail.isSuccess, address, volumeId, documentId, queryClient]);
   // Open Documents In (S17f): a document a link opens with no rail named opens with the Research rail
   // in Research mode, as last left in Remember Last, and without it in Read; a rail the link names, as
   // the rail's own toggle does, wins. The rail as the reader leaves it is what Remember Last reopens.

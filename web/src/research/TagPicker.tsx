@@ -5,6 +5,7 @@
 // Cancel.
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useId, useRef, useState } from 'react';
+import { ifStillTheirs } from '../api/changes';
 import { errorMessage } from '../api/client';
 import type { UserTag } from '../api/types';
 import { createTag, deleteTag, documentTagsQuery, setDocumentTags, tagsQuery } from '../api/userData';
@@ -140,10 +141,11 @@ export function TagPicker({
     setBusy(true);
     // The tags made in the sheet go with it, as the app's Cancel deletes them, one still being
     // made included.
+    const deletes = ifStillTheirs((id: string) => deleteTag(client, id));
     await making.current;
     for (const tag of madeSoFar.current) {
       try {
-        await deleteTag(client, tag.id);
+        await deletes(tag.id);
       } catch {
         // One that cannot be deleted stays in Settings ▸ Tags, where it can be.
       }

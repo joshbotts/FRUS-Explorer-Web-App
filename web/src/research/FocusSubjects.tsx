@@ -12,6 +12,7 @@
 import { type QueryClient, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
+import { ifStillTheirs } from '../api/changes';
 import { errorMessage } from '../api/client';
 import { type FocusSubject, focusSubjectsQuery, type ProjectHome, updateProject } from '../api/research';
 import { copy } from '../copy';
@@ -45,7 +46,8 @@ function useFocusSubjectRefs(projectId: string, stored: readonly string[], versi
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const latest = useRef<readonly string[] | null>(null);
-  const unsent = useRef<readonly string[] | null>(null);
+  /** Sends the newest list, while it waits for the save before it. */
+  const unsent = useRef<((from: number | undefined) => Promise<unknown>) | null>(null);
   const running = useRef(false);
 
   // The server's copy holds what the rows made, and nothing more is on its way: the rows follow the
@@ -57,11 +59,11 @@ function useFocusSubjectRefs(projectId: string, stored: readonly string[], versi
     running.current = true;
     setBusy(true);
     try {
-      for (let sent = unsent.current; sent; sent = unsent.current) {
+      for (let send = unsent.current; send; send = unsent.current) {
         unsent.current = null;
         const from = unsentVersion.current;
         try {
-          await updateProject(client, projectId, { defaultSubjectTagIds: [...sent] }, from);
+          await send(from);
         } catch (error) {
           // A later list waits, and holds this one's change too.
           if (unsent.current) continue;
@@ -82,7 +84,7 @@ function useFocusSubjectRefs(projectId: string, stored: readonly string[], versi
     const next = toggledSubjects(latest.current ?? cachedRefs(client, projectId) ?? stored, ref);
     latest.current = next;
     if (unsent.current === null) unsentVersion.current = version;
-    unsent.current = next;
+    unsent.current = ifStillTheirs((from) => updateProject(client, projectId, { defaultSubjectTagIds: [...next] }, from));
     setMade(next);
     setFailure(null);
     void save();

@@ -22,6 +22,7 @@
 import { useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query';
 import { getRouteApi, Link } from '@tanstack/react-router';
 import { type FormEvent, type ReactNode, type RefObject, useEffect, useEffectEvent, useId, useMemo, useRef, useState } from 'react';
+import { chooseThisOne } from '../api/addresses';
 import { ApiError } from '../api/client';
 import { concordanceQuery, inspectQuery, searchQuery, timelineQuery, volumesQuery } from '../api/endpoints';
 import { meaningQuery, type MeaningSearchResult, serverStatusQuery } from '../api/meaning';
@@ -61,6 +62,7 @@ import {
 import { rowChipLimit, searchFailure, tagChips, tagFilterLabel } from './tagRules';
 import { noteFocus } from '../shell/focus';
 import { HeldButton } from '../shell/HeldButton';
+import { useAddressOf } from '../shell/useAddressOf';
 import { useDocumentTitle } from '../shell/useDocumentTitle';
 import { applyOrder } from '../research/listOrder';
 import { useListOrder, useLoggingEnabled } from '../settings/syncedPreferences';
@@ -174,9 +176,11 @@ export function SearchScreen() {
   // Each run the screen shows goes into the trail (S17f), as the Mac's window records each it completes, by the
   // engine it ran through (S27d), and a layer inside the list it ran within (S27e). A held list's own rows shown again
   // are no run: the app puts them back from memory.
-  const record = useEffectEvent(() => recordSearchRun(queryClient, state, engine, layered ? withinField(within) : undefined));
-  const shownRun =
-    results.data && !results.isPlaceholderData && (!held || layered) ? JSON.stringify({ ...searchFields(state), engine, within }) : undefined;
+  const run = JSON.stringify({ ...searchFields(state), engine, within });
+  const address = useAddressOf(run);
+  const recordAt = (at: string) => recordSearchRun(queryClient, at, state, engine, layered ? withinField(within) : undefined);
+  const record = useEffectEvent(() => recordAt(address.current));
+  const shownRun = results.data && !results.isPlaceholderData && (!held || layered) ? run : undefined;
   useEffect(() => {
     if (keepsUserData && shownRun !== undefined) record();
   }, [keepsUserData, shownRun]);
@@ -197,6 +201,11 @@ export function SearchScreen() {
   const shown = results.isPlaceholderData ? undefined : results.data;
 
   function search(keywords: string) {
+    // One pressed for on the words that the tab's last reader left there is theirs who press it (S39a's follow-up).
+    if (keywords === state.keywords && state.offset === undefined) {
+      const at = chooseThisOne();
+      if (keepsUserData && shownRun !== undefined) recordAt(at);
+    }
     // The same search again leaves the URL as it is, so it asks the server again itself: after a
     // refusal or a server fault, or once an index is ready. So does the account of a search that
     // found nothing.
@@ -321,7 +330,7 @@ export function SearchScreen() {
       offset: undefined,
     };
     const name = holdList(base, [], undefined, true);
-    if (keepsUserData) recordListRun(queryClient, base, listEngine, name);
+    if (keepsUserData) recordListRun(queryClient, address.current, base, listEngine, name);
     setLayerAnnouncement(swap.help);
     setBoxFocus((count) => count + 1);
     void navigate({

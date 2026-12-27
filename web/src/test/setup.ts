@@ -1,10 +1,22 @@
 import { configure } from '@testing-library/dom';
-import { afterAll } from 'vitest';
+import { afterAll, afterEach } from 'vitest';
+import { forgetAddresses } from '../api/addresses';
+import { forgetTheReader } from '../api/reader';
 
 // The announcer says some of a page's own lines again, half a second after the page shows them (shell/announce.ts), so a
 // look for a line by its text would find one or two, as the machine is quick or slow. It finds the page's alone, and a test
 // reads what is said with `said` and `hearing` (access.ts).
 configure({ defaultIgnore: 'script, style, .announcer' });
+
+// A page is one person's for as long as it lives (api/reader.ts), and each test's page is another, which the module outlives, and
+// the document too, which shows nothing and takes nothing once its page has given way to the next (shell/leaving.ts).
+afterEach(() => {
+  forgetTheReader();
+  forgetAddresses();
+  if (typeof document === 'undefined') return;
+  document.documentElement.classList.remove('undrawn');
+  document.body.removeAttribute('inert');
+});
 
 // What looks after the focus goes on for two frames once an answer has come (shell/focus.ts), which may be after the last
 // test of a file is done: its page stays until then.

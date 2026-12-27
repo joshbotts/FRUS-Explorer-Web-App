@@ -166,6 +166,7 @@ export function CorpusAnalyticsScreen() {
         <input
           id={termId}
           type="search"
+          autoComplete="off"
           value={termInput}
           placeholder={words.termPlaceholder}
           onChange={(event) => setTermInput(event.target.value)}

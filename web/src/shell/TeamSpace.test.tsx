@@ -16,6 +16,7 @@ import { summaryLabel } from '../research/SummarySection';
 import { exportContents, me, renderWithClient } from '../test/notes';
 import { preferences } from '../test/research';
 import { coverage, ProblemAnswer, ready, renderAt, stubServer } from '../test/renderRoute';
+import { nextPage } from '../test/sharedBrowser';
 import { browser } from './leaving';
 
 const cuba = vi.hoisted(() => {
@@ -159,7 +160,8 @@ describe('a page of a team’s', () => {
     renderAt('/lookup', { askSession: true });
     fireEvent.change(await screen.findByRole('textbox', { name: copy.lookup.pasteHeader }), { target: { value: 'FRUS, 1961–1963, vol. VI, doc. 1' } });
     await settle();
-    const keys = Object.keys(window.sessionStorage);
+    // Beside whose they all are.
+    const keys = Object.keys(window.sessionStorage).filter((key) => key !== 'frus.reader');
     expect(keys.length).toBeGreaterThan(0);
     for (const key of keys) expect(key.endsWith(`.${cuba}`), key).toBe(true);
   });
@@ -328,9 +330,12 @@ describe('a team lost while its page is open', () => {
         return who;
       },
     });
-    renderAt('/settings/tags', { askSession: true });
+    const page = await nextPage();
+    page.renderAt('/settings/tags', { askSession: true });
     await screen.findByRole('button', { name: /^Missiles/ });
     fireEvent.click(screen.getByRole('button', { name: copy.app.signOut }));
+    await waitFor(() => expect(page.reload).toHaveBeenCalledTimes(1));
+    (await nextPage()).renderAt('/settings/tags', { askSession: true });
     fireEvent.change(await screen.findByLabelText(copy.signIn.name), { target: { value: 'nell' } });
     expect(document.querySelector('.space-switcher')).toBeNull();
     fireEvent.change(screen.getByLabelText(copy.signIn.password), { target: { value: 'a made-up password' } });

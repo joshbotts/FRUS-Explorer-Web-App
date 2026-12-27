@@ -10,7 +10,7 @@
 // Others…, a document's eight given to others of its collection.
 import { queryOptions, type QueryClient } from '@tanstack/react-query';
 import { servedPath } from './base';
-import { counted, underWay } from './changes';
+import { counted, ifStillTheirs, underWay } from './changes';
 import { ApiError, getJSON, sendFile, sendForFile } from './client';
 import type { CitationStyleName, NoteRun, RecordStamp, SummaryReading } from './types';
 import { noteOwnVersion, versionToSend } from './recordVersions';
@@ -770,7 +770,6 @@ export async function exportCollection(
   format: ExportFormat,
   { includeNotes = false, paperSize = null }: { includeNotes?: boolean; paperSize?: PaperSize | null } = {},
 ): Promise<{ blob: Blob; name: string }> {
-  await whenAnswered(id);
   const body = {
     format,
     timeZone: browserTimeZone(),
@@ -778,7 +777,7 @@ export async function exportCollection(
     ...(printsOnPaper(format) && paperSize !== null ? { paperSize } : {}),
   };
   const path = `${base}/${segment(id)}/export`;
-  const file = await counted(() => withToken(client, (token) => sendForFile(path, token, body, 'Untitled Collection')));
+  const file = await onceAnswered(id, () => counted(() => withToken(client, (token) => sendForFile(path, token, body, 'Untitled Collection'))));
   void client.invalidateQueries({ queryKey: ['history'] });
   return file;
 }
@@ -812,7 +811,8 @@ const queues = new Map<string, Promise<unknown>>();
 function inTurn<T>(id: string, send: () => Promise<T>): Promise<T> {
   const key = keyOf(id);
   const before = queues.get(key) ?? Promise.resolve();
-  const next = underWay(() => before.then(send, send));
+  const sends = ifStillTheirs(send);
+  const next = underWay(() => before.then(sends, sends));
   const settled = next.then(
     () => undefined,
     () => undefined,
@@ -827,6 +827,11 @@ function inTurn<T>(id: string, send: () => Promise<T>): Promise<T> {
 /** Once every change sent to the collection so far is answered, so that what the server holds is what was shown. */
 export function whenAnswered(id: string): Promise<void> {
   return queues.get(keyOf(id))?.then(() => undefined) ?? Promise.resolve();
+}
+
+/** `send`, made of the collection as it is shown now, once every change sent to it so far is answered. */
+export function onceAnswered<T>(id: string, send: () => Promise<T>): Promise<T> {
+  return whenAnswered(id).then(ifStillTheirs(send));
 }
 
 /**
@@ -934,6 +939,8 @@ function showing<T extends CollectionDetail | ApparatusEdit = CollectionDetail>(
     else unanswered.delete(key);
   };
   return inTurn(id, () => send<T>(client, id, method, path, body, settle, read)).catch((error: unknown) => {
+    // One that was never sent has settled nothing yet.
+    settle();
     void client.invalidateQueries({ queryKey: query });
     throw error;
   });
@@ -1034,8 +1041,7 @@ export async function importCollectionFile(client: QueryClient, file: Blob): Pro
 /** Create Static Snapshot: the smart collection's results now, as a new collection of their documents. */
 export async function snapshotCollection(client: QueryClient, id: string): Promise<CollectionDetail> {
   // Of the collection as the server holds it once the changes sent are answered, its name among them.
-  await whenAnswered(id);
-  const made = (await change<CollectionDetail>(client, 'POST', `${base}/${segment(id)}/snapshot`))!;
+  const made = (await onceAnswered(id, () => change<CollectionDetail>(client, 'POST', `${base}/${segment(id)}/snapshot`)))!;
   collectionChanged(client, made);
   return made;
 }

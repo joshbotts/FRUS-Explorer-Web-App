@@ -9,13 +9,17 @@
 // names the volumes the server's folder lacks, whose documents the page shows as citations; and the
 // app's caption says what the preview is. A smart collection's page is its saved search's results,
 // which the server caps as the app's preview does, and the bar counts them, as the app's counts the
-// results it fetched (S18f); no volume is named as missing for it, as the app names none.
+// results it fetched (S18f); no volume is named as missing for it, as the app names none. The browser asks for the
+// page, and can't say whose this one is, so where people sign in the frame is sent to it only while the page's reader is
+// still the one signed in (S39a's follow-up).
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { collectionQuery, previewDocumentCap, previewURL, smartResultsQuery, whenAnswered, type CollectionDetail } from '../api/collections';
 import { copy } from '../copy';
 import { announce } from '../shell/announce';
 import { handBack } from '../shell/focus';
+import { stillTheReader } from '../shell/leaving';
+import { useSomeoneElse } from '../shell/ReaderChanged';
 import { previewSettleMilliseconds, showsCapBar } from './exportRules';
 
 const words = copy.collectionPreview;
@@ -42,12 +46,30 @@ export function CollectionPreview({ detail, renderAll, onRenderAll }: { detail: 
   const smart = !detail.takesHandAddedEntries;
   const results = useQuery({ ...smartResultsQuery(detail.id), enabled: smart });
   const documentCount = smart ? (results.data?.total ?? 0) : detail.documentCount;
+  const someoneElse = useSomeoneElse();
+  // How many times the page has been wanted, of which the last is built.
+  const wanted = useRef(0);
 
   useEffect(() => {
+    // Nothing more is built for anyone else; and once its reader is back, what would have been is.
+    if (someoneElse) return;
     const wait = first.current || atOnce.current ? 0 : previewSettleMilliseconds;
     const leaving = new AbortController();
-    const build = () => {
-      if (!frame.current) return;
+    const reading = () => asked.current && document.activeElement === frame.current;
+    const left = () =>
+      new Promise<void>((done) => {
+        const look = () => void (reading() || done());
+        document.addEventListener('focusin', look, { signal: leaving.signal });
+        window.addEventListener('focus', look, { signal: leaving.signal });
+      });
+    const build = async () => {
+      const turn = (wanted.current += 1);
+      // A reader whose keyboard is in the page, as it is by now if they went in as this was asked, keeps it, and their place in it,
+      // until they leave it (PLAN's S36c).
+      do {
+        if (reading()) await left();
+        if (!(await stillTheReader()) || turn !== wanted.current || !frame.current) return;
+      } while (reading());
       asked.current = true;
       setBuilding(true);
       // In the frame's own place in the history, so that Back leaves the editor, not the page.
@@ -62,26 +84,14 @@ export function CollectionPreview({ detail, renderAll, onRenderAll }: { detail: 
         // An answer unlike what was shown is drawn first, and this effect runs again for it.
         const held = client.getQueryData(collectionQuery(detail.id).queryKey);
         if (leaving.signal.aborted || (held !== undefined && JSON.stringify(held) !== fingerprint)) return;
-        // A reader whose keyboard is in the page keeps it, and their place in it, until they leave it (PLAN's S36c).
-        const reading = () => asked.current && document.activeElement === frame.current;
-        if (!reading()) {
-          build();
-          return;
-        }
-        const left = () => {
-          if (reading()) return;
-          leaving.abort();
-          build();
-        };
-        document.addEventListener('focusin', left, { signal: leaving.signal });
-        window.addEventListener('focus', left, { signal: leaving.signal });
+        void build();
       });
     }, wait);
     return () => {
       leaving.abort();
       clearTimeout(timer);
     };
-  }, [fingerprint, renderAll, detail.id, client]);
+  }, [fingerprint, renderAll, detail.id, client, someoneElse]);
 
   const missing = smart ? undefined : detail.volumesNotHeldLine;
   return (
@@ -129,7 +139,7 @@ export function CollectionPreview({ detail, renderAll, onRenderAll }: { detail: 
         />
         {!shown && (
           <p className="preview-loading" role="status">
-            {words.loading}
+            {someoneElse ? copy.whosePage.refused : words.loading}
           </p>
         )}
         {shown && building && <span className="preview-spinner" aria-hidden="true" />}

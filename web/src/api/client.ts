@@ -3,6 +3,7 @@
 // since S38d the version of the record it was made from, which the server holds it to.
 import { request } from './base';
 import { counted, outliving } from './changes';
+import { noteNoOne, noteSomeoneElse } from './reader';
 import { noteRecordAt } from './recordVersions';
 import type { ChangedRecord, Problem } from './types';
 
@@ -40,6 +41,16 @@ export function onTeamGone(told: () => void): () => void {
   return () => void toldOfTeamGone.delete(told);
 }
 
+/**
+ * How a request refused because someone else has signed in at this browser since the page was opened is said (`api/reader.ts`),
+ * which `shell/ReaderChanged.tsx` gives: a read's as a change's.
+ */
+let readerChangedLine: string | null = null;
+
+export function sayReaderChangedWith(line: string) {
+  readerChangedLine = line;
+}
+
 /** A response the server answered with an error; `code` names it, as the server's problems do. */
 export class ApiError extends Error {
   readonly status: number;
@@ -48,7 +59,13 @@ export class ApiError extends Error {
   constructor(status: number, problem: Problem | null) {
     const changed = problem?.code === 'RECORD_CHANGED' ? problem.record : undefined;
     const gone = problem?.code === 'SPACE_NOT_FOUND';
-    super((changed && changedRecordLine?.(changed)) || (gone && teamGoneLine?.()) || (problem?.detail ?? `The server answered ${status}.`));
+    const another = problem?.code === 'READER_CHANGED';
+    super(
+      (changed && changedRecordLine?.(changed)) ||
+        (gone && teamGoneLine?.()) ||
+        (another && readerChangedLine) ||
+        (problem?.detail ?? `The server answered ${status}.`),
+    );
     this.name = 'ApiError';
     this.status = status;
     this.problem = problem;
@@ -73,6 +90,9 @@ export class ApiError extends Error {
         problem = null;
       }
     }
+    // Someone else is signed in now, which the page says over what is on it (`shell/ReaderChanged.tsx`).
+    if (problem?.code === 'READER_CHANGED') noteSomeoneElse();
+    if (problem?.code === 'NOT_SIGNED_IN') noteNoOne();
     // A change refused because its record changed (S38d): what the page noted of its own moves of it is held to the
     // record as it now stands.
     if (problem?.code === 'RECORD_CHANGED' && problem.record) {

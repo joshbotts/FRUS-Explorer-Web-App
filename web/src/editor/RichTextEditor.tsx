@@ -10,6 +10,7 @@ import { EditorContent, useEditor } from '@tiptap/react';
 import { type Ref, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import type { NoteRun } from '../api/types';
+import { useSomeoneElse } from '../shell/ReaderChanged';
 import { FormattingToolbar } from './FormattingToolbar';
 import { LinkDialog } from './LinkDialog';
 import { discardEvent, editorExtensions, linkEvent } from './noteExtensions';
@@ -83,7 +84,7 @@ export default function RichTextEditor({
     },
     coreExtensionOptions: { clipboardTextSerializer: { blockSeparator: '\n' } },
     editorProps: {
-      attributes: { id, 'aria-label': label, 'aria-multiline': 'true', class: 'note-body' },
+      attributes: { id, 'aria-label': label, 'aria-multiline': 'true', class: 'note-body', tabindex: '0' },
       transformPastedHTML: (html) => pastedHTML(html),
       clipboardTextParser: (pasted, $context) => {
         const schema = $context.doc.type.schema;
@@ -97,6 +98,12 @@ export default function RichTextEditor({
     onUpdate: ({ editor: changed }) => onChange(docToRuns(changed.getJSON())),
     shouldRerenderOnTransaction: false,
   });
+
+  // It takes nothing from someone else who has signed in at the browser since, as no field on the page does (S39a's follow-up).
+  const someoneElse = useSomeoneElse();
+  useEffect(() => {
+    if (editor && !editor.isDestroyed && editor.isEditable === someoneElse) editor.setEditable(!someoneElse, false);
+  }, [editor, someoneElse]);
 
   // Focus at the text's end once React has placed the editor in the page, not by Tiptap's autofocus,
   // which runs on a timer from the editor's making. React makes the editor in a render it may pause

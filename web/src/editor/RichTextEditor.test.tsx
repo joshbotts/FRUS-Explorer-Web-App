@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { createRef, startTransition } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { noteReader, noteWhoIsThere } from '../api/reader';
 import type { NoteRun } from '../api/types';
 import { framesAtOnce } from '../test/frames';
 import { darkThemeColor } from './noteExtensions';
@@ -75,6 +76,25 @@ function select(editor: Editor, from: number, to: number) {
     editor.commands.setTextSelection({ from, to });
   });
 }
+
+describe('the note editor on a page whose reader has gone, someone else having signed in at the browser (S39a’s follow-up)', () => {
+  it('takes no typing until they are back, and keeps the keyboard, which can read and copy what is there', () => {
+    const { body, editor, onChange } = editorFor({ runs: [run('Eli’s note')] });
+    act(() => body.focus());
+    noteReader('eli');
+    act(() => noteWhoIsThere('vida'));
+    expect([body.getAttribute('contenteditable'), body.getAttribute('tabindex')]).toEqual(['false', '0']);
+    expect(document.activeElement).toBe(body);
+    expect(body.textContent).toBe('Eli’s note');
+    act(() => noteWhoIsThere('eli'));
+    expect(body.getAttribute('contenteditable')).toBe('true');
+    // Nor is it a change of theirs.
+    expect(onChange).not.toHaveBeenCalled();
+    select(editor, 1, 1);
+    act(() => void editor.commands.insertContent('Now: '));
+    expect(onChange).toHaveBeenCalled();
+  });
+});
 
 describe('the note editor’s text', () => {
   it('is a multi-line text box named Research note body, under the app’s formatting bar, which controls it', () => {

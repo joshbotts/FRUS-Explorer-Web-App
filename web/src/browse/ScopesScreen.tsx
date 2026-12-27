@@ -7,6 +7,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getRouteApi, Link, useNavigate } from '@tanstack/react-router';
 import { useId, useRef, useState } from 'react';
+import { ifStillTheirs } from '../api/changes';
 import { ApiError, errorMessage } from '../api/client';
 import { volumesQuery } from '../api/endpoints';
 import { createScope, deleteScope, editScope, volumeScopeQuery, volumeScopesQuery, type VolumeScope } from '../api/searchSets';
@@ -20,6 +21,7 @@ import { closeAtOnce, Modal } from '../shell/Modal';
 import { useNotePage } from '../shell/notePage';
 import { useVersionRead } from '../shell/recordChanged';
 import { useDocumentTitle } from '../shell/useDocumentTitle';
+import { refusalOfWords, useWhoseWords } from '../shell/whoseWords';
 import { BrowseAxes } from './BrowseAxes';
 import { Breadcrumb } from './Breadcrumb';
 import { matchesFilter } from './CatalogueScreen';
@@ -206,9 +208,10 @@ export function ScopeEditorScreen() {
     shownName === (scope?.name ?? '') && [...shownMembers].sort().join('\n') === [...(scope?.volumeIds ?? [])].sort().join('\n'),
   );
 
-  /** The name last sent, and the one refused, which stays in the field: the page left, it is not sent again. */
+  /** The name last sent, and the one refused or not sent, which stays in the field: the page left, it is not sent again. */
   const sentName = useRef<string | null>(null);
   const keptName = useRef<string | null>(null);
+  const whose = useWhoseWords();
 
   function edit(fields: { name?: string; volumeIds?: string[] }) {
     if (!scope) return;
@@ -219,22 +222,27 @@ export function ScopeEditorScreen() {
       sentName.current = fields.name;
       keptName.current = null;
     }
+    const sends = ifStillTheirs(() => editScope(client, id, fields, version));
     sending.current = sending.current.then(async () => {
       try {
-        await editScope(client, id, fields, version);
+        await sends();
       } catch (error) {
         if (fields.name !== undefined) keptName.current = fields.name;
         refused(error);
-        setFailure(errorMessage(error));
+        setFailure(fields.name === undefined ? errorMessage(error) : refusalOfWords(error));
         // What the server holds stands again.
         setMembers(null);
       }
     });
   }
 
-  /** The name as typed, written when the field is left, as the editor's binding writes it. */
+  /** The name as typed, written when the field is left, as the editor's binding writes it; but not one that someone else may have typed. */
   function commitName() {
-    if (name !== null && scope && name !== scope.name) edit({ name });
+    if (name === null || !scope || name === scope.name) return;
+    if (whose.inDoubt()) {
+      keptName.current = name;
+      setFailure(copy.whosePage.keptTyped);
+    } else edit({ name });
   }
   useSentOnLeaving(
     () => {
@@ -283,10 +291,15 @@ export function ScopeEditorScreen() {
               value={shownName}
               aria-label={copy.scopes.nameHeader}
               placeholder={copy.scopes.namePrompt}
-              onChange={(event) => setName(event.target.value)}
+              onChange={(event) => {
+                whose.claim();
+                setName(event.target.value);
+              }}
               onBlur={commitName}
               onKeyDown={(event) => {
-                if (event.key === 'Enter') commitName();
+                if (event.key !== 'Enter') return;
+                whose.claim();
+                commitName();
               }}
             />
             {shownName !== '' && (
@@ -294,6 +307,7 @@ export function ScopeEditorScreen() {
                 type="button"
                 aria-label={copy.scopes.clearName}
                 onClick={() => {
+                  whose.claim();
                   setName('');
                   edit({ name: '' });
                   nameField.current?.focus();

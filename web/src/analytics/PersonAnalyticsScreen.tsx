@@ -526,6 +526,7 @@ function AddPerson({
       <input
         id={fieldId}
         type="search"
+        autoComplete="off"
         value={text}
         ref={field}
         placeholder={placeholder}

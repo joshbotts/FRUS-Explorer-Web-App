@@ -46,6 +46,7 @@ import { useSentOnLeaving } from '../shell/leaving';
 import { closeAtOnce, Modal } from '../shell/Modal';
 import { useVersionRead } from '../shell/recordChanged';
 import { useDocumentTitle } from '../shell/useDocumentTitle';
+import { refusalOfWords, useWhoseWords } from '../shell/whoseWords';
 import { PacketSheet } from './PacketSheet';
 import { DeleteVisitDialog } from './VisitsScreen';
 import {
@@ -133,15 +134,15 @@ export function VisitEditorScreen() {
     requestAnimationFrame(() => setStatus(text));
   }
 
-  /** Runs one of the editor's writes, saying why when it fails. */
-  async function run(write: () => Promise<unknown>, refused?: (error: unknown) => void) {
+  /** Runs one of the editor's writes, saying why when it fails, as `says` has it. */
+  async function run(write: () => Promise<unknown>, refused?: (error: unknown) => void, says = errorMessage) {
     setFailure(null);
     try {
       await write();
     } catch (error) {
       restore.current = null;
       refused?.(error);
-      setFailure(errorMessage(error));
+      setFailure(says(error));
     }
   }
 
@@ -215,7 +216,11 @@ export function VisitEditorScreen() {
         <p role="status">{copy.visits.deriving}</p>
       ) : (
         <>
-          <NameField plan={plan} onRename={(name, version, refused) => run(() => editVisit(client, plan.id, { name }, version), refused)} />
+          <NameField
+            plan={plan}
+            onRename={(name, version, refused) => run(() => editVisit(client, plan.id, { name }, version), refused, refusalOfWords)}
+            onHeld={() => setFailure(copy.whosePage.keptTyped)}
+          />
           <div className="visit-toolbar">
             {/* Every Export packet control reads one rule: a plan with no documents has nothing to export. */}
             <HeldButton type="button" title={copy.visits.exportPacketHelp} off={plan.documents.length === 0} onClick={() => open({ kind: 'packet' })}>
@@ -371,9 +376,12 @@ function BackToList() {
 function NameField({
   plan,
   onRename,
+  onHeld,
 }: {
   plan: VisitPlan;
   onRename: (name: string, version: number | undefined, refused: (error: unknown) => void) => Promise<void>;
+  /** The field left with a name that isn't sent, since someone else may have typed it. */
+  onHeld: () => void;
 }) {
   const [draft, setDraft] = useState(plan.name);
   const [seed, setSeed] = useState(plan.name);
@@ -386,13 +394,17 @@ function NameField({
   // name, kept while a draft is typed over it, so that a draft typed over another window's name is refused; then the
   // refusal's.
   const [read, refused] = useVersionRead(plan.version?.number, draft === plan.name);
-  /** The name last sent, and the one refused, which stays in the field: the page left, it is not sent again. */
+  /** The name last sent, and the one refused or not sent, which stays in the field: the page left, it is not sent again. */
   const sent = useRef<string | null>(null);
   const kept = useRef<string | null>(null);
+  const whose = useWhoseWords();
   function commit() {
     const trimmed = draft.trim();
     if (trimmed === '') {
       setDraft(plan.name);
+    } else if (trimmed !== plan.name && whose.inDoubt()) {
+      kept.current = draft;
+      onHeld();
     } else if (trimmed !== plan.name) {
       sent.current = draft;
       kept.current = null;
@@ -414,6 +426,7 @@ function NameField({
       className="visit-name-field"
       onSubmit={(event) => {
         event.preventDefault();
+        whose.claim();
         commit();
       }}
     >
@@ -422,7 +435,10 @@ function NameField({
         aria-label={copy.visits.nameA11y}
         placeholder={copy.visits.untitled}
         value={draft}
-        onChange={(event) => setDraft(event.target.value)}
+        onChange={(event) => {
+          whose.claim();
+          setDraft(event.target.value);
+        }}
         onBlur={commit}
       />
     </form>

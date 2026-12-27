@@ -1,10 +1,13 @@
-import { cleanup, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { appendixPath } from '../api/research';
 import type { NoteList } from '../api/types';
+import { copy } from '../copy';
 import { heldOff } from '../test/access';
 import { exportContents, me, noteSummary } from '../test/notes';
 import { ProblemAnswer, ready, renderAt, stubServer } from '../test/renderRoute';
+import { sharedBrowser, vida } from '../test/sharedBrowser';
 
 afterEach(() => {
   cleanup();
@@ -54,6 +57,79 @@ describe('Settings ▸ Data', () => {
       screen.getByText('One Markdown file per research note, with a citation and link back to the source document. Compatible with Obsidian and similar note-taking tools.'),
     ).toBeTruthy();
     expect(document.title).toBe('Data – FRUS Explorer for Teams');
+  });
+
+  describe('the files the browser asks for itself', () => {
+    const answers = {
+      '/api/v1/me/export/contents': exportContents({ SearchHistoryEntry: 12 }),
+      '/api/v1/me/notes': { total: 1, items: [noteSummary({ id: 'N1' })] },
+      '/api/v1/me/semantic-feedback': { total: 3, helpful: 2, byEra: [], address: 'frus@example.org', fileName: 'frus-semantic-feedback.json' },
+    };
+    const files: [string | null, string][] = [
+      ['/api/v1/me/notes/export', ''],
+      [appendixPath('markdown'), 'frus-query-log.md'],
+      [appendixPath('csv'), 'frus-query-log.csv'],
+      ['/api/v1/me/semantic-feedback/file', 'frus-semantic-feedback.json'],
+    ];
+    async function links() {
+      const names = [/^Export Notes as Markdown/, copy.dataSettings.appendixMarkdown, copy.dataSettings.appendixCSV, copy.semanticFeedback.download];
+      const found: HTMLElement[] = [];
+      for (const name of names) found.push(await screen.findByRole('link', { name }));
+      return found;
+    }
+    /** What a script has the browser save, by address and name. */
+    function savedLinks() {
+      const saved: [string | null, string][] = [];
+      vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+        saved.push([this.getAttribute('href'), this.download]);
+      });
+      return saved;
+    }
+
+    it('are saved only while their reader is the one signed in, where people sign in', async () => {
+      const saved = savedLinks();
+      const { at } = sharedBrowser(answers);
+      renderAt('/settings/data', { askSession: true });
+      // Not the reader's click, which the page keeps, but one of its own once it is told who is signed in.
+      for (const link of await links()) expect(fireEvent.click(link)).toBe(false);
+      await waitFor(() => expect(saved).toHaveLength(4));
+      expect(saved).toEqual(files);
+      at.who = vida;
+      for (const link of await links()) {
+        fireEvent.click(link);
+        expect((await within(link.parentElement!).findByRole('alert')).textContent).toBe(copy.whosePage.refused);
+      }
+      expect(saved).toHaveLength(4);
+      expect(screen.getByText(copy.whosePage.changed('Eli'))).toBeTruthy();
+    });
+
+    it('are saved so by the middle button too, which follows a link as a click does, and by no other', async () => {
+      const saved = savedLinks();
+      const { at } = sharedBrowser(answers);
+      renderAt('/settings/data', { askSession: true });
+      const pressed = (link: HTMLElement, button: number) => fireEvent(link, new MouseEvent('auxclick', { bubbles: true, cancelable: true, button }));
+      const [notes] = await links();
+      expect(pressed(notes!, 1)).toBe(false);
+      await waitFor(() => expect(saved).toEqual([files[0]]));
+      // The browser's own menu.
+      expect(pressed(notes!, 2)).toBe(true);
+      at.who = vida;
+      expect(pressed(notes!, 1)).toBe(false);
+      expect((await within(notes!.parentElement!).findByRole('alert')).textContent).toBe(copy.whosePage.refused);
+      expect(saved).toHaveLength(1);
+    });
+
+    it('are saved at the reader’s own click, as they were, where no one signs in', async () => {
+      const saved = savedLinks();
+      const fetch = stubServer({ ...answers, '/readyz': ready, '/api/v1/me': me });
+      renderAt('/settings/data');
+      const found = await links();
+      expect(found.map((link) => [link.getAttribute('href'), link.getAttribute('download')])).toEqual(files);
+      const before = fetch.mock.calls.length;
+      for (const link of found) expect(fireEvent.click(link)).toBe(true);
+      expect(saved).toEqual([]);
+      expect(fetch.mock.calls).toHaveLength(before);
+    });
   });
 
   it('counts what an export carries as the app’s Contents does, in its order and words, a row of tags with their assignments', async () => {
@@ -136,6 +212,33 @@ describe('Settings ▸ Data', () => {
     expect(screen.getByText(/^One JSON file with your notes, tags, highlights, collections, collection templates, custom prompts, projects, Archives Visits, .* It also holds the research trail the app recorded: the documents you opened, the searches you ran and how many documents each one found, and the collections you exported\.$/)).toBeTruthy();
     expect(screen.getByText('Adds 1 generated summary to the JSON export. Off by default since AI output can be large.')).toBeTruthy();
     expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it.each([
+    ['refuses a page of another’s', false],
+    ['is behind a proxy that passes on nothing of whose page asks', true],
+  ])('saves the JSON file only while its reader is the one signed in, on a server that %s', async (_what, unheard) => {
+    const saved = savedFiles();
+    const { at, fetch } = sharedBrowser(
+      {
+        '/api/v1/me/export/contents': exportContents(),
+        '/api/v1/me/notes': noNotes,
+        '/api/v1/me/semantic-feedback': { total: 0, helpful: 0, byEra: [], address: 'frus@example.org', fileName: 'frus-semantic-feedback.json' },
+        '/api/v1/me/export': () => ({ notes: [`${at.who!.displayName}’s`] }),
+      },
+      { auth: 'header', unheard },
+    );
+    renderAt('/settings/data', { askSession: true });
+    const button = await screen.findByRole('button', { name: copy.dataSettings.exportJSON });
+    fireEvent.click(button);
+    await waitFor(() => expect(saved).toHaveLength(1));
+    expect(await saved[0]!.file!.text()).toContain('Eli');
+    at.who = vida;
+    fireEvent.click(button);
+    expect((await within(button.closest('section')!).findByRole('alert')).textContent).toBe(copy.dataSettings.jsonError(copy.whosePage.refused));
+    expect(saved).toHaveLength(1);
+    expect(fetch.mock.calls.filter(([url]) => String(url) === '/api/v1/me/export')).toHaveLength(1);
+    expect(heldOff(button)).toBe(false);
   });
 
   it('says it is preparing the export while the server writes it, and why it could not, in the app’s words', async () => {

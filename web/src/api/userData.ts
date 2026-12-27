@@ -3,12 +3,16 @@
 // (S15c), the user's research notes, a document's summaries and the user's projects (S15d), the
 // import of a Mac JSON export (S16c), the export and what it carries (S16d), and the user's tags
 // counted over a search (S17d). A change that the server refuses for its token, as after a restart,
-// asks for a new one and is sent once more. A change to the user's notes, summaries or tags changes
+// asks for a new one and is sent once more, but never as anyone else: the token of a page whose reader is no longer the person
+// signed in at the browser is refused as well. A change to the user's notes, summaries or tags changes
 // what their searches find, so every search the browser holds is asked again.
 import { queryOptions, type QueryClient } from '@tanstack/react-query';
-import { counted } from './changes';
+import { noteTaken } from './addresses';
+import { counted, NeverSent } from './changes';
 import { ApiError, getFile, getJSON, sendFile, sendJSON } from './client';
+import { retryServerFaults } from './endpoints';
 import { formEncode } from './form';
+import { leftUnnamed, mayBeReadBy, noteAuth, noteLeft, noteReader, noteSomeoneElse, pageReader, readerChose, readersTurns, signsIn } from './reader';
 import { fromVersion, versionToSend } from './recordVersions';
 import { rememberSignedIn } from '../shell/recordChanged';
 import { filterFields, type SearchState } from '../search/searchState';
@@ -35,16 +39,43 @@ import type {
 
 const segment = encodeURIComponent;
 
+/**
+ * Notes who is reading, as the server says: whom a refusal because a record changed names as "you" (S38d), and whose page this is,
+ * unless it had been `left` by the time the server was asked.
+ */
+export function noteWhoReads(me: Me, left?: boolean): void {
+  rememberSignedIn(me.userId);
+  noteAuth(me.auth);
+  if (me.auth !== 'none') noteReader(me.userId, left);
+}
+
+/**
+ * What a page is refused once someone else than its reader is signed in, as the server refuses it (`READER_CHANGED`), where the
+ * page finds it first: a proxy may pass on none of what its requests say of whose they are.
+ */
+function readerChanged(): ApiError {
+  noteSomeoneElse();
+  const detail = 'Someone else has signed in at this browser since this page was opened.';
+  return new ApiError(403, { type: 'about:blank', title: 'Forbidden', status: 403, detail, instance: '/api/v1/me', code: 'READER_CHANGED' });
+}
+
 export const meQuery = queryOptions({
   queryKey: ['me'],
   queryFn: async ({ signal }) => {
+    const left = leftUnnamed();
+    // A tab opened behind another is left until someone comes to it, who may not be who opened it, unless this names them first.
+    if (document.visibilityState === 'hidden') noteLeft();
     const me = await getJSON<Me>('/api/v1/me', undefined, signal);
-    // Who a refusal because a record changed names as "you" (S38d).
-    rememberSignedIn(me.userId);
+    // Asked again since, the page having been left, this names no one.
+    signal.throwIfAborted();
+    // Whoever else is signed in now, this page isn't theirs, and keeps the name and the token of the one whose it is.
+    if (pageReader() !== null && pageReader() !== me.userId) throw readerChanged();
+    noteWhoReads(me, left);
     return me;
   },
   staleTime: Infinity,
-  retry: false,
+  // Where people sign in, a page is no one's until this is answered.
+  retry: (failures, error) => signsIn() && retryServerFaults(failures, error),
 });
 
 export const tagsQuery = queryOptions({
@@ -98,14 +129,26 @@ export function searchesChanged(client: QueryClient) {
   }
 }
 
-/** Sends what `send` does with the user's token, and once more with a new one if the server no longer knows it. */
+/**
+ * Sends what `send` does with the user's token, and once more with a new one if the server no longer knows it, as after a restart.
+ * It doesn't know it either once someone else has signed in at the browser, whose session the page's requests now carry: their
+ * token isn't given to this page (`meQuery`), and what was made on it is refused, and sent to no one: nor once the page's reader is
+ * back, since it was made before that. Nor is anything sent from a page that was left before anyone was known to be reading it, for
+ * whoever is there since.
+ */
 export async function withToken<T>(client: QueryClient, send: (token: string) => Promise<T>): Promise<T> {
-  const me = await client.ensureQueryData(meQuery);
+  const made = readersTurns();
+  // Asked once, so that what is made here is answered as soon as the server says that it can't tell who makes it. Where the page is
+  // asking already, this waits for that, tried again as it is.
+  const asked = { ...meQuery, retry: false };
+  const me = await client.ensureQueryData(asked);
+  if (me.auth !== 'none' && !mayBeReadBy(me.userId)) throw readerChanged();
   try {
     return await send(me.csrfToken);
   } catch (error) {
     if (!(error instanceof ApiError && error.code === 'CSRF_TOKEN_INVALID')) throw error;
-    const fresh = await client.fetchQuery({ ...meQuery, staleTime: 0 });
+    const fresh = await client.fetchQuery({ ...asked, staleTime: 0 });
+    if (made !== readersTurns()) throw new NeverSent();
     return await send(fresh.csrfToken);
   }
 }
@@ -124,9 +167,19 @@ export async function change<T>(
   return counted(() => withToken(client, (token) => sendJSON<T>(method, path, token, body, version)));
 }
 
-/** Sends what the page notes for the reader as they work, as a visit for their trail: a refusal keeps no one on the page (S39a). */
-export async function noteForReader<T>(client: QueryClient, path: string, body?: unknown) {
-  return counted(() => withToken(client, (token) => sendJSON<T>('POST', path, token, body)), false);
+/**
+ * Sends what the page notes for the reader as they work, as a visit for their trail: a refusal keeps no one on the page (S39a). What
+ * the page did of itself at an `address` is noted only if they chose it, and not the tab's last reader (`addresses.ts`), which is
+ * known once they are, and this gives null where they didn't.
+ */
+export async function noteForReader<T>(client: QueryClient, path: string, body?: unknown, address?: string): Promise<T | null> {
+  return counted(async () => {
+    if (address !== undefined) await client.ensureQueryData({ ...meQuery, retry: false });
+    if (address !== undefined && !readerChose(address)) return null;
+    const noted = await withToken(client, (token) => sendJSON<T>('POST', path, token, body));
+    if (address !== undefined) noteTaken(address);
+    return noted;
+  }, false);
 }
 
 /** Sends a question as a change is sent, which changes nothing of the reader's: the way to another space waits for none (S39a). */

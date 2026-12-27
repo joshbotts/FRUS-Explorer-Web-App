@@ -398,6 +398,7 @@ export function NewCollection({
           ref={field}
           id={fieldId}
           type="text"
+          autoComplete="off"
           value={name}
           placeholder={copy.collections.newNamePlaceholder}
           onChange={(event) => setName(event.target.value)}

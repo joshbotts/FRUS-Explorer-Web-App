@@ -6,7 +6,9 @@
 // And the space a page stands in (PLAN's S39a; SPEC, Teams): one's own, at the addresses the app has always had, or
 // a team's, under /teams/<id>/. Each request takes its space from here, and from nowhere else: the screens and the
 // calls under api/ name /api/v1/me for the space's records, as they did before there were teams, and `servedPath` sends
-// each to the team's routes from a team's page; and a public route is told the team by a header (`spaceHeaders`).
+// each to the team's routes from a team's page; and a public route is told the team by a header (`spaceHeaders`). And each
+// says whose page it comes from, where people sign in (`readerHeaders`).
+import { noteAsked, readerHeaders } from './reader';
 
 /** The path of the page's `<base href>`, ending in a slash, or `/` when the page has none, as in unit tests. */
 export function basePathOf(page: Document): string {
@@ -110,12 +112,46 @@ export function spaceHeaders(path: string, space: string | null = pageSpace): Re
   return space !== null && path.startsWith('/api/v1/') && !headerless.test(path) ? { [spaceHeader]: space } : {};
 }
 
+type Init = RequestInit & { headers?: Record<string, string> };
+
 /**
- * A request to `path`, a path at the server's root with its query, in the page's space: every request the app makes goes
- * through here (eslint.config.js holds it), so that none forgets the space. In one's own it is `fetch` as it was.
+ * A request to `path`, a path at the server's root with its query, in the page's space and from its reader's page: every request
+ * the app makes goes through here (eslint.config.js holds it), so that none forgets the space, or acts for whoever has signed in
+ * since. In one's own space, with no sign-in, it is `fetch` as it was.
  */
-export function request(path: string, init: RequestInit & { headers?: Record<string, string> } = {}): Promise<Response> {
-  const space = spaceHeaders(path);
+export function request(path: string, init: Init = {}): Promise<Response> {
+  return sent(path, init, { ...spaceHeaders(path), ...readerHeaders(path) });
+}
+
+/** The same, naming no reader, for what is asked of whoever is signed in now, which is who they are. */
+export function requestAsWhoever(path: string, init: Init = {}): Promise<Response> {
+  return sent(path, init, spaceHeaders(path));
+}
+
+function sent(path: string, init: Init, headers: Record<string, string>): Promise<Response> {
   const url = servedPath(path);
-  return Object.keys(space).length === 0 ? fetch(url, init) : fetch(url, { ...init, headers: { ...init.headers, ...space } });
+  const doubts = noteAsked(path);
+  const answer = Object.keys(headers).length === 0 ? fetch(url, init) : fetch(url, { ...init, headers: { ...init.headers, ...headers } });
+  // Before whoever asked is told of it.
+  answer.then(
+    (given) => {
+      if (!isTheirs(given, init.headers?.Accept === 'application/json')) doubts();
+    },
+    (error: unknown) => {
+      if (!(error instanceof DOMException && error.name === 'AbortError')) doubts();
+    },
+  );
+  return answer;
+}
+
+/**
+ * Whether `answer` is what the server gives the page's reader, or anyone, as it does what is in the volumes: and not a refusal to whoever
+ * is there, who may be someone else or no one (`ApiError.from`), nor that it can't answer, nor what a proxy answers in its place, as a
+ * page to sign in on, or the way to one, where `json` was asked for, or a file, which says that it is one.
+ */
+function isTheirs(answer: Response, json: boolean): boolean {
+  if (answer.redirected || answer.status >= 500 || answer.status === 403) return false;
+  const type = answer.headers.get('Content-Type') ?? '';
+  if (!answer.ok) return type.startsWith('application/problem+json');
+  return !json || answer.status === 204 || type.includes('json') || answer.headers.has('Content-Disposition');
 }

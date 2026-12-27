@@ -119,7 +119,7 @@ export function CollectionPicker({
           <label htmlFor={searchId} className="visually-hidden">
             {words.pickerSearch}
           </label>
-          <input id={searchId} type="search" value={search} placeholder={words.pickerSearch} onChange={(event) => setSearch(event.target.value)} />
+          <input id={searchId} type="search" autoComplete="off" value={search} placeholder={words.pickerSearch} onChange={(event) => setSearch(event.target.value)} />
           {shown.length === 0 ? (
             <p>{insideQuotes(words.pickerNoResults(search))}</p>
           ) : (

@@ -3,13 +3,16 @@
 // answers with the user and keeps the session in a cookie no script can read. A refusal is said in the
 // server's words, which tell a wrong password from a slowed attempt, and the
 // password is cleared for another try. Once signed in, the page that was asked for opens, and the shell
-// moves focus to its heading.
+// moves focus to its heading; for someone else than the reader whose session ended on it, or than the one
+// the tab kept something for, the browser loads it anew.
 import { useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, useRef, useState } from 'react';
 import { signedIn, signIn } from '../api/auth';
 import { errorMessage } from '../api/client';
+import { mayBeReadBy, tabIsOf } from '../api/reader';
 import { copy } from '../copy';
 import { HeldButton } from './HeldButton';
+import { loadAnew } from './leaving';
 import { useDocumentTitle } from './useDocumentTitle';
 
 export function SignInScreen() {
@@ -27,7 +30,9 @@ export function SignInScreen() {
     setBusy(true);
     setProblem(null);
     try {
-      signedIn(queryClient, await signIn(name, password));
+      const me = await signIn(name, password);
+      if (mayBeReadBy(me.userId)) signedIn(queryClient, me);
+      else loadAnew({ keeping: tabIsOf(me.userId) });
     } catch (error) {
       setProblem(errorMessage(error));
       setPassword('');

@@ -9,6 +9,7 @@
 // a line each, as copy.ts's blocks are (PLAN's S20a): a new page's lines go beside their area's kin, never at
 // the end.
 import { createRootRoute, createRoute, createRouter, redirect } from '@tanstack/react-router';
+import { followAddresses } from './api/addresses';
 import { pageSpace, spacePath } from './api/base';
 import { formDecode, formEncode, type FormValue } from './api/form';
 import type { FollowedPage } from './api/types';
@@ -687,6 +688,7 @@ export function makeRouter(basepath: string = spacePath(pageSpace)) {
 }
 
 export const router = makeRouter();
+followAddresses(router.history);
 
 declare module '@tanstack/react-router' {
   interface Register {
