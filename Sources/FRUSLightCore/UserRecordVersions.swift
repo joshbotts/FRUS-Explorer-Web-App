@@ -228,14 +228,20 @@ extension RelationalUserStore {
         var versions: [String: RecordVersion] = [:]
         for row in try db.query("SELECT \(versionColumns) WHERE v.space_id = ? AND v.kind = ?\(clause)", bindings) {
             guard let record = row[0].text else { continue }
-            func author(_ id: SQLiteValue, _ name: SQLiteValue) -> RecordAuthor? {
-                id.text.map { RecordAuthor(id: $0, name: name.text ?? $0) }
-            }
-            versions[record] = RecordVersion(number: Int(row[1].integer ?? 0), madeBy: author(row[2], row[6]),
-                                             madeAt: row[3].text.flatMap(UserStoreDate.date), changedBy: author(row[4], row[7]),
-                                             changedAt: row[5].text.flatMap(UserStoreDate.date))
+            versions[record] = recordVersion(Array(row.dropFirst()))
         }
         return versions
+    }
+
+    /// A record's version from the seven columns `versionColumns` gives after its id: `RecordVersion.none` from seven
+    /// nulls, a record's that has no row.
+    static func recordVersion(_ row: [SQLiteValue]) -> RecordVersion {
+        func author(_ id: SQLiteValue, _ name: SQLiteValue) -> RecordAuthor? {
+            id.text.map { RecordAuthor(id: $0, name: name.text ?? $0) }
+        }
+        return RecordVersion(number: Int(row[0].integer ?? 0), madeBy: author(row[1], row[5]),
+                             madeAt: row[2].text.flatMap(UserStoreDate.date), changedBy: author(row[3], row[6]),
+                             changedAt: row[4].text.flatMap(UserStoreDate.date))
     }
 
     /// The version of `space`'s record `id` of `kind`.
