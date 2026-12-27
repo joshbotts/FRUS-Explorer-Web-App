@@ -359,6 +359,8 @@ function Editor({ detail }: { detail: CollectionDetail }) {
    */
   async function undoSort(editor: EditorClient, made: DateSort, undo: DateSortOrders) {
     setDateSort(null);
+    // Pressed by a pointer in Safari, the button never had the focus, which is left nowhere.
+    restoreFocus(() => sortMenu.current?.querySelector('button'));
     const undone = await run(async () => {
       try {
         return await undoSortByDate(editor, detail.id, undo, lastSort);

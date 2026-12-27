@@ -213,8 +213,8 @@ describe('Sort by Date', () => {
     ]);
 
     // Two presses, as fast as a double click gives them: the first takes the line and its button away.
+    // Neither gives the button the focus, as no press of a pointer does in Safari.
     const press = undo()!;
-    press.focus();
     expect(press.getAttribute('aria-describedby')).toBe(line()!.id);
     fireEvent.click(press);
     fireEvent.click(press);

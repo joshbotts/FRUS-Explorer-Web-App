@@ -493,8 +493,8 @@ import Testing
         let maps = "web:analytics/semanticMapRules.ts"
         try ArchivalAndSeriesMirrorParityTests.expect([
             (Self.model, #"guard request != lastHeldRequest, let parts = SemanticMapReveal.documentKey(key) else { return }"#,
-             Self.screen, #"if (search.document === undefined || heldRequest.current === requestKey) return;"#),
-            (Self.model, #"lastHeldRequest = request"#, Self.screen, #"heldRequest.current = requestKey;"#),
+             Self.screen, #"if (asked && link.key !== requestKey) { setLink({ key: requestKey });"#),
+            (Self.model, #"lastHeldRequest = request"#, Self.screen, #"setLink({ ...link, answer: data, failure: undefined });"#),
             (Self.model, #"guard let row = index.row(documentID: held.documentID, volumeID: held.volumeID) else { return }"#,
              Self.screen, #"if (!reveal.point || !reveal.camera) { setUnshown({ why: 'noPoint', detail: reveal.detail ?? '' }); return; }"#),
             (Self.model, #"if let days = maps.dates.range(at: row), days.isSingleDay { selectDay(days.first) } else { clearDay() }"#,

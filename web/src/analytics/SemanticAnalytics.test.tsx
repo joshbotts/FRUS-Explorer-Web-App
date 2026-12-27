@@ -170,6 +170,31 @@ function serve(more: Record<string, unknown> = {}) {
   });
 }
 
+/** What the server gives of a Timeline of one decade, beside the map: its one day, January 21, 1961. */
+const aTimeline = {
+  '/api/v1/semantic/series': { chronologySource: '', graphSource: '' },
+  '/api/v1/semantic/series/timeline': {
+    lens: 'cluster', isScoped: false, summary: 'The timeline draws 1 document, on the day it is dated.', placed: 1, slots: 16, stripWidth: 3653, stripHeight: 96,
+    rows: [{ decade: 1960, name: '1960s', firstDay: -3653, dayCount: 3653, documents: 1, labels: [], accessibilityLabel: '1960s: 1 document', busiestDays: [-3267], years: [] }],
+    table: { title: 'The series’ chronology', columns: ['Decade', 'Documents'], rows: [['1960s', '1']] }, countsTag: '"none"',
+  },
+  '/api/v1/semantic/series/timeline/counts': () =>
+    new Response(new Uint8Array([1, 0, 0, 0, 386 & 0xff, 386 >> 8, 95, 0, 1, 0, 1, 0]), { headers: { 'content-type': 'application/octet-stream' } }),
+  '/api/v1/semantic/series/timeline/day': { day: -3267, iso: '1961-01-21', name: 'January 21, 1961', count: '1 document dated to this day', isScoped: false, inScope: [], others: [] },
+};
+
+const maps = { Meaning: ['listbox', 'Semantic map'], Timeline: ['list', 'Timeline'] } as const;
+type MapShown = keyof typeof maps;
+
+/** Waits for one of the series' maps to be drawn. */
+const mapShown = (map: MapShown) => screen.findByRole(maps[map][0], { name: maps[map][1] });
+
+/** Turns to one, by Show. */
+async function showMap(map: MapShown) {
+  fireEvent.click(screen.getByRole('radio', { name: map }));
+  await mapShown(map);
+}
+
 /** A browser whose WebGL2 draws, as far as the page can tell: the renderer stands in, and nothing has a size. */
 function drawing() {
   webGL2.supported = true;
@@ -374,42 +399,70 @@ describe('Series Maps’ Meaning, the semantic map', () => {
     expect(document.activeElement).toBe(screen.getByRole('listbox', { name: 'Semantic map' }));
   });
 
-  it('says it on the Timeline too, and on neither once it is dismissed on one (S42b)', async () => {
+  it('says it on the Timeline too, and on neither once it is dismissed on one, or the reader chooses something on one (S42b)', async () => {
     drawing();
-    const timeline = { lens: 'cluster', isScoped: false, summary: 'The timeline draws no document.', placed: 0, slots: 16, stripWidth: 3653, stripHeight: 96, rows: [],
-                       table: { title: 'The series’ chronology', columns: ['Decade', 'Documents'], rows: [] }, countsTag: '"none"' };
     serve({
+      ...aTimeline,
       '/api/v1/semantic/map/request': { lens: 'cluster', reveal: { key: 'frus1961-63v06/ch1', revealed: false, detail: 'Chapter openings have none.' } },
-      '/api/v1/semantic/series': { chronologySource: '', graphSource: '' },
-      '/api/v1/semantic/series/timeline': timeline,
-      '/api/v1/semantic/series/timeline/counts': () => new Response(new ArrayBuffer(0), { headers: { 'content-type': 'application/octet-stream' } }),
+      '/api/v1/semantic/map/region/1': card,
     });
-    const drawn = { Meaning: ['listbox', 'Semantic map'], Timeline: ['list', 'Timeline'] } as const;
-    const shown = (map: keyof typeof drawn) => screen.findByRole(drawn[map][0], { name: drawn[map][1] });
-    const show = async (map: keyof typeof drawn) => {
-      fireEvent.click(screen.getByRole('radio', { name: map }));
-      await shown(map);
-    };
     const notice = { name: 'This page has no point on the map' };
-    for (const [here, there] of [['Meaning', 'Timeline'], ['Timeline', 'Meaning']] as const) {
-      // Dismissed where the link opened, with the other map seen before that, or not yet.
-      for (const seen of [true, false]) {
-        renderAt(`/analytics/semantic?document=frus1961-63v06%2Fch1${here === 'Timeline' ? '&show=chronology' : ''}`);
-        await shown(here);
-        expect(await screen.findByRole('region', notice)).toBeTruthy();
-        if (seen) {
-          await show(there);
-          expect(await screen.findByRole('region', notice)).toBeTruthy();
-          await show(here);
+    const goesOn = {
+      dismissing: () => fireEvent.click(within(screen.getByRole('region', notice)).getByRole('button', { name: 'Dismiss' })),
+      choosing: (map: MapShown) => {
+        // The largest region, or the decade's busiest day.
+        if (map === 'Timeline') fireEvent.click(within(screen.getByRole('list', { name: 'Timeline' })).getByRole('button'));
+        else {
+          const keys = screen.getByRole('listbox', { name: 'Semantic map' });
+          fireEvent.focus(keys);
+          fireEvent.keyDown(keys, { key: 'Enter' });
         }
-        fireEvent.click(within(screen.getByRole('region', notice)).getByRole('button', { name: 'Dismiss' }));
-        expect(screen.queryByRole('region', notice)).toBeNull();
-        await show(there);
-        await framesPass();
-        expect(screen.queryByRole('region', notice), `dismissed on ${here}, ${there} ${seen ? '' : 'not '}seen before`).toBeNull();
-        cleanup();
+      },
+    };
+    for (const [here, there] of [['Meaning', 'Timeline'], ['Timeline', 'Meaning']] as const) {
+      // Where the link opened, with the other map seen before that, or not yet.
+      for (const seen of [true, false]) {
+        for (const way of ['dismissing', 'choosing'] as const) {
+          renderAt(`/analytics/semantic?document=frus1961-63v06%2Fch1${here === 'Timeline' ? '&show=chronology' : ''}`);
+          await mapShown(here);
+          expect(await screen.findByRole('region', notice)).toBeTruthy();
+          if (seen) {
+            await showMap(there);
+            expect(await screen.findByRole('region', notice)).toBeTruthy();
+            await showMap(here);
+          }
+          goesOn[way](here);
+          expect(screen.queryByRole('region', notice)).toBeNull();
+          await showMap(there);
+          await framesPass();
+          expect(screen.queryByRole('region', notice), `${way} on ${here}, ${there} ${seen ? '' : 'not '}seen before`).toBeNull();
+          cleanup();
+        }
       }
     }
+  });
+
+  it('reads a link once for all its maps, and shows its point on Meaning though that is turned to long after (S42b)', async () => {
+    drawing();
+    const reveal = { key: 'frus1961-63v06/d1', revealed: true, point, camera: { x: 120, y: 210, halfExtent: 900 } };
+    let answers = 0;
+    serve({
+      ...aTimeline,
+      '/api/v1/semantic/map/request': () => {
+        answers += 1;
+        return answers === 1 ? { lens: 'cluster', reveal } : new ProblemAnswer(503, 'SEMANTIC_MAP_UNAVAILABLE', 'A test.');
+      },
+    });
+    const { client } = renderAt('/analytics/semantic?show=chronology&document=frus1961-63v06%2Fd1');
+    expect(await screen.findByRole('region', { name: 'This document has no day on the Timeline' })).toBeTruthy();
+    client.removeQueries({ queryKey: ['semanticMap', 'request'] });
+    await showMap('Meaning');
+    expect(await screen.findByRole('heading', { level: 2, name: point.headline })).toBeTruthy();
+    // Its card closed, the Timeline still says why it has no day for the document.
+    fireEvent.click(within(screen.getByRole('region', { name: point.headline })).getByRole('button', { name: 'Dismiss' }));
+    await showMap('Timeline');
+    expect(await screen.findByRole('region', { name: 'This document has no day on the Timeline' })).toBeTruthy();
+    expect(answers).toBe(1);
   });
 
   it('drops a point’s card when the scope changes, and does not bring it back with the scope', async () => {

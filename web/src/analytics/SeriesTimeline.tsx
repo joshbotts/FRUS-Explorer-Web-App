@@ -208,13 +208,16 @@ export function SeriesTimeline({ scope, timeline, colours, selected, onSelect, n
     stepping.current = false;
   }
 
-  /** Closes the card, the focus back on its decade's strip, or for a link's day from before the first, on the first. */
+  /**
+   * Closes the card, the focus back on its decade's strip, or for a link's day from before the first, on the first; before
+   * the card has come, the focus stays on the strip it is on.
+   */
   function dismiss() {
     const day = shown?.day;
     serial.current += 1;
     onSelect(undefined);
     setFailure(undefined);
-    focusStrip(day);
+    if (day !== undefined) focusStrip(day);
   }
 
   function focusStrip(day: number | undefined) {

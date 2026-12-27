@@ -380,6 +380,29 @@ describe('Series Maps', () => {
     expect(screen.getByRole('region', { name: 'January 21, 1961' })).toBeTruthy();
   });
 
+  it('keeps the keyboard on the strip it pressed where Escape comes before the day’s card, or in place of one', async () => {
+    const coming = gate();
+    serve({
+      '/api/v1/semantic/series/timeline': { ...timeline, rows: [timeline.rows[0]!, { ...timeline.rows[1]!, busiestDays: [5] }] },
+      '/api/v1/semantic/series/timeline/day': () => coming.opened.then(() => new ProblemAnswer(503, 'SERIES_MAPS_UNAVAILABLE', 'A test.')),
+    });
+    renderAt('/analytics/semantic?show=chronology');
+    const seventies = within(await screen.findByRole('list', { name: 'Timeline' })).getAllByRole('button')[1]!;
+    const pressed = () => {
+      seventies.focus();
+      fireEvent.click(seventies);
+    };
+    pressed();
+    fireEvent.keyDown(seventies, { key: 'Escape' });
+    expect(document.activeElement).toBe(seventies);
+    pressed();
+    coming.open();
+    expect((await screen.findByRole('alert')).textContent).toContain('A test.');
+    fireEvent.keyDown(seventies, { key: 'Escape' });
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(document.activeElement).toBe(seventies);
+  });
+
   it('closes the day’s card where a click finds no day near it, and lets go one found once the reader has turned to another map', async () => {
     const found = gate();
     const answers: Promise<unknown>[] = [];
@@ -560,6 +583,88 @@ describe('Series Maps', () => {
     expect((await screen.findByRole('alert')).textContent).toBe('The document could not be placed: a test.');
     expect(await screen.findByRole('list', { name: 'Timeline' })).toBeTruthy();
     expect(screen.queryByRole('region', { name: 'This document has no day on the Timeline' })).toBeNull();
+  });
+
+  it('asks for a link that could not be read again as another map is shown, and then holds its document on each (S42b)', async () => {
+    const failed = 'The document could not be placed: a test.';
+    let answers = 0;
+    const server = serve({
+      '/api/v1/semantic/map/request': () => {
+        answers += 1;
+        return answers === 1 ? new ProblemAnswer(503, 'SEMANTIC_MAP_UNAVAILABLE', failed) : linked('1961-01-21');
+      },
+      '/api/v1/semantic/series/graph/card': graphCard,
+    });
+    renderAt('/analytics/semantic?show=chronology&document=frus1961-63v06%2Fd1');
+    expect(await screen.findByText(failed)).toBeTruthy();
+    show('Meaning');
+    await waitFor(() => expect(screen.queryByText(failed)).toBeNull());
+    show('Timeline');
+    expect(await screen.findByRole('region', { name: 'January 21, 1961' })).toBeTruthy();
+    show('Cross-References');
+    expect(await screen.findByRole('region', { name: graphCard.headline })).toBeTruthy();
+    expect(asked(server, '/api/v1/semantic/map/request')).toHaveLength(2);
+  });
+
+  it('says a link could not be read until the reader chooses, whose choice stands once it can be (S42b)', async () => {
+    const failed = 'The document could not be placed: a test.';
+    let answers = 0;
+    serve({
+      '/api/v1/semantic/map/request': () => {
+        answers += 1;
+        return answers === 1 ? new ProblemAnswer(503, 'SEMANTIC_MAP_UNAVAILABLE', failed) : linked('1961-01-22');
+      },
+      '/api/v1/semantic/series/graph/card': graphCard,
+    });
+    renderAt('/analytics/semantic?show=chronology&document=frus1961-63v06%2Fd1');
+    expect(await screen.findByText(failed)).toBeTruthy();
+    fireEvent.click(within(await screen.findByRole('list', { name: 'Timeline' })).getAllByRole('button')[0]!);
+    expect(await screen.findByRole('region', { name: 'January 21, 1961' })).toBeTruthy();
+    expect(screen.queryByText(failed)).toBeNull();
+    show('Cross-References');
+    expect(await screen.findByRole('region', { name: graphCard.headline })).toBeTruthy();
+    show('Timeline');
+    expect(await screen.findByRole('region', { name: 'January 21, 1961' })).toBeTruthy();
+  });
+
+  it('says on the graph alone that a link’s document’s card could not be read, and asks again as the graph is shown again (S42b)', async () => {
+    const failed = 'The card could not be read: a test.';
+    const noDay = { name: 'This document has no day on the Timeline' };
+    let cards = 0;
+    serve({
+      '/api/v1/semantic/map/request': linked(),
+      '/api/v1/semantic/series/graph/card': () => {
+        cards += 1;
+        return cards === 1 ? new ProblemAnswer(503, 'SERIES_MAPS_UNAVAILABLE', failed) : graphCard;
+      },
+    });
+    renderAt('/analytics/semantic?show=chronology&document=frus1961-63v06%2Fd1');
+    expect(await screen.findByRole('region', noDay)).toBeTruthy();
+    show('Cross-References');
+    expect(await screen.findByText(failed)).toBeTruthy();
+    show('Timeline');
+    expect(await screen.findByRole('region', noDay)).toBeTruthy();
+    expect(screen.queryByText(failed)).toBeNull();
+    show('Cross-References');
+    expect(await screen.findByRole('region', { name: graphCard.headline })).toBeTruthy();
+    expect(screen.queryByText(failed)).toBeNull();
+    show('Timeline');
+    expect(await screen.findByRole('region', noDay)).toBeTruthy();
+  });
+
+  it('keeps what a link left while the address names no document, for the way Back to it (S42b)', async () => {
+    const server = serve({ '/api/v1/semantic/map/request': linked(), '/api/v1/semantic/series/graph/card': graphCard });
+    const { router } = renderAt('/analytics/semantic?show=chronology&document=frus1961-63v06%2Fd1');
+    const noDay = { name: 'This document has no day on the Timeline' };
+    expect(await screen.findByRole('region', noDay)).toBeTruthy();
+    // As the header's own link to the page.
+    await act(() => router.navigate({ to: '/analytics/semantic' }));
+    await waitFor(() => expect(screen.queryByRole('list', { name: 'Timeline' })).toBeNull());
+    await act(async () => router.history.back());
+    expect(await screen.findByRole('region', noDay)).toBeTruthy();
+    show('Cross-References');
+    expect(await screen.findByRole('region', { name: graphCard.headline })).toBeTruthy();
+    expect(asked(server, '/api/v1/semantic/map/request')).toHaveLength(1);
   });
 
   it('opens a link’s document’s card on the graph in a browser that draws none, and gives the keyboard back (S42b)', async () => {

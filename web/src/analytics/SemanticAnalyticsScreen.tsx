@@ -250,13 +250,19 @@ interface Cards {
 }
 
 /**
- * Why a link's document is not on the map it opened: the page has no point on any, with what the server says has one; the
- * Timeline has no day for it; or it could not be read, in the server's words.
+ * What a link's address names, by its own fields: its answer, or why that could not be read; and whether the reader has
+ * chosen a day on the Timeline, or a document on the graph, since they followed it.
  */
-type Unshown = { why: 'noPoint' | 'failed'; detail: string } | { why: 'noDay' };
+interface MapLink {
+  key: string;
+  answer?: SemanticMapRequestAnswer;
+  failure?: string;
+  dayChosen?: boolean;
+  documentChosen?: boolean;
+}
 
-/** The same, once the document has been read. */
-const read = (unshown: Unshown | undefined) => (unshown?.why === 'failed' ? undefined : unshown);
+/** Why a link's document is not on a map: the page has no point on any, with what the server says has one; or the Timeline has no day for it. */
+type Unshown = { why: 'noPoint'; detail: string } | { why: 'noDay' };
 
 /** A lasso's capture, with the path, the scope and the slice it was drawn under, which its save draws again. */
 interface Lassoed {
@@ -411,11 +417,12 @@ export function SemanticAnalyticsScreen() {
   const [graphFocus, setGraphFocus] = useState<MapFocus | undefined>(undefined);
   const graphFocusSerial = useRef(0);
   // The Timeline's day and the graph's document, kept while another map is shown (`SeriesViewsModel`): a link's, or the
-  // reader's own; and the link's document on its way to the graph, with how close the camera is brought to it.
+  // reader's own; and the link's document on its way to the graph, with how close the camera is brought to it, and why its
+  // card could not be read, if it couldn't.
   const [day, setDay] = useState<string | undefined>(undefined);
   const [graphCard, setGraphCard] = useState<SeriesGraphCard | undefined>(undefined);
-  const [graphHeld, setGraphHeld] = useState<{ row: number; halfExtent: number } | undefined>(undefined);
-  // Said until the reader chooses on the Timeline or the graph, takes another scope, or dismisses it on any of the maps.
+  const [graphHeld, setGraphHeld] = useState<{ row: number; halfExtent: number; failure?: string } | undefined>(undefined);
+  // Said on each map it is true of, until the reader chooses on one of them, takes another scope, or dismisses it on any.
   const [unshown, setUnshown] = useState<Unshown | undefined>(undefined);
   if (cardsScope !== chosen) {
     setCardsScope(chosen);
@@ -572,93 +579,76 @@ export function SemanticAnalyticsScreen() {
     return { point: { ...found, x: at[0], y: at[1] }, camera: camera ? { x: at[0], y: at[1], halfExtent: camera.halfExtent } : undefined };
   }
 
-  // The map a link names, applied once a request: the document it reveals, or the region it focuses, as the app applies
-  // a continuation after the map has loaded (`applyContinuedRequestIfNeeded`). A request the reader then moves away from
-  // is not applied again until the address names another.
+  // The document a link names, or the region. Its answer, which no scope changes, is read once, for the page's three maps;
+  // where it can't be read, it is asked for again as another of them is shown. An address that names neither, as the
+  // header's does, leaves the last link's as it was, for the way Back to it.
   const asked = search.document !== undefined || search.region !== undefined;
   const requestKey = `${search.document ?? ''}|${search.region ?? ''}|${search.layout ?? ''}`;
   const request = semanticMapRequestQuery({ scope, document: search.document, region: search.region, layout: search.layout });
-  const [requestSeen, setRequestSeen] = useState(requestKey);
-  if (requestSeen !== requestKey) {
-    setRequestSeen(requestKey);
+  const [link, setLink] = useState<MapLink>({ key: requestKey });
+  if (asked && link.key !== requestKey) {
+    setLink({ key: requestKey });
     setUnshown(undefined);
     setGraphHeld(undefined);
   }
-  // Each request is applied once, though a slice laid out later makes the page ready again.
-  const appliedRequest = useRef<string | undefined>(undefined);
-  const applyRequest = useEffectEvent((data: SemanticMapRequestAnswer) => {
-    appliedRequest.current = requestKey;
-    setUnshown(read);
-    // A link's request goes before a pick still on its way.
-    askSerial.current += 1;
-    returnTo.current = undefined;
-    if (data.reveal) {
-      if (data.reveal.revealed && data.reveal.point) {
-        const shown = placed(data.reveal.point, data.reveal.camera);
-        setCards({ point: shown.point });
-        bring(shown.camera);
-        announce(copy.said.cardOpen(shown.point.headline));
-      } else {
-        // A reveal that fails leaves the cards the reader has, as the app's leaves its region's card.
-        const detail = data.reveal.detail ?? '';
-        setCards((current) => ({ ...current, notOnMap: detail }));
-      }
-    } else if (data.focus?.focused) {
-      openings.current += 1;
-      setCards({ region: data.focus.region, opened: openings.current });
-      bring(data.focus.camera);
-    }
-  });
-  useEffect(() => {
-    if (!asked || !requestReady || appliedRequest.current === requestKey) return;
-    let live = true;
-    void client
-      .fetchQuery(request)
-      .then((data) => {
-        if (live) applyRequest(data);
-      })
-      .catch((error: unknown) => {
-        if (live) console.warn(`Semantic map: ${errorMessage(error)}`);
-      });
-    return () => {
-      live = false;
-    };
-  }, [asked, requestReady, requestKey]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  // A link's document is held on the Timeline and the graph too, once a request and whichever map is shown
-  // (`SeriesViewsModel.hold(documentKey:of:)`): its day, where the series dates it to one, and none left there otherwise; and
-  // its row on the graph. What the reader has chosen on either since the link was asked for stands.
-  const heldRequest = useRef<string | undefined>(undefined);
-  const chosenSince = useRef({ day: false, document: false });
-  const hold = useEffectEvent(({ reveal }: SemanticMapRequestAnswer) => {
-    heldRequest.current = requestKey;
+  // A link's document is held on the Timeline and the graph, whichever map is shown (`SeriesViewsModel.hold(documentKey:of:)`):
+  // its day, where the series dates it to one, and none left there otherwise; and its row on the graph. What the reader has
+  // chosen on either since they followed the link stands.
+  const hold = useEffectEvent((data: SemanticMapRequestAnswer) => {
+    setLink({ ...link, answer: data, failure: undefined });
+    const reveal = data.reveal;
     if (!reveal) return;
     if (!reveal.point || !reveal.camera) {
       setUnshown({ why: 'noPoint', detail: reveal.detail ?? '' });
       return;
     }
-    if (!chosenSince.current.day) {
+    if (!link.dayChosen) {
       setDay(reveal.day);
       setUnshown(reveal.day === undefined ? { why: 'noDay' } : undefined);
     }
-    if (!chosenSince.current.document) setGraphHeld({ row: reveal.point.row, halfExtent: reveal.camera.halfExtent });
+    if (!link.documentChosen) setGraphHeld({ row: reveal.point.row, halfExtent: reveal.camera.halfExtent });
   });
+  const unread = asked && link.answer === undefined;
   useEffect(() => {
-    if (search.document === undefined || heldRequest.current === requestKey) return;
+    if (!unread) return;
     let live = true;
-    chosenSince.current = { day: false, document: false };
     void client
       .fetchQuery(request)
       .then((data) => {
         if (live) hold(data);
       })
       .catch((error: unknown) => {
-        if (live) setUnshown({ why: 'failed', detail: errorMessage(error) });
+        if (live) setLink((current) => ({ ...current, failure: errorMessage(error) }));
       });
     return () => {
       live = false;
     };
-  }, [requestKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [unread, requestKey, shownKind]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // On Meaning it is applied once the map has loaded, the document revealed or the region focused, as the app applies a
+  // continuation (`applyContinuedRequestIfNeeded`); and once, though a slice laid out later makes the page ready again. A
+  // request the reader then moves away from is not applied again until the address names another.
+  const appliedRequest = useRef<string | undefined>(undefined);
+  const applyRequest = useEffectEvent((data: SemanticMapRequestAnswer) => {
+    appliedRequest.current = requestKey;
+    // A link's request goes before a pick still on its way.
+    askSerial.current += 1;
+    returnTo.current = undefined;
+    if (data.reveal?.revealed && data.reveal.point) {
+      const shown = placed(data.reveal.point, data.reveal.camera);
+      setCards({ point: shown.point });
+      bring(shown.camera);
+      announce(copy.said.cardOpen(shown.point.headline));
+    } else if (data.focus?.focused) {
+      openings.current += 1;
+      setCards({ region: data.focus.region, opened: openings.current });
+      bring(data.focus.camera);
+    }
+  });
+  const linked = asked && requestReady ? link.answer : undefined;
+  useEffect(() => {
+    if (linked && appliedRequest.current !== requestKey) applyRequest(linked);
+  }, [linked, requestKey]);
 
   // The document held on the graph, once the graph is shown and its answer has come: its card, and the camera brought to
   // it in place of a frame a set was owed (`applyHeldDocument`).
@@ -666,7 +656,6 @@ export function SemanticAnalyticsScreen() {
   const landOnGraph = useEffectEvent((card: SeriesGraphCard) => {
     if (!graphHeld) return;
     setGraphHeld(undefined);
-    setUnshown(read);
     setGraphCard(card);
     setGraphOwed(undefined);
     graphFocusSerial.current += 1;
@@ -682,7 +671,7 @@ export function SemanticAnalyticsScreen() {
         if (live) landOnGraph(card);
       })
       .catch((error: unknown) => {
-        if (live) setUnshown({ why: 'failed', detail: errorMessage(error) });
+        if (live) setGraphHeld((current) => current && { ...current, failure: errorMessage(error) });
       });
     return () => {
       live = false;
@@ -691,17 +680,26 @@ export function SemanticAnalyticsScreen() {
 
   /** A day the reader chooses on the Timeline, or none: theirs goes before a link's still on its way. */
   function chooseDay(iso: string | undefined) {
-    chosenSince.current.day = true;
+    setLink((current) => ({ ...current, failure: undefined, dayChosen: true }));
     setUnshown(undefined);
     setDay(iso);
   }
 
   /** A document the reader chooses on the graph, or none, as a day. */
   function chooseGraphDocument(card: SeriesGraphCard | undefined) {
-    chosenSince.current.document = true;
+    setLink((current) => ({ ...current, failure: undefined, documentChosen: true }));
     setUnshown(undefined);
     setGraphHeld(undefined);
     setGraphCard(card);
+  }
+
+  /**
+   * What the reader chooses on Meaning, or closes there: a link that could not be read, or whose page has no point, is said
+   * on none of the maps after it. That a document has no day is the Timeline's own to say.
+   */
+  function goOnFromLink() {
+    setLink((current) => ({ ...current, failure: undefined }));
+    setUnshown((current) => (current?.why === 'noPoint' ? undefined : current));
   }
 
   // A point shown from a region's card takes the focus, so that the keyboard is on its card, or is said to a reader who has
@@ -733,6 +731,7 @@ export function SemanticAnalyticsScreen() {
       // A point's card stands beside a region's, as the app's tap leaves its region's card (`select(at:)`); a pick that
       // finds nothing clears the point's card, as a tap on empty map does, and leaves a region's.
       setCards((current) => (found ? { region: current.region, point: found } : { region: current.region }));
+      goOnFromLink();
     } catch (error) {
       if (serial !== askSerial.current || asked !== latestScope.current || askedLayout !== latestLayout.current) return;
       setShowFailure(errorMessage(error));
@@ -749,6 +748,7 @@ export function SemanticAnalyticsScreen() {
       const shown = await semanticMapReveal(key, scope);
       if (serial !== askSerial.current || asked !== latestScope.current || askedLayout !== latestLayout.current) return;
       const reveal = shown.reveal;
+      goOnFromLink();
       if (reveal?.revealed && reveal.point) {
         const at = placed(reveal.point, reveal.camera);
         returnTo.current = key;
@@ -917,6 +917,7 @@ export function SemanticAnalyticsScreen() {
   function dismissPoint() {
     returnFocus(true);
     setCards((current) => ({ region: current.region }));
+    goOnFromLink();
   }
 
   function dismissRegion() {
@@ -927,25 +928,15 @@ export function SemanticAnalyticsScreen() {
   function dismissNotice() {
     returnFocus(false);
     setCards((current) => ({ region: current.region, point: current.point }));
-    setUnshown(undefined);
-  }
-
-  // The same on the Timeline or the graph. That a page has no point is said on all three maps, and dismissed on all: Meaning,
-  // though it may not have been shown yet, has nothing else of such a link's to show.
-  function dismissSeriesNotice() {
-    if (unshown?.why === 'noPoint') {
-      appliedRequest.current = requestKey;
-      setCards((current) => ({ region: current.region, point: current.point }));
-    }
-    setUnshown(undefined);
+    goOnFromLink();
   }
 
   // Escape in the map's list box closes the point's card or the notice, then the region's; the focus stays in the list.
   function escape(): boolean {
-    if (point || cards.notOnMap !== undefined) {
+    if (point || notOnMap !== undefined) {
       returnTo.current = undefined;
       setCards((current) => ({ region: current.region }));
-      if (cards.notOnMap !== undefined) setUnshown(undefined);
+      goOnFromLink();
       return true;
     }
     if (cards.region !== undefined) {
@@ -985,7 +976,10 @@ export function SemanticAnalyticsScreen() {
   useAnswerSaid(String(lasso?.serial ?? ''), mapShown ? (caught ?? '') : undefined);
   // What the axis's card says while a slice is drawn, laid out or refused.
   const axisNotice = notice ?? (sliceFailure ? errorMessage(sliceFailure) : undefined);
-  // The notice on the Timeline or the graph, once it is drawn: Meaning's is among its cards.
+  // That a page has no point: the link's, or one asked for from a region's card. A point shown takes its place, as the app's
+  // selection does.
+  const notOnMap = drawable && whole && !point ? (cards.notOnMap ?? (unshown?.why === 'noPoint' ? unshown.detail : undefined)) : undefined;
+  // The notice on the Timeline or the graph, once it is drawn.
   const seriesDrawn = shownKind === 'chronology' ? timeline.answer !== undefined : graphShown && graph.answer !== undefined;
   const seriesNotice: MapNotice | undefined = !seriesDrawn
     ? undefined
@@ -994,7 +988,8 @@ export function SemanticAnalyticsScreen() {
       : unshown?.why === 'noDay' && !graphShown
         ? series.timeline.noDay
         : undefined;
-  const linkFailure = unshown?.why === 'failed' ? unshown.detail : undefined;
+  // Why the link could not be read, on each of the maps; or, on the graph, why its document's card could not.
+  const linkFailure = (asked ? link.failure : undefined) ?? (graphShown ? graphHeld?.failure : undefined);
 
   return (
     <div className="analytics-page semantic-analytics">
@@ -1126,7 +1121,7 @@ export function SemanticAnalyticsScreen() {
             ) : (
               <>
                 <SeriesTimeline scope={scope} timeline={timeline} colours={timelineColours} selected={day} onSelect={chooseDay}
-                                notice={seriesNotice} onDismissNotice={dismissSeriesNotice} />
+                                notice={seriesNotice} onDismissNotice={() => setUnshown(undefined)} />
                 {timelineLens && <LensKey lens={timelineLens} />}
               </>
             )
@@ -1146,7 +1141,7 @@ export function SemanticAnalyticsScreen() {
                 card={graphCard}
                 onCard={chooseGraphDocument}
                 notice={seriesNotice}
-                onDismissNotice={dismissSeriesNotice}
+                onDismissNotice={() => setUnshown(undefined)}
                 focus={graphFocus}
                 onMove={dropGraphFrame}
                 onUnavailable={unavailable}
@@ -1198,6 +1193,7 @@ export function SemanticAnalyticsScreen() {
                       returnTo.current = undefined;
                       openings.current += 1;
                       setCards({ region: id, opened: openings.current });
+                      goOnFromLink();
                     }}
                     keysRef={keysRef}
                     onPick={(grid, tolerance) => void pick(grid, tolerance)}
@@ -1207,7 +1203,7 @@ export function SemanticAnalyticsScreen() {
                 )}
                 {/* Said when it appears, in a region of its own that is there before it. */}
                 <p className="visually-hidden" role="status">
-                  {cards.notOnMap !== undefined && !point ? words.notOnMap.title : ''}
+                  {notOnMap !== undefined ? words.notOnMap.title : ''}
                 </p>
                 {drawable && whole && (
                   <div className="semantic-cards" ref={cardsRef}>
@@ -1233,7 +1229,7 @@ export function SemanticAnalyticsScreen() {
                         }}
                       />
                     )}
-                    {cards.notOnMap !== undefined && !point && <NotOnMap detail={cards.notOnMap} onDismiss={dismissNotice} />}
+                    {notOnMap !== undefined && <NotOnMap detail={notOnMap} onDismiss={dismissNotice} />}
                     {point && (
                       <PointCard
                         point={point}
