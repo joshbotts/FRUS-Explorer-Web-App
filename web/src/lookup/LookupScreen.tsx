@@ -168,6 +168,8 @@ function PasteField({ text }: { text: string }) {
         id={id}
         rows={3}
         value={text}
+        // What to look for, in each of the form's fields, and nothing they are writing (`shell/unsaved.ts`).
+        data-unsaved={false}
         placeholder={copy.lookup.pastePlaceholder}
         spellCheck={false}
         autoCapitalize="off"
@@ -197,6 +199,7 @@ function BatchField({ text }: { text: string }) {
         className="footnotes"
         rows={8}
         value={text}
+        data-unsaved={false}
         spellCheck={false}
         autoCapitalize="off"
         autoComplete="off"
@@ -223,6 +226,7 @@ function ParsedFields({ fields }: { fields: CitationFields }) {
             <input
               type="text"
               value={fields[name]}
+              data-unsaved={false}
               placeholder={fieldLabels[name].placeholder}
               inputMode={fieldLabels[name].numeric ? 'numeric' : undefined}
               spellCheck={false}

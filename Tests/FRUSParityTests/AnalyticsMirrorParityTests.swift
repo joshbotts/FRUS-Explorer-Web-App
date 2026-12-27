@@ -284,9 +284,9 @@ import Testing
              Self.corpusScreen, #"title={resetsVolumes ? words.resetHelpVolumes : words.resetHelp}"#),
             (Self.chrome, #"var resetsVolumes = false"#,
              Self.corpusScreen, #"resetsVolumes = false,"#),
-            // One text says what the scope menu offers, on every page that has it.
+            // One text says what the scope menu offers, on every page that has it; a team's says whose the corpora are (S39c).
             (Self.chrome, #"detail: Self.menuHelp,"#,
-             Self.corpusScreen, #"hint={words.scopeHelp}"#),
+             Self.corpusScreen, #"hint={whose(words.scopeHelp, copy.spaces.teams.countScopeHelp)}"#),
             // With no index to read the app waits for one, or says that it wouldn't open. The server answers why it has none, in its
             // own sentence, which stands under the app's title.
             (Self.corpusView, #"if appState.analyticsService == nil { BootPlaceholderView().givesWayToIndexFailure(in: appState)"#,

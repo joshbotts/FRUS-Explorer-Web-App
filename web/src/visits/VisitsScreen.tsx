@@ -2,11 +2,12 @@
 // most recently changed first, each row its name, the kit's count of what it derives or how many documents seed it, the
 // day it was changed, and, amber, how many of its documents this server holds when it lacks some; each row's Rename,
 // Duplicate, which opens the copy, and Delete, which asks first; and the list's last row, New Archives Visit, which makes
-// a plan under the active project and opens its editor.
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+// a plan under the active project and opens its editor. A viewer of a team (S39c) opens each, and makes and changes none.
+import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { useId, useRef, useState } from 'react';
 import { errorMessage } from '../api/client';
+import type { EditorClient } from '../api/roles';
 import type { RecordStamp } from '../api/types';
 import { createVisit, deleteVisit, duplicateVisit, editVisit, visitsQuery, type VisitPlanItem } from '../api/visits';
 import { shortDate } from '../browse/CorporaScreen';
@@ -19,6 +20,8 @@ import { MenuButton } from '../shell/MenuButton';
 import { closeAtOnce, Modal } from '../shell/Modal';
 import { useNotePage } from '../shell/notePage';
 import { useVersionRead } from '../shell/recordChanged';
+import { useEditorClient } from '../shell/role';
+import { whose } from '../shell/space';
 import { useDocumentTitle } from '../shell/useDocumentTitle';
 
 /** A row's line (`summaryLine`): the kit's count once derived, its documents' until then, and the day it changed. */
@@ -30,7 +33,7 @@ export function visitRowLine(plan: VisitPlanItem): string {
 }
 
 export function VisitsScreen() {
-  const client = useQueryClient();
+  const editor = useEditorClient();
   const navigate = useNavigate();
   const notePage = useNotePage();
   const visits = useQuery(visitsQuery);
@@ -39,13 +42,14 @@ export function VisitsScreen() {
   const [failure, setFailure] = useState<string | null>(null);
   const [renaming, setRenaming] = useState<VisitPlanItem | null>(null);
   const [deleting, setDeleting] = useState<VisitPlanItem | null>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
   const newButton = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLUListElement>(null);
   const items = visits.data?.items;
 
   /**
    * Back to the row's menu once its dialog closes, wherever the row now sits; for a plan deleted, to the row that took its
-   * place, else the one before it, else New Archives Visit.
+   * place, else the one before it, else New Archives Visit; or the heading, where the reader may change none by then.
    */
   function backTo(id: string, index: number, deleted: boolean) {
     handBack(() => {
@@ -54,29 +58,29 @@ export function VisitsScreen() {
         button: row.querySelector<HTMLElement>('.visit-row-menu > button'),
       }));
       if (!deleted) {
-        return menus.find((menu) => menu.id === id)?.button ?? newButton.current;
+        return menus.find((menu) => menu.id === id)?.button ?? newButton.current ?? heading.current;
       }
       const rest = menus.filter((menu) => menu.id !== id);
-      return rest[index]?.button ?? rest[index - 1]?.button ?? newButton.current;
+      return rest[index]?.button ?? rest[index - 1]?.button ?? newButton.current ?? heading.current;
     });
   }
 
-  async function create() {
+  async function create(editor: EditorClient) {
     setFailure(null);
     const onPage = notePage();
     try {
-      const plan = await createVisit(client);
+      const plan = await createVisit(editor);
       if (onPage()) void navigate({ to: '/visits/$planId', params: { planId: plan.id } });
     } catch (error) {
       setFailure(errorMessage(error));
     }
   }
 
-  async function duplicate(plan: VisitPlanItem) {
+  async function duplicate(editor: EditorClient, plan: VisitPlanItem) {
     setFailure(null);
     const onPage = notePage();
     try {
-      const copied = await duplicateVisit(client, plan.id);
+      const copied = await duplicateVisit(editor, plan.id);
       if (onPage()) void navigate({ to: '/visits/$planId', params: { planId: copied.id } });
     } catch (error) {
       setFailure(errorMessage(error));
@@ -85,7 +89,9 @@ export function VisitsScreen() {
 
   return (
     <section className="screen research visits">
-      <h1 tabIndex={-1}>{copy.visits.title}</h1>
+      <h1 ref={heading} tabIndex={-1}>
+        {copy.visits.title}
+      </h1>
       <ResearchNav />
       {failure && (
         <p className="error" role="alert">
@@ -97,11 +103,11 @@ export function VisitsScreen() {
           {errorMessage(visits.error)}
         </p>
       ) : !items ? (
-        <p role="status">{copy.visits.loading}</p>
+        <p role="status">{whose(copy.visits.loading, copy.spaces.teams.loadingVisits)}</p>
       ) : items.length === 0 ? (
         <div className="empty">
           <h2>{copy.visits.emptyTitle}</h2>
-          <p>{copy.visits.emptyDetail}</p>
+          <p>{editor ? copy.visits.emptyDetail : copy.spaces.viewer.noVisits}</p>
         </div>
       ) : (
         <>
@@ -111,16 +117,18 @@ export function VisitsScreen() {
                 <Link to="/visits/$planId" params={{ planId: plan.id }} className="visit-name">
                   {plan.displayName}
                 </Link>
-                <MenuButton
-                  label="⋯"
-                  accessibleLabel={copy.visits.rowMenu(plan.displayName)}
-                  className="visit-row-menu"
-                  entries={[
-                    { kind: 'item', label: copy.visits.rename, onSelect: () => setRenaming(plan) },
-                    { kind: 'item', label: copy.visits.duplicate, onSelect: () => void duplicate(plan) },
-                    { kind: 'item', label: copy.visits.delete, destructive: true, onSelect: () => setDeleting(plan) },
-                  ]}
-                />
+                {editor && (
+                  <MenuButton
+                    label="⋯"
+                    accessibleLabel={copy.visits.rowMenu(plan.displayName)}
+                    className="visit-row-menu"
+                    entries={[
+                      { kind: 'item', label: copy.visits.rename, onSelect: () => setRenaming(plan) },
+                      { kind: 'item', label: copy.visits.duplicate, onSelect: () => void duplicate(editor, plan) },
+                      { kind: 'item', label: copy.visits.delete, destructive: true, onSelect: () => setDeleting(plan) },
+                    ]}
+                  />
+                )}
                 <p className="meta">{visitRowLine(plan)}</p>
                 {plan.indexedDocumentCount < plan.documentCount && (
                   <p className="count warning">
@@ -134,13 +142,16 @@ export function VisitsScreen() {
         </>
       )}
       {/* Every list ends with its New row, reachable from the empty state too. */}
-      <div className="manage">
-        <button ref={newButton} type="button" onClick={() => void create()}>
-          {copy.visits.new}
-        </button>
-      </div>
-      {renaming && (
+      {editor && (
+        <div className="manage">
+          <button ref={newButton} type="button" onClick={() => void create(editor)}>
+            {copy.visits.new}
+          </button>
+        </div>
+      )}
+      {renaming && editor && (
         <RenameVisitDialog
+          editor={editor}
           plan={renaming}
           onClose={() => {
             const { id } = renaming;
@@ -149,8 +160,9 @@ export function VisitsScreen() {
           }}
         />
       )}
-      {deleting && (
+      {deleting && editor && (
         <DeleteVisitDialog
+          editor={editor}
           plan={deleting}
           onClose={(deleted) => {
             const { id, displayName } = deleting;
@@ -165,8 +177,7 @@ export function VisitsScreen() {
 }
 
 /** Rename Archives Visit: the name as typed, trimmed by the server's rule; an empty one renames nothing. */
-function RenameVisitDialog({ plan, onClose }: { plan: VisitPlanItem; onClose: () => void }) {
-  const client = useQueryClient();
+function RenameVisitDialog({ editor, plan, onClose }: { editor: EditorClient; plan: VisitPlanItem; onClose: () => void }) {
   const headingId = useId();
   const field = useRef<HTMLInputElement>(null);
   const [draft, setDraft] = useState(plan.name);
@@ -177,7 +188,7 @@ function RenameVisitDialog({ plan, onClose }: { plan: VisitPlanItem; onClose: ()
   }
   async function save() {
     try {
-      await editVisit(client, plan.id, { name: draft }, version);
+      await editVisit(editor, plan.id, { name: draft }, version);
       closeAtOnce(close);
     } catch (error) {
       refused(error);
@@ -216,8 +227,15 @@ function RenameVisitDialog({ plan, onClose }: { plan: VisitPlanItem; onClose: ()
 }
 
 /** The question before a delete, which names what goes with the plan. */
-export function DeleteVisitDialog({ plan, onClose }: { plan: { id: string; version?: RecordStamp }; onClose: (deleted: boolean) => void }) {
-  const client = useQueryClient();
+export function DeleteVisitDialog({
+  editor,
+  plan,
+  onClose,
+}: {
+  editor: EditorClient;
+  plan: { id: string; version?: RecordStamp };
+  onClose: (deleted: boolean) => void;
+}) {
   const headingId = useId();
   const messageId = useId();
   const cancel = useRef<HTMLButtonElement>(null);
@@ -229,7 +247,7 @@ export function DeleteVisitDialog({ plan, onClose }: { plan: { id: string; versi
   }
   async function remove() {
     try {
-      await deleteVisit(client, plan.id, version);
+      await deleteVisit(editor, plan.id, version);
       deleted.current = true;
       closeAtOnce(close);
     } catch (error) {

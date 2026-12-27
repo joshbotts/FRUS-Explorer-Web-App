@@ -9,7 +9,8 @@
 // for a smart one, else its documents and excerpts, resolved on the server, opens the plan picker over it with both
 // halves on and the collection's name for a plan made from it; a search that cannot run says why. From PLAN's S33f a
 // document's menu gives its settings to others of the collection (L47), where the app's does: in a collection that takes
-// hand-added entries, with another document in it.
+// hand-added entries, with another document in it. A viewer of a team (S39c) reads the outline beside the preview, and
+// exports the collection: nothing here adds, moves, sets or removes.
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getRouteApi } from '@tanstack/react-router';
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
@@ -33,6 +34,7 @@ import {
   type CollectionEntry,
   type EntryHolding,
 } from '../api/collections';
+import type { EditorClient } from '../api/roles';
 import { copy } from '../copy';
 import { announce } from '../shell/announce';
 import { handBack, noteFocus, restoreFocus } from '../shell/focus';
@@ -40,6 +42,8 @@ import { useHeadingReady } from '../shell/headingFocus';
 import { closeAtOnce, Modal } from '../shell/Modal';
 import { MenuButton } from '../shell/MenuButton';
 import { changedRecordOf } from '../shell/recordChanged';
+import { useEditorClient } from '../shell/role';
+import { whose } from '../shell/space';
 import { useDocumentTitle } from '../shell/useDocumentTitle';
 import { collectionSeeds } from '../api/visits';
 import { AddToVisitFailure, PlanPicker, type PlanPickerRequest } from '../visits/PlanPicker';
@@ -65,7 +69,18 @@ import {
 } from './collectionRules';
 import { EntryInspector } from './EntryInspector';
 import { SameSettingsSheet } from './SameSettingsSheet';
-import { DocumentRow, ExcerptRow, GeneratedRow, HeadingRow, ProseRow, type RowActions, UnrecognizedRow } from './EntryRows';
+import { SettingsReading } from './SettingsReading';
+import {
+  DocumentRow,
+  ExcerptRow,
+  GeneratedRow,
+  HeadingReading,
+  HeadingRow,
+  ProseReading,
+  ProseRow,
+  type RowActions,
+  UnrecognizedRow,
+} from './EntryRows';
 
 const route = getRouteApi('/collections/$collectionId');
 
@@ -95,8 +110,9 @@ export function CollectionEditorScreen() {
         {title}
       </h1>
       {gone ? (
-        <p>{copy.collectionEditor.unavailableDetail}</p>
-      ) : query.isError ? (
+        <p>{whose(copy.collectionEditor.unavailableDetail, copy.spaces.teams.collectionUnavailable)}</p>
+      ) : query.isError && !detail ? (
+        // One that fails once the collection is here leaves it, with what is typed on it.
         <p className="error" role="alert">
           {errorMessage(query.error)}
         </p>
@@ -112,6 +128,7 @@ export function CollectionEditorScreen() {
 
 function Editor({ detail }: { detail: CollectionDetail }) {
   const client = useQueryClient();
+  const editor = useEditorClient();
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
   const [dialog, setDialog] = useState<null | 'settings' | 'documents' | 'highlights' | 'export'>(null);
   // Render All, kept while the editor is open, as the app's editor keeps it across its panes.
@@ -232,10 +249,10 @@ function Editor({ detail }: { detail: CollectionDetail }) {
    * React places a moved row anew, which can take focus from its menu's button, so a focus the move
    * dropped goes back to it once the rows are drawn.
    */
-  function move(entryId: string, direction: 'up' | 'down') {
+  function move(editor: EditorClient, entryId: string, direction: 'up' | 'down') {
     const held = collapsed;
     void run(async () => {
-      const answer = await moveEntryBy(client, detail.id, (latest) => {
+      const answer = await moveEntryBy(editor, detail.id, (latest) => {
         const latestRows = contentsRows(latest, held);
         const at = latestRows.findIndex((row) => row.entry.id === entryId);
         if (at < 0) return null;
@@ -273,10 +290,10 @@ function Editor({ detail }: { detail: CollectionDetail }) {
   }
 
   /** Deletes a row, with the headnote draft it owns; refused, the row stays, and its menu takes focus back. */
-  async function remove(entryId: string) {
+  async function remove(editor: EditorClient, entryId: string) {
     const pos = menuPosition(entryId);
     const entry = entries.find((each) => each.id === entryId);
-    const answer = await run(() => deleteEntry(client, detail.id, entryId));
+    const answer = await run(() => deleteEntry(editor, detail.id, entryId));
     if (answer) {
       focusAfter([entryId], pos);
       if (entry) say(copy.said.removed(rowName(entry)));
@@ -284,14 +301,14 @@ function Editor({ detail }: { detail: CollectionDetail }) {
   }
 
   /** Sort by Date: the order the documents are in now, which no row says. */
-  async function sort(scope: 'wholeCollection' | 'withinSections') {
-    const answer = await run(() => sortByDate(client, detail.id, scope));
+  async function sort(editor: EditorClient, scope: 'wholeCollection' | 'withinSections') {
+    const answer = await run(() => sortByDate(editor, detail.id, scope));
     if (answer) say(scope === 'wholeCollection' ? copy.said.inDateOrder : copy.said.sectionsInDateOrder);
   }
 
   /** Indent or Outdent: the level the heading is at now. */
-  async function setLevel(entryId: string, indent: boolean) {
-    const answer = await run(() => indentSection(client, detail.id, entryId, indent));
+  async function setLevel(editor: EditorClient, entryId: string, indent: boolean) {
+    const answer = await run(() => indentSection(editor, detail.id, entryId, indent));
     const heading = answer?.entries.find((entry) => entry.id === entryId);
     if (heading) say(copy.said.atLevel(heading.depth));
   }
@@ -301,14 +318,14 @@ function Editor({ detail }: { detail: CollectionDetail }) {
    * reader's work, as the app's `requestDelete(at:)`. Asked of the entry as the server holds it once every change
    * sent to the collection is answered, which says what it holds, and of the text a note block has not yet sent.
    */
-  async function requestRemove(entryId: string, typed?: string) {
+  async function requestRemove(editor: EditorClient, entryId: string, typed?: string) {
     await whenAnswered(detail.id);
     const latest = client.getQueryData<CollectionDetail>(collectionQuery(detail.id).queryKey);
     const entry = latest?.entries.find((each) => each.id === entryId);
     if (!entry) return;
     const holding = deletionHolding(entry, typed);
     if (!holding) {
-      await remove(entryId);
+      await remove(editor, entryId);
       return;
     }
     // One question at a time, as the app's asks one, and none over a dialog opened while the answers came, whose
@@ -317,15 +334,15 @@ function Editor({ detail }: { detail: CollectionDetail }) {
     setDeleting((current) => current ?? { entryId, holding });
   }
 
-  function actions(row: ContentsRow, pos: number): RowActions {
+  function actions(editor: EditorClient, row: ContentsRow, pos: number): RowActions {
     const unrecognized = row.entry.kind === 'unrecognized';
     const id = row.entry.id;
     return {
-      onMoveUp: unrecognized || !moveUp(rows, pos, entries.length) ? undefined : () => move(id, 'up'),
-      onMoveDown: unrecognized || !canMoveDown(rows, entries, pos) ? undefined : () => move(id, 'down'),
-      onRemove: unrecognized ? undefined : (typed) => void requestRemove(id, typed),
+      onMoveUp: unrecognized || !moveUp(rows, pos, entries.length) ? undefined : () => move(editor, id, 'up'),
+      onMoveDown: unrecognized || !canMoveDown(rows, entries, pos) ? undefined : () => move(editor, id, 'down'),
+      onRemove: unrecognized ? undefined : (typed) => void requestRemove(editor, id, typed),
       version: detail.version?.number,
-      onChange: (changes, version) => updateEntry(client, detail.id, row.entry.id, changes, version),
+      onChange: (changes, version) => updateEntry(editor, detail.id, row.entry.id, changes, version),
     };
   }
 
@@ -349,19 +366,24 @@ function Editor({ detail }: { detail: CollectionDetail }) {
     setFocusEntry(null);
   }, [focusEntry, entries]);
 
+  /** Add's heading, note block and apparatus, which an editor's menu alone offers. */
+  function add(block: Parameters<typeof addBlock>[2]) {
+    if (editor) void added(addBlock(editor, detail.id, block));
+  }
+
   const addEntries = [
     { kind: 'item' as const, label: copy.collectionEditor.addDocuments, onSelect: () => openDialog('documents'), disabled: !hand },
     { kind: 'separator' as const },
     {
       kind: 'item' as const,
       label: copy.collectionEditor.addHeading,
-      onSelect: () => void added(addBlock(client, detail.id, { kind: 'heading' })),
+      onSelect: () => add({ kind: 'heading' }),
       disabled: !hand,
     },
     {
       kind: 'item' as const,
       label: copy.collectionEditor.addProse,
-      onSelect: () => void added(addBlock(client, detail.id, { kind: 'prose' })),
+      onSelect: () => add({ kind: 'prose' }),
       disabled: !hand,
     },
     {
@@ -377,7 +399,7 @@ function Editor({ detail }: { detail: CollectionDetail }) {
       label: copy.collectionEditor.apparatus,
       items: generatedBlockTypes.map((type) => ({
         label: copy.collectionEditor.blocks[type]!,
-        onSelect: () => void added(addBlock(client, detail.id, { generatedBlockType: type })),
+        onSelect: () => add({ generatedBlockType: type }),
       })),
     },
   ];
@@ -385,33 +407,37 @@ function Editor({ detail }: { detail: CollectionDetail }) {
   return (
     <>
       <div className="editor-toolbar">
-        <div ref={addMenu}>
-          <MenuButton label={copy.collectionEditor.add} accessibleLabel={copy.collectionEditor.addLabel} entries={addEntries}>
-            <span aria-hidden="true">+</span> {copy.collectionEditor.add}
-          </MenuButton>
-        </div>
-        <MenuButton
-          label={copy.collectionEditor.sortByDate}
-          entries={[
-            {
-              kind: 'item',
-              label: copy.collectionEditor.sortWhole,
-              detail: copy.collectionEditor.sortWholeDetail,
-              disabled: !sortable,
-              onSelect: () => void sort('wholeCollection'),
-            },
-            {
-              kind: 'item',
-              label: copy.collectionEditor.sortSections,
-              detail: copy.collectionEditor.sortSectionsDetail,
-              disabled: !sortable,
-              onSelect: () => void sort('withinSections'),
-            },
-          ]}
-        />
-        <button type="button" onClick={() => openDialog('settings')}>
-          {copy.collectionEditor.settings}
-        </button>
+        {editor && (
+          <>
+            <div ref={addMenu}>
+              <MenuButton label={copy.collectionEditor.add} accessibleLabel={copy.collectionEditor.addLabel} entries={addEntries}>
+                <span aria-hidden="true">+</span> {copy.collectionEditor.add}
+              </MenuButton>
+            </div>
+            <MenuButton
+              label={copy.collectionEditor.sortByDate}
+              entries={[
+                {
+                  kind: 'item',
+                  label: copy.collectionEditor.sortWhole,
+                  detail: copy.collectionEditor.sortWholeDetail,
+                  disabled: !sortable,
+                  onSelect: () => void sort(editor, 'wholeCollection'),
+                },
+                {
+                  kind: 'item',
+                  label: copy.collectionEditor.sortSections,
+                  detail: copy.collectionEditor.sortSectionsDetail,
+                  disabled: !sortable,
+                  onSelect: () => void sort(editor, 'withinSections'),
+                },
+              ]}
+            />
+            <button type="button" onClick={() => openDialog('settings')}>
+              {copy.collectionEditor.settings}
+            </button>
+          </>
+        )}
         <button type="button" onClick={() => openDialog('export')}>
           {copy.collectionEditor.export}
         </button>
@@ -443,12 +469,20 @@ function Editor({ detail }: { detail: CollectionDetail }) {
                 {copy.collectionEditor.contents}
               </h2>
               {!hand && <p className="smart-sentence">{copy.collections.smartSentence}</p>}
-              {entries.length === 0 && hand && <p className="note">{copy.collectionEditor.empty}</p>}
+              {entries.length === 0 && hand && (
+                <p className="note">{editor ? copy.collectionEditor.empty : copy.spaces.viewer.emptyCollection}</p>
+              )}
               {rows.length > 0 && (
                 <ol ref={list} id={contentsId} className="contents-list" aria-labelledby={`${contentsId}-heading`}>
                   {rows.map((row, pos) => {
                     const entry = row.entry;
-                    const rowActions = actions(row, pos);
+                    const toggle = () =>
+                      setCollapsed((held) => {
+                        const next = new Set(held);
+                        if (next.has(entry.id)) next.delete(entry.id);
+                        else next.add(entry.id);
+                        return next;
+                      });
                     const hiddenCount = entry.kind === 'heading' ? Math.max(0, (entry.sectionEnd ?? row.index + 1) - row.index - 1) : 0;
                     return (
                       <li key={entry.id} data-id={entry.id} className={`contents-row indent-${outlineSteps(row)} kind-${entry.kind}`}>
@@ -456,37 +490,36 @@ function Editor({ detail }: { detail: CollectionDetail }) {
                           <DocumentRow
                             entry={entry}
                             collection={detail}
-                            actions={rowActions}
+                            actions={editor && actions(editor, row, pos)}
                             onConfigure={() => setInspecting(entry.id)}
                             onSameSettings={sameSettingsAction(entry)}
                           />
-                        ) : entry.kind === 'heading' ? (
+                        ) : entry.kind === 'heading' && editor === null ? (
+                          <HeadingReading entry={entry} collapsed={collapsed.has(entry.id)} hiddenCount={hiddenCount} onToggle={toggle} />
+                        ) : entry.kind === 'heading' && editor ? (
                           <HeadingRow
                             entry={entry}
                             collection={detail}
-                            actions={rowActions}
+                            actions={actions(editor, row, pos)}
                             collapsed={collapsed.has(entry.id)}
                             hiddenCount={hiddenCount}
-                            onToggle={() =>
-                              setCollapsed((held) => {
-                                const next = new Set(held);
-                                if (next.has(entry.id)) next.delete(entry.id);
-                                else next.add(entry.id);
-                                return next;
-                              })
-                            }
-                            onIndent={() => void setLevel(entry.id, true)}
-                            onOutdent={() => void setLevel(entry.id, false)}
+                            onToggle={toggle}
+                            onIndent={() => void setLevel(editor, entry.id, true)}
+                            onOutdent={() => void setLevel(editor, entry.id, false)}
                             onDefaults={() => setInspecting(entry.id)}
                             onDeleteSection={() => setDeletingSection(entry)}
                             autoFocus={focusEntry === entry.id}
                           />
                         ) : entry.kind === 'prose' ? (
-                          <ProseRow entry={entry} actions={rowActions} autoFocus={focusEntry === entry.id} />
+                          editor ? (
+                            <ProseRow entry={entry} actions={actions(editor, row, pos)} autoFocus={focusEntry === entry.id} />
+                          ) : (
+                            <ProseReading entry={entry} />
+                          )
                         ) : entry.kind === 'excerpt' ? (
-                          <ExcerptRow entry={entry} actions={rowActions} />
+                          <ExcerptRow entry={entry} actions={editor && actions(editor, row, pos)} />
                         ) : entry.kind === 'generated' ? (
-                          <GeneratedRow entry={entry} collection={detail} actions={rowActions} />
+                          <GeneratedRow entry={entry} collection={detail} actions={editor && actions(editor, row, pos)} />
                         ) : (
                           <UnrecognizedRow />
                         )}
@@ -508,13 +541,15 @@ function Editor({ detail }: { detail: CollectionDetail }) {
                       </li>
                     ))}
                   </ul>
-                  <button ref={removeEarlier} type="button" className="destructive" onClick={() => setRemovingEarlier(true)}>
-                    {copy.collectionEditor.earlierRemove}
-                  </button>
+                  {editor && (
+                    <button ref={removeEarlier} type="button" className="destructive" onClick={() => setRemovingEarlier(true)}>
+                      {copy.collectionEditor.earlierRemove}
+                    </button>
+                  )}
                 </section>
               )}
             </section>
-            {hand && (
+            {hand && editor && (
               <div className="add-documents">
                 <button type="button" onClick={() => openDialog('documents')}>
                   {copy.collectionEditor.addDocuments}
@@ -522,16 +557,18 @@ function Editor({ detail }: { detail: CollectionDetail }) {
                 <p className="note">{copy.collectionEditor.addDocumentsFooter}</p>
               </div>
             )}
+            {!editor && <SettingsReading detail={detail} />}
           </div>
         )}
         {(!narrow || pane === 'preview') && (
           <CollectionPreview detail={detail} renderAll={renderAll} onRenderAll={() => setRenderAll(true)} />
         )}
       </div>
-      {dialog === 'settings' && <CollectionSettings detail={detail} onClose={closeDialog} />}
+      {dialog === 'settings' && editor && <CollectionSettings editor={editor} detail={detail} onClose={closeDialog} />}
       {dialog === 'export' && <CollectionExportSheet detail={detail} onClose={closeDialog} />}
-      {dialog === 'documents' && (
+      {dialog === 'documents' && editor && (
         <AddDocuments
+          editor={editor}
           detail={detail}
           onClose={(count) => {
             closeDialog();
@@ -539,8 +576,9 @@ function Editor({ detail }: { detail: CollectionDetail }) {
           }}
         />
       )}
-      {dialog === 'highlights' && (
+      {dialog === 'highlights' && editor && (
         <AddHighlights
+          editor={editor}
           detail={detail}
           onClose={(count) => {
             closeDialog();
@@ -548,8 +586,9 @@ function Editor({ detail }: { detail: CollectionDetail }) {
           }}
         />
       )}
-      {inspecting && (
+      {inspecting && editor && (
         <EntryInspector
+          editor={editor}
           detail={detail}
           entryId={inspecting}
           onClose={() => {
@@ -559,8 +598,9 @@ function Editor({ detail }: { detail: CollectionDetail }) {
           }}
         />
       )}
-      {sameSettings && (
+      {sameSettings && editor && (
         <SameSettingsSheet
+          editor={editor}
           detail={detail}
           entryId={sameSettings}
           onClose={() => {
@@ -570,7 +610,7 @@ function Editor({ detail }: { detail: CollectionDetail }) {
           }}
         />
       )}
-      {removingEarlier && (
+      {removingEarlier && editor && (
         <RemoveEarlierEntries
           count={entriesFromBeforeLink(detail).length}
           onClose={async (confirmed) => {
@@ -580,14 +620,14 @@ function Editor({ detail }: { detail: CollectionDetail }) {
               return;
             }
             const earlier = entriesFromBeforeLink(detail).length;
-            const answer = await run(() => removeEntriesFromBeforeLink(client, detail.id));
+            const answer = await run(() => removeEntriesFromBeforeLink(editor, detail.id));
             // The group goes with them, and focus to Contents; refused, it stays, with its button.
             restoreFocus(() => (answer ? contentsHeading : removeEarlier).current);
             if (answer) say(copy.said.entriesRemoved(earlier));
           }}
         />
       )}
-      {deletingSection && (
+      {deletingSection && editor && (
         <DeleteSection
           count={Math.max(0, (deletingSection.sectionEnd ?? 0) - entries.findIndex((entry) => entry.id === deletingSection.id) - 1)}
           onClose={async (confirmed) => {
@@ -600,7 +640,7 @@ function Editor({ detail }: { detail: CollectionDetail }) {
             const at = rows.findIndex((row) => row.entry.id === heading.id);
             const start = entries.findIndex((entry) => entry.id === heading.id);
             const removed = entries.slice(start, heading.sectionEnd ?? start + 1).map((entry) => entry.id);
-            const answer = await run(() => deleteSection(client, detail.id, heading.id));
+            const answer = await run(() => deleteSection(editor, detail.id, heading.id));
             // Refused, the heading stays, and its menu takes focus back.
             if (answer) {
               focusAfter(removed, at);
@@ -609,7 +649,7 @@ function Editor({ detail }: { detail: CollectionDetail }) {
           }}
         />
       )}
-      {deleting && (
+      {deleting && editor && (
         <DeleteEntry
           holding={deleting.holding}
           onClose={async (confirmed) => {
@@ -617,12 +657,13 @@ function Editor({ detail }: { detail: CollectionDetail }) {
             setDeleting(null);
             // Kept, the row's menu takes focus back.
             if (!confirmed) handBack(() => rowMenu(entryId));
-            else await remove(entryId);
+            else await remove(editor, entryId);
           }}
         />
       )}
-      {planning && (
+      {planning && editor && (
         <PlanPicker
+          editor={editor}
           request={planning}
           onClose={() => {
             setPlanning(null);
@@ -642,6 +683,13 @@ function Editor({ detail }: { detail: CollectionDetail }) {
     </>
   );
 }
+
+/** What a row's delete says it takes: the app's words, or a team's for a document, whose notes and highlights are every member's. */
+const entryDeleteMessage: Record<EntryHolding, string> = {
+  ...copy.collectionEditor.entryDeleteMessage,
+  documentHeadnote: whose(copy.collectionEditor.entryDeleteMessage.documentHeadnote, copy.spaces.teams.entryDeleteHeadnote),
+  documentSettings: whose(copy.collectionEditor.entryDeleteMessage.documentSettings, copy.spaces.teams.entryDeleteSettings),
+};
 
 /**
  * A row's question before its delete takes the reader's work, the app's `CollectionEntryDeletion` in the Delete Section
@@ -665,7 +713,7 @@ function DeleteEntry({ holding, onClose }: { holding: EntryHolding; onClose: (co
       <h2 id={headingId} tabIndex={-1}>
         {copy.collectionEditor.entryDeleteTitle[holding]}
       </h2>
-      <p id={messageId}>{copy.collectionEditor.entryDeleteMessage[holding]}</p>
+      <p id={messageId}>{entryDeleteMessage[holding]}</p>
       <div className="dialog-actions">
         <button ref={cancel} type="button" onClick={() => onClose(false)}>
           {copy.collectionEditor.entryDeleteCancel}

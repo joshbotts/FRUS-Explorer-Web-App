@@ -2,8 +2,9 @@
 // for each team that has one, named for the team, open until the reader folds it and then as they left it, each team's by itself.
 // Each note says who wrote it and when, then what it says, a long one its opening until Show More, and has the way to it in the
 // team's space, where it is changed. Here it is only read, and in the reader's own space alone, since a team's rail is the
-// team's. A document none of their teams has a note on says nothing of them; and for someone in no team there is no section,
-// and nothing is asked for.
+// team's. Once they are in a team no longer, its notes go, within a minute where the page is left in view, and a line says why
+// (S39c). A document none of their teams has a note on says nothing of them; and for someone in no team there is no section, and
+// nothing is asked for.
 import { useQuery } from '@tanstack/react-query';
 import { type MouseEvent, type ReactNode, useId, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
@@ -13,7 +14,9 @@ import { spacesQuery, type TeamSpace } from '../api/spaces';
 import { documentTeamNotesQuery, type NotesOfTeam, type TeamNote } from '../api/teamNotes';
 import { copy } from '../copy';
 import { useTeamNotesSectionOpen } from '../settings/preferences';
+import { useChangeSaid } from '../shell/announce';
 import { useKeptFocus } from '../shell/focus';
+import { useTeamsAskedAgain } from '../shell/standing';
 import { useNow } from '../shell/useNow';
 import { useWayOut } from '../shell/useWayOut';
 import { noteCount, railText, timeSince } from './notesRules';
@@ -65,44 +68,65 @@ function NotesOfTeams({ volumeId, documentId, toggle, teams }: Place & { teams: 
   const { follow, saving, kept } = useWayOut(words.kept);
   /** The note whose link was pressed last, by its team and its id, which an import gives in more than one. */
   const [pressed, setPressed] = useState<string | null>(null);
+  const isTheirs = (id: string) => teams.some((team) => team.id === id);
   // Only a team that both the last list of the reader's teams and the notes' own answer have: one the page knows them to have left
   // goes at once, before its notes are read again; and what was read before a reading failed is not known to be theirs still.
-  const shown = notes.isError ? [] : (notes.data?.teams ?? []).filter((each) => teams.some((team) => team.id === each.id));
+  const shown = notes.isError ? [] : (notes.data?.teams ?? []).filter(({ id }) => isTheirs(id));
+  // The teams whose notes have been here, by which one that the reader is in no longer is known, each by the name it had here last.
+  const [had, setHad] = useState<ReadonlyMap<string, string>>(new Map());
+  const news = shown.filter(({ id, name }) => had.get(id) !== name);
+  if (news.length > 0) setHad(new Map([...had, ...news.map(({ id, name }) => [id, name] as const)]));
+  useTeamsAskedAgain([...had.keys()].some(isTheirs));
+  const gone = [...had].filter(([id]) => !isTheirs(id)).map(([id, name]) => ({ id, line: words.gone(name) }));
+  // Said once each has gone, over the page or a dialog open on it, which leaves the line itself unread.
+  useChangeSaid(gone, (now, before) =>
+    now
+      .filter(({ id }) => !before.some((earlier) => earlier.id === id))
+      .map(({ line }) => line)
+      .join(' '),
+  );
   useKeptFocus(area, placeOf, (place) => (area.current && besidePlace(area.current, place)) ?? toggle.current);
   return (
-    <div ref={area}>
-      {inTeams && notes.isError && (
-        <section className="rail-section">
-          <p className="error" role="alert">
-            {words.unread(errorMessage(notes.error))}
-          </p>
-        </section>
-      )}
-      {shown.map((team) => (
-        <TeamSection
-          key={team.id}
-          team={team}
-          row={(note) => {
-            const key = `${team.id}/${note.id}`;
-            const href = teamNoteAddress(team.id, volumeId, documentId, note.id);
-            return (
-              <NoteRow
-                key={note.id}
-                note={note}
-                team={team.name}
-                now={now}
-                href={href}
-                saving={pressed === key && saving}
-                kept={pressed === key && kept}
-                onOpen={(event) => {
-                  if (follow(event, href)) setPressed(key);
-                }}
-              />
-            );
-          }}
-        />
+    <>
+      {gone.map(({ id, line }) => (
+        <p key={id} className="team-notes-gone">
+          {line}
+        </p>
       ))}
-    </div>
+      <div ref={area}>
+        {inTeams && notes.isError && (
+          <section className="rail-section">
+            <p className="error" role="alert">
+              {words.unread(errorMessage(notes.error))}
+            </p>
+          </section>
+        )}
+        {shown.map((team) => (
+          <TeamSection
+            key={team.id}
+            team={team}
+            row={(note) => {
+              const key = `${team.id}/${note.id}`;
+              const href = teamNoteAddress(team.id, volumeId, documentId, note.id);
+              return (
+                <NoteRow
+                  key={note.id}
+                  note={note}
+                  team={team.name}
+                  now={now}
+                  href={href}
+                  saving={pressed === key && saving}
+                  kept={pressed === key && kept}
+                  onOpen={(event) => {
+                    if (follow(event, href)) setPressed(key);
+                  }}
+                />
+              );
+            }}
+          />
+        ))}
+      </div>
+    </>
   );
 }
 

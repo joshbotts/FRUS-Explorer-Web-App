@@ -13,7 +13,7 @@
 // override's placeholder the citation in the collection's style, plain. From S33d (FRUS-Explorer#2069 and #2192), at
 // Selected passages: the highlights as the document's passages, with their caption; the passages a collection file
 // brought; the sentence of what the document prints; and Left out on each passage the export leaves out.
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { useId, useRef, useState } from 'react';
 import { errorMessage } from '../api/client';
 import {
@@ -28,6 +28,7 @@ import {
   saveHeadnote,
   updateEntry,
 } from '../api/collections';
+import type { EditorClient } from '../api/roles';
 import type { HighlightColor } from '../api/types';
 import { createNote, projectsQuery } from '../api/userData';
 import { copy } from '../copy';
@@ -78,8 +79,17 @@ function OverridePicker({
   );
 }
 
-export function EntryInspector({ detail, entryId, onClose }: { detail: CollectionDetail; entryId: string; onClose: () => void }) {
-  const client = useQueryClient();
+export function EntryInspector({
+  editor: client,
+  detail,
+  entryId,
+  onClose,
+}: {
+  editor: EditorClient;
+  detail: CollectionDetail;
+  entryId: string;
+  onClose: () => void;
+}) {
   const headingId = useId();
   const done = useRef<HTMLButtonElement>(null);
   const inspected = useQuery(entryInspectorQuery(detail.id, entryId));
@@ -268,12 +278,16 @@ export function EntryInspector({ detail, entryId, onClose }: { detail: Collectio
                   placeholder={words.dateLinePlaceholder}
                   onSave={(dateLine, version) => updateEntry(client, detail.id, entryId, { dateLine }, version)}
                 />
-                <p className="note">{hasTitle ? words.dateLineCaption : words.dateLineWithoutTitle}</p>
+                <p className="note">
+                  {hasTitle
+                    ? whose(words.dateLineCaption, copy.spaces.teams.dateLineCaption)
+                    : whose(words.dateLineWithoutTitle, copy.spaces.teams.dateLineWithoutTitle)}
+                </p>
               </>
             )}
           </section>
           <section aria-labelledby={`${headingId}-annotations`}>
-            <h3 id={`${headingId}-annotations`}>{words.yourAnnotations}</h3>
+            <h3 id={`${headingId}-annotations`}>{whose(words.yourAnnotations, copy.spaces.teams.inspectorAnnotations)}</h3>
             {data.notes.length === 0 ? (
               <p className="note">{words.noNotes}</p>
             ) : (
@@ -356,7 +370,9 @@ export function EntryInspector({ detail, entryId, onClose }: { detail: Collectio
                         </li>
                       ))}
                     </ul>
-                    <p className="note">{data.passages.fromFilePrints ? words.fromFilePrints : words.fromFileKept}</p>
+                    <p className="note">{data.passages.fromFilePrints
+                        ? whose(words.fromFilePrints, copy.spaces.teams.fromFilePrints)
+                        : whose(words.fromFileKept, copy.spaces.teams.fromFileKept)}</p>
                   </>
                 )}
                 <p className={data.passages.notFound ? 'note warning' : 'note'}>{data.passages.sentence}</p>
@@ -415,6 +431,7 @@ export function EntryInspector({ detail, entryId, onClose }: { detail: Collectio
             />
             {(entry.includeHeadnote ?? data.followsHeadnote ?? false) && (
               <HeadnoteCard
+                editor={client}
                 collectionId={detail.id}
                 entryId={entryId}
                 headnote={data.headnote}
@@ -443,6 +460,7 @@ export function EntryInspector({ detail, entryId, onClose }: { detail: Collectio
       )}
       {creatingNote && entry && (
         <NewNoteSheet
+          editor={client}
           volumeId={entry.volumeId}
           documentId={entry.documentId}
           onCreated={async (noteId) => {
@@ -516,18 +534,19 @@ const aiAssisted = (writer: HeadnoteWriter) => ['appleIntelligence', 'personFrom
  * with the collection's author line.
  */
 function HeadnoteCard({
+  editor: client,
   collectionId,
   entryId,
   headnote,
   editSavesAsAnEdit,
 }: {
+  editor: EditorClient;
   collectionId: string;
   entryId: string;
   headnote: Inspected['headnote'];
   /** Whether Edit's save is an edit of Apple Intelligence's draft (`headnoteSaveAuthorship`), where Write Your Own is offered. */
   editSavesAsAnEdit: boolean;
 }) {
-  const client = useQueryClient();
   const fieldId = useId();
   const captionId = useId();
   const editButton = useRef<HTMLButtonElement>(null);
@@ -661,18 +680,19 @@ function HeadnoteCard({
  * the project the user works in.
  */
 function NewNoteSheet({
+  editor: client,
   volumeId,
   documentId,
   onCreated,
   onClose,
 }: {
+  editor: EditorClient;
   volumeId: string;
   documentId: string;
   onCreated: (noteId: string) => Promise<void>;
   /** Closed, and whether with a note made. */
   onClose: (created?: boolean) => void;
 }) {
-  const client = useQueryClient();
   const headingId = useId();
   const fieldId = useId();
   const field = useRef<HTMLTextAreaElement>(null);

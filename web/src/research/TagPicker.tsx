@@ -3,9 +3,10 @@
 // Done, which gives the document exactly the tags switched on; and Cancel, which deletes the tags made
 // in the sheet, as the app's does. A modal dialog here: it holds focus until it closes, and Escape is
 // Cancel.
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { useEffect, useId, useRef, useState } from 'react';
 import { errorMessage } from '../api/client';
+import type { EditorClient } from '../api/roles';
 import type { UserTag } from '../api/types';
 import { createTag, deleteTag, documentTagsQuery, setDocumentTags, tagsQuery } from '../api/userData';
 import { useListOrder } from '../settings/syncedPreferences';
@@ -15,8 +16,10 @@ import { Badge } from '../shell/Badge';
 import { HeldButton } from '../shell/HeldButton';
 import { closeAtOnce, Modal } from '../shell/Modal';
 import { changedRecordOf, useVersionRead } from '../shell/recordChanged';
+import { whose } from '../shell/space';
 
 export function TagPicker({
+  editor,
   volumeId,
   documentId,
   documentNumber,
@@ -24,6 +27,7 @@ export function TagPicker({
   version,
   onClose,
 }: {
+  editor: EditorClient;
   volumeId: string;
   documentId: string;
   documentNumber?: string;
@@ -33,7 +37,6 @@ export function TagPicker({
   version?: number;
   onClose: () => void;
 }) {
-  const client = useQueryClient();
   // Done is made from the tags the sheet opened with: one made in another window since refuses it, and Done again is
   // made from the tags as the refusal found them, with what was switched here over them.
   const [opened, refused] = useVersionRead(version);
@@ -82,7 +85,7 @@ export function TagPicker({
     setBusy(true);
     setFailure(null);
     try {
-      const creating = createTag(client, trimmed);
+      const creating = createTag(editor, trimmed);
       making.current = creating.catch(() => null);
       const tag = await creating;
       madeSoFar.current = [...madeSoFar.current, tag];
@@ -106,7 +109,7 @@ export function TagPicker({
     setFailure(null);
     try {
       await setDocumentTags(
-        client,
+        editor,
         volumeId,
         documentId,
         shown.filter((tag) => selected.has(tag.id)).map((tag) => tag.id),
@@ -121,7 +124,7 @@ export function TagPicker({
       // The switches then stand as the document's tags now do, with what was switched on or off here over them, so that
       // Done again keeps what another window added or took away of the rest.
       if (changedRecordOf(error)) {
-        const now = await client.fetchQuery({ ...documentTagsQuery(volumeId, documentId), staleTime: 0 }).catch(() => undefined);
+        const now = await editor.fetchQuery({ ...documentTagsQuery(volumeId, documentId), staleTime: 0 }).catch(() => undefined);
         if (now) {
           setSelected((chosen) => {
             const next = new Set(now.items.map((tag) => tag.id));
@@ -143,7 +146,7 @@ export function TagPicker({
     await making.current;
     for (const tag of madeSoFar.current) {
       try {
-        await deleteTag(client, tag.id);
+        await deleteTag(editor, tag.id);
       } catch {
         // One that cannot be deleted stays in Settings ▸ Tags, where it can be.
       }
@@ -176,7 +179,7 @@ export function TagPicker({
           {copy.tagPicker.add}
         </HeldButton>
       </form>
-      <h3>{copy.tagPicker.yourTags}</h3>
+      <h3>{whose(copy.tagPicker.yourTags, copy.spaces.teams.tags)}</h3>
       {all.isError && !all.data ? (
         <p className="error" role="alert">
           {errorMessage(all.error)}

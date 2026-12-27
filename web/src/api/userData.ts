@@ -9,7 +9,8 @@ import { queryOptions, type QueryClient } from '@tanstack/react-query';
 import { counted } from './changes';
 import { ApiError, getFile, getJSON, sendFile, sendJSON } from './client';
 import { formEncode } from './form';
-import { fromVersion, versionToSend } from './recordVersions';
+import { fromVersion, noteNamed, versionToSend } from './recordVersions';
+import { type AnyonesPath, type EditorClient, type ManagerClient, isManagersAlone } from './roles';
 import { rememberSignedIn } from '../shell/recordChanged';
 import { filterFields, type SearchState } from '../search/searchState';
 import type {
@@ -110,26 +111,38 @@ export async function withToken<T>(client: QueryClient, send: (token: string) =>
   }
 }
 
+type Method = 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+
 /**
  * Sends a change with the user's token, and once more with a new one if the server no longer knows it; with `version`,
- * the version of the record the page read, which the server holds the change to (S38d).
+ * the version of the record the page read, which the server holds the change to (S38d). A change to the space's research takes
+ * the client of a reader who may make one (S39c, api/roles.ts), and any reader's client sends only what is any reader's to.
  */
-export async function change<T>(
-  client: QueryClient,
-  method: 'POST' | 'PUT' | 'PATCH' | 'DELETE',
-  path: string,
-  body?: unknown,
-  version?: number,
-) {
-  return counted(() => withToken(client, (token) => sendJSON<T>(method, path, token, body, version)));
+export function change<T>(client: EditorClient, method: Method, path: string, body?: unknown, version?: number): Promise<T | null>;
+export function change<T>(client: QueryClient, method: Method, path: AnyonesPath, body?: unknown, version?: number): Promise<T | null>;
+export async function change<T>(client: QueryClient, method: Method, path: string, body?: unknown, version?: number) {
+  if (import.meta.env.DEV && isManagersAlone(method, path)) throw new Error(`${method} ${path} is a manager's alone: send it with runTeam.`);
+  try {
+    return await counted(() => withToken(client, (token) => sendJSON<T>(method, path, token, body, version)));
+  } catch (error) {
+    noteNamed(error, version);
+    throw error;
+  }
+}
+
+/** Sends a change to the team itself, its members or all it holds, which its managers alone may make (S39c). */
+export async function runTeam<T>(client: ManagerClient, method: Method, path: string, body?: unknown) {
+  return counted(() => withToken(client, (token) => sendJSON<T>(method, path, token, body)));
 }
 
 /** Sends what the page notes for the reader as they work, as a visit for their trail: a refusal keeps no one on the page (S39a). */
-export async function noteForReader<T>(client: QueryClient, path: string, body?: unknown) {
+export async function noteForReader<T>(client: QueryClient, path: AnyonesPath, body?: unknown) {
   return counted(() => withToken(client, (token) => sendJSON<T>('POST', path, token, body)), false);
 }
 
 /** Sends a question as a change is sent, which changes nothing of the reader's: the way to another space waits for none (S39a). */
+export function ask<T>(client: EditorClient, path: string, body?: unknown): Promise<T | null>;
+export function ask<T>(client: QueryClient, path: AnyonesPath, body?: unknown): Promise<T | null>;
 export async function ask<T>(client: QueryClient, path: string, body?: unknown) {
   return withToken(client, (token) => sendJSON<T>('POST', path, token, body));
 }
@@ -161,7 +174,7 @@ export async function setDisplayName(client: QueryClient, displayName: string): 
   return me;
 }
 
-export async function createTag(client: QueryClient, name: string): Promise<UserTag> {
+export async function createTag(client: EditorClient, name: string): Promise<UserTag> {
   const tag = (await change<UserTag>(client, 'POST', '/api/v1/me/tags', { name }))!;
   void client.invalidateQueries({ queryKey: ['tags'] });
   void client.invalidateQueries({ queryKey: ['searchTags'] });
@@ -183,7 +196,7 @@ async function refreshedOnChange<T>(work: Promise<T>, refresh: () => unknown): P
 }
 
 /** A tag renamed, from `version`, the tag's version the page read, where it holds one. */
-export async function renameTag(client: QueryClient, id: string, name: string, version?: number): Promise<UserTag> {
+export async function renameTag(client: EditorClient, id: string, name: string, version?: number): Promise<UserTag> {
   const tag = await refreshedOnChange(
     fromVersion('tag', id, version, async (sent) => (await change<UserTag>(client, 'PATCH', `/api/v1/me/tags/${segment(id)}`, { name }, sent))!, (made) => made.version?.number),
     () => tagsChanged(client),
@@ -193,7 +206,7 @@ export async function renameTag(client: QueryClient, id: string, name: string, v
 }
 
 /** Deletes a tag, and with it its assignments and its id in every note and project. */
-export async function deleteTag(client: QueryClient, id: string, version?: number): Promise<void> {
+export async function deleteTag(client: EditorClient, id: string, version?: number): Promise<void> {
   await refreshedOnChange(change(client, 'DELETE', `/api/v1/me/tags/${segment(id)}`, undefined, versionToSend('tag', id, version)), () =>
     tagsChanged(client),
   );
@@ -201,7 +214,7 @@ export async function deleteTag(client: QueryClient, id: string, version?: numbe
 }
 
 /** Merges a tag into another, which takes its documents, notes, projects and saved searches; answers the other. */
-export async function mergeTag(client: QueryClient, id: string, into: string, version?: number): Promise<UserTag> {
+export async function mergeTag(client: EditorClient, id: string, into: string, version?: number): Promise<UserTag> {
   const tag = (await refreshedOnChange(
     change<UserTag>(client, 'POST', `/api/v1/me/tags/${segment(id)}/merge`, { into }, versionToSend('tag', id, version)),
     () => tagsChanged(client),
@@ -213,7 +226,7 @@ export async function mergeTag(client: QueryClient, id: string, into: string, ve
 }
 
 /** The tag picker's Done: the document carries exactly these tags, from `version`, the set's version the picker read. */
-export async function setDocumentTags(client: QueryClient, volumeId: string, documentId: string, tagIds: string[], version?: number) {
+export async function setDocumentTags(client: EditorClient, volumeId: string, documentId: string, tagIds: string[], version?: number) {
   const query = documentTagsQuery(volumeId, documentId).queryKey;
   const key = `${volumeId}/${documentId}`;
   const tags = await refreshedOnChange(
@@ -226,7 +239,7 @@ export async function setDocumentTags(client: QueryClient, volumeId: string, doc
 }
 
 /** The Research rail's ×: one tag off the document. */
-export async function removeDocumentTag(client: QueryClient, volumeId: string, documentId: string, tagId: string, version?: number) {
+export async function removeDocumentTag(client: EditorClient, volumeId: string, documentId: string, tagId: string, version?: number) {
   const query = documentTagsQuery(volumeId, documentId).queryKey;
   const path = `${documentTagsPath(volumeId, documentId)}/${segment(tagId)}`;
   const tags = await refreshedOnChange(
@@ -265,7 +278,7 @@ function highlightsChanged(client: QueryClient, volumeId: string, documentId: st
  * reader does.
  */
 export async function createHighlight(
-  client: QueryClient,
+  client: EditorClient,
   volumeId: string,
   documentId: string,
   highlight: { startOffset: number; endOffset: number; colorTag: HighlightColor; renderingVersion: string },
@@ -279,7 +292,7 @@ export async function createHighlight(
 const gone = (error: unknown) => error instanceof ApiError && error.code === 'HIGHLIGHT_NOT_FOUND';
 
 /** Another colour for a highlight, keeping its text, offsets and rendering version, from the record's version the page read. */
-export async function recolorHighlight(client: QueryClient, highlight: Highlight, colorTag: HighlightColor): Promise<Highlight> {
+export async function recolorHighlight(client: EditorClient, highlight: Highlight, colorTag: HighlightColor): Promise<Highlight> {
   try {
     const path = `/api/v1/me/highlights/${segment(highlight.id)}`;
     const recoloured = await fromVersion(
@@ -299,7 +312,7 @@ export async function recolorHighlight(client: QueryClient, highlight: Highlight
 }
 
 /** Removes a highlight, as the app's Remove Highlight does; one already removed elsewhere is removed. */
-export async function deleteHighlight(client: QueryClient, highlight: Highlight): Promise<void> {
+export async function deleteHighlight(client: EditorClient, highlight: Highlight): Promise<void> {
   try {
     const sent = versionToSend('highlight', highlight.id, highlight.version?.number);
     await change(client, 'DELETE', `/api/v1/me/highlights/${segment(highlight.id)}`, undefined, sent);
@@ -387,7 +400,7 @@ async function notesChanged(client: QueryClient, volumeId: string, documentId: s
 }
 
 /** A new note on a document; a highlight it names takes it as its note, as the app's link does. */
-export async function createNote(client: QueryClient, volumeId: string, documentId: string, note: NewNote): Promise<Note> {
+export async function createNote(client: EditorClient, volumeId: string, documentId: string, note: NewNote): Promise<Note> {
   const made = (await change<Note>(client, 'POST', documentNotesPath(volumeId, documentId), note))!;
   client.setQueryData(noteQuery(made.id).queryKey, made);
   if (note.linkedHighlightId) void client.invalidateQueries({ queryKey: documentHighlightsQuery(volumeId, documentId).queryKey });
@@ -401,7 +414,7 @@ export async function createNote(client: QueryClient, volumeId: string, document
  * the refusal is said.
  */
 export async function updateNote(
-  client: QueryClient,
+  client: EditorClient,
   note: Pick<NoteSummary, 'id' | 'volumeId' | 'documentId'>,
   changes: NoteChanges,
   version?: number,
@@ -426,7 +439,7 @@ export async function updateNote(
 }
 
 /** Deletes a note, as the app's editor and All Notes do, from `version`; one already deleted elsewhere is deleted. */
-export async function deleteNote(client: QueryClient, note: Pick<NoteSummary, 'id' | 'volumeId' | 'documentId'>, version?: number): Promise<void> {
+export async function deleteNote(client: EditorClient, note: Pick<NoteSummary, 'id' | 'volumeId' | 'documentId'>, version?: number): Promise<void> {
   try {
     await change(client, 'DELETE', `/api/v1/me/notes/${segment(note.id)}`, undefined, versionToSend('note', note.id, version));
   } catch (error) {
@@ -473,14 +486,14 @@ function summariesChanged(client: QueryClient, volumeId: string, documentId: str
 }
 
 /** A summary the researcher writes of a document, the web's own: the app writes none by hand. */
-export async function createSummary(client: QueryClient, volumeId: string, documentId: string, responseText: string): Promise<Summary> {
+export async function createSummary(client: EditorClient, volumeId: string, documentId: string, responseText: string): Promise<Summary> {
   const made = (await change<Summary>(client, 'POST', documentSummariesPath(volumeId, documentId), { responseText }))!;
   await summariesChanged(client, volumeId, documentId);
   return made;
 }
 
 /** The researcher's own summary, its whole text replaced, from the summary's version the page read (S38d). */
-export async function updateSummary(client: QueryClient, summary: Summary, responseText: string): Promise<Summary> {
+export async function updateSummary(client: EditorClient, summary: Summary, responseText: string): Promise<Summary> {
   try {
     const path = `/api/v1/me/summaries/${segment(summary.id)}`;
     const saved = await fromVersion(
@@ -499,7 +512,7 @@ export async function updateSummary(client: QueryClient, summary: Summary, respo
 }
 
 /** Deletes the researcher's own summary; one already deleted elsewhere is deleted. */
-export async function deleteSummary(client: QueryClient, summary: Summary): Promise<void> {
+export async function deleteSummary(client: EditorClient, summary: Summary): Promise<void> {
   try {
     const sent = versionToSend('summary', summary.id, summary.version?.number);
     await change(client, 'DELETE', `/api/v1/me/summaries/${segment(summary.id)}`, undefined, sent);
@@ -550,7 +563,7 @@ export const projectsQuery = queryOptions({
  * Sends a Mac JSON export to be imported, as it is, with the user's token, and once more with a new
  * one if the server no longer knows it. Answers the import's status: queued, or already running.
  */
-export function startImport(client: QueryClient, file: Blob): Promise<ImportStatus> {
+export function startImport(client: ManagerClient, file: Blob): Promise<ImportStatus> {
   return counted(() => withToken(client, (token) => sendFile<ImportStatus>('/api/v1/me/import', token, file, 'application/json')));
 }
 

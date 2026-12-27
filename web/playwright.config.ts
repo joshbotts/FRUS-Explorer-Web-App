@@ -52,8 +52,8 @@ const naming = !!process.env.FRUS_E2E_NAMES;
 // from its sources and the plan's packet opened and saved.
 const visits = /visits\.spec\.ts$/;
 const planning = !!process.env.FRUS_E2E_VISITS;
-// The cast (PLAN's S38c): its spec, the spaces' (S39a) and the teams' notes' (S40a), on the smoke test's server with accounts,
-// once the smoke test has made the cast and its two teams.
+// The cast (PLAN's S38c): its spec, the spaces' (S39a), the teams' notes' (S40a) and the roles' (S39c, roles-in-spaces.spec.ts),
+// on the smoke test's server with accounts, once the smoke test has made the cast and its two teams.
 const teams = /(?:spaces|team-notes|teams)\.spec\.ts$/;
 const teaming = !!process.env.FRUS_E2E_TEAMS;
 

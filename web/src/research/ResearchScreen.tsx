@@ -18,12 +18,14 @@ import { copy } from '../copy';
 import { ReviewSheet } from '../reader/ReviewSheet';
 import { handBack } from '../shell/focus';
 import { useHeadingReady } from '../shell/headingFocus';
+import { whose } from '../shell/space';
 import { useNow } from '../shell/useNow';
 import { useDocumentTitle } from '../shell/useDocumentTitle';
 import { timeSince } from './notesRules';
 import { emptyDescription, groupKey, hasFooter, listTitle, moreHighlights, parseGroup, type ResearchGroup, sameGroup } from './researchRules';
 
 const route = getRouteApi('/research');
+const loadingResearch = whose(copy.researchPage.loading, copy.spaces.teams.loadingResearch);
 
 export interface ResearchSearch {
   /** The category shown, by its key; absent for the page's first, All Research Documents. */
@@ -139,7 +141,7 @@ export function ResearchScreen() {
               {errorMessage(page.error)}
             </p>
           ) : !page.data ? (
-            <p role="status">{copy.researchPage.loading}</p>
+            <p role="status">{loadingResearch}</p>
           ) : (
             // The Mac's split shows All Research Documents until another is chosen; the iPhone's stack
             // has none chosen until one is.
@@ -163,7 +165,7 @@ export function ResearchScreen() {
             {copy.researchPage.categories}
           </Link>
           <h2 id={listId} ref={listHeading} tabIndex={-1}>
-            {title ?? copy.researchPage.loading}
+            {title ?? loadingResearch}
           </h2>
           {/* Another category is another list, with no review open over it. */}
           <DocumentList key={shownKey} group={shown} documents={documents} now={now} heading={listId} />
@@ -222,7 +224,7 @@ function Categories({
           <Link to="/visits" className="research-category">
             <span className="research-category-name">{copy.visits.title}</span>
             <span className="visually-hidden">, </span>
-            <span className="research-category-detail">{copy.visits.caption}</span>
+            <span className="research-category-detail">{whose(copy.visits.caption, copy.spaces.teams.visitsCaption)}</span>
           </Link>
         </li>
       </ul>
@@ -324,7 +326,7 @@ function DocumentList({
   if (!documents.data) {
     return (
       <>
-        <p role="status">{copy.researchPage.loading}</p>
+        <p role="status">{loadingResearch}</p>
         {sheet}
       </>
     );

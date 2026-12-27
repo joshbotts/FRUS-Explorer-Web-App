@@ -89,6 +89,25 @@ export async function makeTeam(browser: Browser, baseURL: string | undefined, na
   return id;
 }
 
+/** Another person of a spec's own, who has an account like the cast's, made by Erin where the server has none of the name. */
+export async function makePerson(browser: Browser, baseURL: string | undefined, name: string): Promise<void> {
+  await as(browser, baseURL, 'erin', async (page) => {
+    const { users } = (await (await page.request.get('api/v1/admin/users')).json()) as { users: { id: string }[] };
+    if (users.some(({ id }) => id === name)) return;
+    const made = await change(page, 'POST', 'api/v1/admin/users', { name, role: 'reader', password });
+    expect(made.status(), await made.text()).toBe(201);
+  });
+}
+
+/** Gives `member` the role in the team `id`, or takes them out of it with none, as Maren, who manages it. */
+export async function setRole(browser: Browser, baseURL: string | undefined, id: string, member: string, role: 'viewer' | 'editor' | 'manager' | null): Promise<void> {
+  await as(browser, baseURL, 'maren', async (page) => {
+    const members = `api/v1/spaces/${id}/members`;
+    const answer = role === null ? await change(page, 'DELETE', `${members}/${member}`) : await change(page, 'POST', members, { member, role });
+    expect(answer.ok(), await answer.text()).toBe(true);
+  });
+}
+
 /** Deletes the team `id` with all it holds, as Erin, an admin, may. */
 export async function deleteTeam(browser: Browser, baseURL: string | undefined, id: string): Promise<void> {
   await as(browser, baseURL, 'erin', async (page) => {

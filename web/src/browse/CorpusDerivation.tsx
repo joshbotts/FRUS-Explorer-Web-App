@@ -5,9 +5,9 @@
 // filled in and its message the server's, or the kit's refusal said in its place, and after it what the save did. The
 // server's kit makes the corpus (`WorkingCorpusDerivation`): this asks it what it would make, and to save it, and the
 // corpora it was made from stay as they were.
-import { useQueryClient } from '@tanstack/react-query';
 import { useId, useLayoutEffect, useRef, useState } from 'react';
-import { ApiError, errorMessage } from '../api/client';
+import { errorMessage, failureMessage } from '../api/client';
+import type { EditorClient } from '../api/roles';
 import { type CorpusDerivation, type CorpusDerivationRequest, previewDerivation, saveDerivedCorpus, type WorkingCorpus } from '../api/searchSets';
 import { copy } from '../copy';
 import { corpusName } from '../search/WorkingCorpora';
@@ -123,24 +123,23 @@ interface Asking {
  * Asks the server's kit what a derivation would make and, for a corpus, the save's one question; says the kit's refusal,
  * or what the save did, in the screen's line (`WorkingCorpusActionsModifier.derive`, the app's toast). Choosing ends as
  * the action is asked for, as the app's ends it before its question, and the keyboard goes back to Select as the
- * question closes.
+ * question closes. A viewer of a team, who saves none, asks for none.
  */
-export function useDerivation(choosing: ReturnType<typeof useChoosing>) {
-  const client = useQueryClient();
+export function useDerivation(editor: EditorClient | null, choosing: ReturnType<typeof useChoosing>) {
   const [asking, setAsking] = useState<Asking | null>(null);
   const [outcome, setOutcome] = useState('');
   const [failure, setFailure] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   async function derive(request: CorpusDerivationRequest) {
-    if (busy) return;
+    if (busy || !editor) return;
     setBusy(true);
     // Emptied first, so that a second action's line, the same words, is said again.
     setOutcome('');
     setFailure(null);
     choosing.end();
     try {
-      const derivation = await previewDerivation(client, request);
+      const derivation = await previewDerivation(editor, request);
       if (derivation.refusal !== undefined) setOutcome(derivation.refusal);
       else setAsking({ request, derivation });
     } catch (error) {
@@ -161,8 +160,9 @@ export function useDerivation(choosing: ReturnType<typeof useChoosing>) {
           {failure}
         </p>
       )}
-      {asking && (
+      {asking && editor && (
         <SaveDerivedDialog
+          editor={editor}
           asking={asking}
           onSaved={(line) => setOutcome(line)}
           onClose={() => {
@@ -181,8 +181,17 @@ export function useDerivation(choosing: ReturnType<typeof useChoosing>) {
  * of it the server has indexed, its name by rule in the field, Cancel and Save. A name left empty is the name by rule,
  * as the app's save takes it.
  */
-function SaveDerivedDialog({ asking, onSaved, onClose }: { asking: Asking; onSaved: (line: string) => void; onClose: () => void }) {
-  const client = useQueryClient();
+function SaveDerivedDialog({
+  editor,
+  asking,
+  onSaved,
+  onClose,
+}: {
+  editor: EditorClient;
+  asking: Asking;
+  onSaved: (line: string) => void;
+  onClose: () => void;
+}) {
   const headingId = useId();
   const messageId = useId();
   const fieldId = useId();
@@ -202,13 +211,13 @@ function SaveDerivedDialog({ asking, onSaved, onClose }: { asking: Asking; onSav
     setFailure(null);
     try {
       // A field left empty takes the name the question showed, as the app's sheet saves its capture's own.
-      const corpus = await saveDerivedCorpus(client, asking.request, name.trim() === '' ? (asking.derivation.name ?? '') : name);
+      const corpus = await saveDerivedCorpus(editor, asking.request, name.trim() === '' ? (asking.derivation.name ?? '') : name);
       onSaved(words.saved(corpus.name));
       closeAtOnce(close);
     } catch (error) {
       setBusy(false);
       // The kit's refusal where what it was made from has changed since the question, and otherwise the app's words.
-      setFailure(error instanceof ApiError && error.code === 'DERIVATION_REFUSED' ? error.message : words.saveFailed);
+      setFailure(failureMessage(error, words.saveFailed, 'DERIVATION_REFUSED'));
     }
   }
 

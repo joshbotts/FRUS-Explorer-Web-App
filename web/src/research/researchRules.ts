@@ -7,6 +7,7 @@
 import type { HighlightColor } from '../api/types';
 import { highlightColors } from '../api/types';
 import { copy } from '../copy';
+import { whose } from '../shell/space';
 
 /** A category whose documents the page lists, or Changed by an update, which waits for phase 3. */
 export type ResearchGroup =
@@ -77,9 +78,9 @@ export function listTitle(group: ResearchGroup, name: string | undefined): strin
 export function emptyDescription(group: ResearchGroup): string {
   switch (group.kind) {
     case 'allAnnotated':
-      return copy.researchPage.emptyAllAnnotated;
+      return whose(copy.researchPage.emptyAllAnnotated, copy.spaces.teams.noneAnnotated);
     case 'hasNotes':
-      return copy.researchPage.emptyHasNotes;
+      return whose(copy.researchPage.emptyHasNotes, copy.spaces.teams.noneWithNotes);
     case 'tag':
       return copy.researchPage.emptyTag;
     case 'collection':
@@ -87,7 +88,7 @@ export function emptyDescription(group: ResearchGroup): string {
     case 'highlightColor':
       return copy.researchPage.emptyHighlight;
     case 'updated':
-      return copy.researchPage.emptyUpdated;
+      return whose(copy.researchPage.emptyUpdated, copy.spaces.teams.noneUpdated);
   }
 }
 

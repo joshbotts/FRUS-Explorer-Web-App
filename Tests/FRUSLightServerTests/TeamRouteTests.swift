@@ -1,6 +1,7 @@
 // Teams through the router (PLAN's S38b): no request, sign-in, account or route of Administration ▸ Users acts as a
 // team or on one; Administration ▸ Teams makes a team with its first manager, a person the server holds or, behind a
-// proxy, one it makes, renames it, counts what it holds and deletes it, and a server with no sign-in has none; a person
+// proxy, one it makes, names another (S39c), renames it, counts what it holds and deletes it, and a server with no sign-in
+// has none; a person
 // sets the name they show, which their next request carries; a team's projects get leads with everyone's; and a corrected
 // document waits for the team's review while someone can make it.
 
@@ -135,6 +136,51 @@ import Testing
         }
     }
 
+    /// An admin, in no team, names another manager of one (PLAN's S39c), a member given the role or someone who joins with
+    /// it, beside those it has, as when none of them can act: who can then take out the one who can't. A name of no
+    /// account, a team's and an id of no team are refused, and no one is made.
+    @Test func anAdminNamesAnotherManager() async throws {
+        let fixture = try await LocalAccountTests.fixture()
+        defer { withExtendedLifetime(fixture) {} }
+        try await fixture.app.test(.router) { client in
+            var alice = AccountBrowser(client: client)
+            try await alice.signIn("alice", Self.password)
+            let made = try decode(AdminTeam.self, try await alice.send(.post, "/api/v1/admin/teams", #"{"name":"Cuba Desk","manager":"alice"}"#))
+            let path = "/api/v1/admin/teams/\(made.id)/managers"
+            // alice, the team's one manager, steps out of it once bob is one: an admin alone, with no role in the team.
+            let named = try await alice.send(.post, path, #"{"manager":" bob "}"#)
+            #expect(named.status == .ok && named.headers[.cacheControl] == "no-store", "\(String(buffer: named.body))")
+            #expect(try decode(AdminTeam.self, named).members == [AdminTeamMember(id: "alice", displayName: "Alice Liddell", role: "manager"),
+                                                                  AdminTeamMember(id: "bob", displayName: "bob", role: "manager")])
+            #expect(try await alice.send(.post, "/api/v1/spaces/\(made.id)/leave").status == .noContent)
+
+            // bob is disabled, so no one can act for the team; owner, a member who could only read it, is made a manager, and
+            // can act for it once they have a password too. The list says who can't sign in.
+            func listed(_ answer: TestResponse) throws -> [String] {
+                try decode(AdminTeam.self, answer).members.map { "\($0.id) \($0.role)\($0.cannotSignIn == true ? ", can't sign in" : "")" }
+            }
+            #expect(try await alice.send(.patch, "/api/v1/admin/users/bob", #"{"disabled":true}"#).status == .ok)
+            try fixture.store.setMember("owner", role: .viewer, in: made.id, makingPerson: false, at: Self.now)
+            #expect(try listed(try await alice.send(.post, path, #"{"manager":"owner"}"#)) == ["bob manager, can't sign in", "owner manager, can't sign in"])
+            try fixture.store.setPasswordHash("h", of: "owner")
+            #expect(try listed(try await alice.send(.post, path, #"{"manager":"owner"}"#)) == ["bob manager, can't sign in", "owner manager"])
+            try fixture.store.removeMember("bob", from: made.id)
+
+            for (body, said) in [(#"{"manager":"grace"}"#, "There is no account named grace: make it in Administration ▸ Users first."),
+                                 (#"{"manager":"\#(made.id)"}"#, "the form of a team's id"), (#"{"manager":" "}"#, "A name cannot be empty.")] {
+                let refused = try await alice.send(.post, path, body)
+                #expect(refused.status == .badRequest && problemCode(refused) == "INVALID_FIELD", "\(body)")
+                #expect(try decode(APIProblem.Body.self, refused).detail.contains(said), "\(body): \(String(buffer: refused.body))")
+            }
+            #expect(problemCode(try await alice.send(.post, path, #"{"manager":"bob","role":"viewer"}"#)) == "UNKNOWN_FIELD")
+            for team in [Self.unused, "bob"] {
+                let absent = try await alice.send(.post, "/api/v1/admin/teams/\(team)/managers", #"{"manager":"bob"}"#)
+                #expect(absent.status == .notFound && problemCode(absent) == "TEAM_NOT_FOUND", "\(team)")
+            }
+            #expect(try fixture.store.team(made.id)?.members.map(\.id) == ["owner"] && fixture.store.user("grace") == nil)
+        }
+    }
+
     /// Behind a proxy, a first manager the server doesn't hold yet is made a user, as their first sign-in would make
     /// them, and signs in to find themselves the manager; with no sign-in there is no team to make.
     @Test func behindAProxyAFirstManagerIsMadeAndWithNoSignInThereAreNoTeams() async throws {
@@ -152,6 +198,10 @@ import Testing
             #expect(try fixture.store.role(of: "grace@example.org", in: team.id) == .manager)
             #expect(problemCode(try await root.send(.post, "/api/v1/admin/teams", #"{"name":"Berlin Desk","manager":"\#(Self.unused)"}"#))
                     == "INVALID_FIELD", "a name of a team's id's form is no one to make")
+            // And another manager, who hasn't signed in yet either (S39c).
+            let another = try await root.send(.post, "/api/v1/admin/teams/\(team.id)/managers", #"{"manager":"ada@example.org"}"#)
+            #expect(try decode(AdminTeam.self, another).members.map { "\($0.id) \($0.role)" } == ["ada@example.org manager", "grace@example.org manager"])
+            #expect(try fixture.store.account("ada@example.org")?.role == .reader)
         }
 
         let none = try await UserDataFixture()

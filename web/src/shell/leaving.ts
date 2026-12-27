@@ -9,9 +9,10 @@
 import type { Query, QueryClient } from '@tanstack/react-query';
 import { useEffect, useEffectEvent } from 'react';
 import { forgetTheTab, isSignedOut, sessionQuery, signings } from '../api/auth';
-import { request } from '../api/base';
+import { pageSpace, request } from '../api/base';
 import { begunSoFar, everythingAnswered, noteGoing, nothingUnderWay, onRefused, onTaken, refusals } from '../api/changes';
 import { ApiError } from '../api/client';
+import { type SpacesAnswer, spacesPath, spacesQuery, teamsIn } from '../api/spaces';
 import type { AuthSession, Me } from '../api/types';
 import { meQuery } from '../api/userData';
 import { dropMemories, keepMemories } from './tabMemory';
@@ -22,8 +23,8 @@ const fields = new Set<{ send: () => void; refused: () => boolean }>();
 /**
  * For a field that saves what is typed in it, a moment after the typing stops or as the field is left: `send`, which sends what
  * waits, if anything does, is called as the field leaves the page, its row deleted or its screen left, and as the page itself is
- * left; and `refused` says, from when the field is told, whether it holds words the server refused, which the way to another
- * space stays for.
+ * left; and `refused` says, from when the field is told, whether it holds words that no change on its way takes, since the server
+ * refused them or they are still to be sent, which the way to another space stays for.
  */
 export function useSentOnLeaving(send: () => void, refused: () => boolean): void {
   const sendNow = useEffectEvent(send);
@@ -47,7 +48,7 @@ export function dialogOpen(): boolean {
   return document.querySelector('dialog[open]') !== null;
 }
 
-/** Whether the page itself holds what the reader has yet to finish: words in a field that the server refused, or a dialog. */
+/** Whether the page itself holds what the reader has yet to finish: words in a field that no change on its way takes, or a dialog. */
 export function unfinishedHere(): boolean {
   return dialogOpen() || [...fields].some((field) => field.refused());
 }
@@ -88,6 +89,20 @@ async function whoReads(): Promise<{ session: AuthSession; me: Me } | null | Unt
   if (session.auth === 'local' && !session.signedIn) return null;
   const me = await answerOf<Me>('/api/v1/me');
   return me === null || typeof me === 'string' ? me : { session, me };
+}
+
+/**
+ * Has a team's page know, before any of it is drawn, whether its reader is still in the team, and in what role (S39c). A server
+ * that can't say leaves that to the page's own queries; and an answer from before the page has `goneAgain` may be older than what
+ * it has by now.
+ */
+async function askWhichTeams(client: QueryClient, goneAgain: () => boolean): Promise<void> {
+  if (pageSpace === null) return;
+  const answer = await answerOf<SpacesAnswer>(spacesPath);
+  if (goneAgain() || answer === null || typeof answer === 'string') return;
+  client.setQueryData(spacesQuery.queryKey, teamsIn(answer));
+  // By the end of which they are the team's no longer, or are as they were.
+  await screensTold();
 }
 
 /** Draws the page and any dialog on it, or nothing of them, with the focus, the scroll and what is written on it kept. */
@@ -137,10 +152,11 @@ async function dropOfTeams(client: QueryClient): Promise<void> {
  * A page the browser kept whole as it was left, and brings back by Back or Forward, holds what it did then, and someone may
  * have signed out since in another space's, or someone else signed in. So it was left undrawn. Once the same person is known to
  * be reading, everything on it is read again but what never goes out of date, as a pass over the index that the reader asked
- * for, and it is drawn once what it shows of their teams' is there (`readOfTeams`); for anyone else, or no one, it is loaded
- * anew, since nothing on it is theirs, nor is what the tab keeps, which a sign-out in another tab leaves there. A server that
- * can't say leaves it as it was, but without what it showed of their teams' (`dropOfTeams`), and so does one that hasn't said, or
- * hasn't given that, in some seconds; and the page goes on asking who is reading until it is told, or told that it won't be.
+ * for, and it is drawn once what it shows of their teams' is there (`readOfTeams`), and a team's page once it is known whether
+ * they are in the team (`askWhichTeams`); for anyone else, or no one, it is loaded anew, since nothing on it is theirs, nor is
+ * what the tab keeps, which a sign-out in another tab leaves there. A server that can't say leaves it as it was, but without what
+ * it showed of their teams' (`dropOfTeams`), and so does one that hasn't said, or hasn't given that, in some seconds; and the page
+ * goes on asking who is reading until it is told, or told that it won't be.
  */
 async function broughtBack(client: QueryClient): Promise<void> {
   const [time, signed] = [timesGone, signings()];
@@ -166,7 +182,7 @@ async function broughtBack(client: QueryClient): Promise<void> {
   if (now !== null && typeof now !== 'string' && now.me.userId === before && !goneAgain() && !signedSince()) {
     client.setQueryData(sessionQuery.queryKey, now.session);
     client.setQueryData(meQuery.queryKey, now.me);
-    const theirs = readOfTeams(client);
+    const theirs = Promise.all([askWhichTeams(client, goneAgain), readOfTeams(client)]);
     // The rest at once too, though it isn't waited for.
     void client.invalidateQueries({ predicate: (query) => (query.options as { staleTime?: unknown }).staleTime !== Infinity && !ofTeams(query) });
     await theirs;

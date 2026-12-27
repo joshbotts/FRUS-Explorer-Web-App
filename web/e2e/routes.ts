@@ -1,6 +1,6 @@
 // Every route of the app, each as a reader finds it, with research of the test's own where a route shows research: for the
-// accessibility sweep (PLAN's S36c), and for the walk of a team's space (S39a), where each is the team's. A new route has a
-// line here.
+// accessibility sweep (PLAN's S36c), and for the walks of a team's space, where each is the team's, by an editor (S39a) and by a
+// viewer (S39c). A new route has a line here.
 import type { Page } from '@playwright/test';
 import { expect } from './fixtures';
 import { lists } from './leftovers';
@@ -148,3 +148,6 @@ export const routes: [string, (made: Made) => string][] = [
   ['/admin/backups', () => 'admin/backups'],
   ['/admin/keys', () => 'admin/keys'],
 ];
+
+/** And those a team's space has, its own among them (S39c), which leads elsewhere from one's own. */
+export const teamRoutes: typeof routes = [...routes, ['/settings/members', () => 'settings/members']];

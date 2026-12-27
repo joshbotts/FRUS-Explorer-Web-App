@@ -9,7 +9,8 @@
 // old one; Duplicate; Create Static Snapshot for a smart collection, which opens the snapshot (S18f); and
 // Delete…, the web's own button for the menu's Delete, which asks the app's question first. The menu's
 // Word Cloud waits for the web's word cloud (PLAN's S24i). A failed import or snapshot says why under
-// the app's alert's title, the web's own place for it.
+// the app's alert's title, the web's own place for it. A viewer of a team (S39c) opens and exports them, and makes and
+// changes none.
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { useEffect, useEffectEvent, useId, useRef, useState } from 'react';
@@ -26,6 +27,7 @@ import {
   snapshotCollection,
   type CollectionListItem,
 } from '../api/collections';
+import type { EditorClient } from '../api/roles';
 import { projectsQuery } from '../api/userData';
 import { shortDate } from '../browse/CorporaScreen';
 import { copy } from '../copy';
@@ -37,6 +39,8 @@ import { closeAtOnce, Modal } from '../shell/Modal';
 import { useNotePage } from '../shell/notePage';
 import { useActiveProjectId } from '../shell/ProjectPicker';
 import { useVersionRead } from '../shell/recordChanged';
+import { useEditorClient } from '../shell/role';
+import { whose } from '../shell/space';
 import { useDocumentTitle } from '../shell/useDocumentTitle';
 import { CollectionExportSheet } from './CollectionExportSheet';
 import { hiddenCollectionCount, managerDefaultShowAllCollections, visibleCollections } from './collectionRules';
@@ -50,6 +54,7 @@ export function collectionCaption(collection: CollectionListItem): string {
 
 export function CollectionsScreen() {
   const client = useQueryClient();
+  const editor = useEditorClient();
   const navigate = useNavigate();
   const notePage = useNotePage();
   const collections = useQuery(collectionsQuery);
@@ -107,10 +112,10 @@ export function CollectionsScreen() {
     }
   }
 
-  async function duplicate(collection: CollectionListItem) {
+  async function duplicate(editor: EditorClient, collection: CollectionListItem) {
     setFailure(null);
     try {
-      const made = await duplicateCollection(client, collection.id);
+      const made = await duplicateCollection(editor, collection.id);
       announce(copy.said.duplicated(made.name || copy.collectionEditor.untitled));
     } catch (error) {
       setFailure(errorMessage(error));
@@ -118,13 +123,13 @@ export function CollectionsScreen() {
   }
 
   /** `importCollection(from:)`: the file chosen made a collection, whose editor then opens, if the reader is still here. */
-  async function importFile(file: File) {
+  async function importFile(editor: EditorClient, file: File) {
     if (busy) return;
     setBusy('import');
     setFailure(null);
     const onPage = notePage();
     try {
-      const made = await importCollectionFile(client, file);
+      const made = await importCollectionFile(editor, file);
       if (onPage()) void navigate({ to: '/collections/$collectionId', params: { collectionId: made.id } });
     } catch (error) {
       setFailure(`${copy.collections.importFailedTitle}: ${errorMessage(error)}`);
@@ -134,13 +139,13 @@ export function CollectionsScreen() {
   }
 
   /** `snapshotSmartCollection(_:)`: the smart collection's results made a collection, whose editor opens in the same way. */
-  async function snapshot(collection: CollectionListItem) {
+  async function snapshot(editor: EditorClient, collection: CollectionListItem) {
     if (busy) return;
     setBusy(collection.id);
     setFailure(null);
     const onPage = notePage();
     try {
-      const made = await snapshotCollection(client, collection.id);
+      const made = await snapshotCollection(editor, collection.id);
       if (onPage()) void navigate({ to: '/collections/$collectionId', params: { collectionId: made.id } });
     } catch (error) {
       setFailure(`${copy.collections.snapshotFailedTitle}: ${errorMessage(error)}`);
@@ -155,26 +160,30 @@ export function CollectionsScreen() {
         <h1 ref={heading} tabIndex={-1}>
           {copy.collections.title}
         </h1>
-        <button ref={newButton} type="button" onClick={() => setCreating(true)}>
-          {copy.collections.new}
-        </button>
-        {/* aria-disabled, not disabled, so the button keeps its focus while the file is read. */}
-        <button type="button" aria-disabled={busy !== null} onClick={() => busy === null && fileInput.current?.click()}>
-          {copy.collections.importCollection}
-        </button>
-        <input
-          ref={fileInput}
-          type="file"
-          className="visually-hidden"
-          tabIndex={-1}
-          aria-hidden="true"
-          accept=".fruscollection,application/json"
-          onChange={(event) => {
-            const file = event.currentTarget.files?.[0];
-            event.currentTarget.value = '';
-            if (file) void importFile(file);
-          }}
-        />
+        {editor && (
+          <>
+            <button ref={newButton} type="button" onClick={() => setCreating(true)}>
+              {copy.collections.new}
+            </button>
+            {/* aria-disabled, not disabled, so the button keeps its focus while the file is read. */}
+            <button type="button" aria-disabled={busy !== null} onClick={() => busy === null && fileInput.current?.click()}>
+              {copy.collections.importCollection}
+            </button>
+            <input
+              ref={fileInput}
+              type="file"
+              className="visually-hidden"
+              tabIndex={-1}
+              aria-hidden="true"
+              accept=".fruscollection,application/json"
+              onChange={(event) => {
+                const file = event.currentTarget.files?.[0];
+                event.currentTarget.value = '';
+                if (file) void importFile(editor, file);
+              }}
+            />
+          </>
+        )}
       </div>
       <p className="visually-hidden" role="status">
         {busy === 'import' ? copy.collections.importing : busy ? copy.collections.snapshotting : ''}
@@ -214,10 +223,12 @@ export function CollectionsScreen() {
       ) : shown.length === 0 ? (
         <div className="empty">
           <h2>{copy.collections.emptyTitle}</h2>
-          <p>{copy.collections.emptyDetail}</p>
-          <button type="button" onClick={() => setCreating(true)}>
-            {copy.collections.emptyAction}
-          </button>
+          <p>{editor ? copy.collections.emptyDetail : copy.spaces.viewer.noCollections}</p>
+          {editor && (
+            <button type="button" onClick={() => setCreating(true)}>
+              {copy.collections.emptyAction}
+            </button>
+          )}
         </div>
       ) : (
         <ul ref={list} className="collection-list" aria-label={copy.collections.title}>
@@ -236,49 +247,57 @@ export function CollectionsScreen() {
                 >
                   {copy.collections.export}
                 </button>
-                <button
-                  type="button"
-                  data-rename={collection.id}
-                  aria-label={`${copy.collections.rename} ${collection.listName}`}
-                  onClick={() => setRenaming(collection)}
-                >
-                  {copy.collections.rename}
-                </button>
-                <button type="button" aria-label={`${copy.collections.duplicate} ${collection.listName}`} onClick={() => void duplicate(collection)}>
-                  {copy.collections.duplicate}
-                </button>
-                {collection.isSmart && (
-                  <button
-                    type="button"
-                    aria-label={`${copy.collections.snapshot}: ${collection.listName}`}
-                    aria-disabled={busy !== null}
-                    onClick={() => void snapshot(collection)}
-                  >
-                    {copy.collections.snapshot}
-                  </button>
+                {editor && (
+                  <>
+                    <button
+                      type="button"
+                      data-rename={collection.id}
+                      aria-label={`${copy.collections.rename} ${collection.listName}`}
+                      onClick={() => setRenaming(collection)}
+                    >
+                      {copy.collections.rename}
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={`${copy.collections.duplicate} ${collection.listName}`}
+                      onClick={() => void duplicate(editor, collection)}
+                    >
+                      {copy.collections.duplicate}
+                    </button>
+                    {collection.isSmart && (
+                      <button
+                        type="button"
+                        aria-label={`${copy.collections.snapshot}: ${collection.listName}`}
+                        aria-disabled={busy !== null}
+                        onClick={() => void snapshot(editor, collection)}
+                      >
+                        {copy.collections.snapshot}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className="destructive"
+                      data-id={collection.id}
+                      aria-label={`${copy.collections.delete} ${collection.listName}`}
+                      onClick={() => setDeleting({ collection, index })}
+                    >
+                      {copy.collections.delete}
+                    </button>
+                  </>
                 )}
-                <button
-                  type="button"
-                  className="destructive"
-                  data-id={collection.id}
-                  aria-label={`${copy.collections.delete} ${collection.listName}`}
-                  onClick={() => setDeleting({ collection, index })}
-                >
-                  {copy.collections.delete}
-                </button>
               </div>
             </li>
           ))}
         </ul>
       )}
-      {creating && (
+      {creating && editor && (
         <NewCollection
           onClose={(made) => {
             setCreating(false);
             if (made) void navigate({ to: '/collections/$collectionId', params: { collectionId: made } });
             else handBack(() => newButton.current);
           }}
-          onCreate={async (name) => (await createCollection(client, name)).id}
+          onCreate={async (name) => (await createCollection(editor, name)).id}
         />
       )}
       {exporting && (
@@ -287,15 +306,15 @@ export function CollectionsScreen() {
           onClose={() => {
             const id = exporting;
             setExporting(null);
-            // Back to the row's Export…, wherever the row now sits, else to New Collection.
+            // Back to the row's Export…, wherever the row now sits, else to New Collection, or for a viewer the heading.
             handBack(() => {
               const buttons = [...(list.current?.querySelectorAll<HTMLButtonElement>('button[data-export]') ?? [])];
-              return buttons.find((button) => button.dataset.export === id) ?? newButton.current;
+              return buttons.find((button) => button.dataset.export === id) ?? newButton.current ?? heading.current;
             });
           }}
         />
       )}
-      {renaming && (
+      {renaming && editor && (
         <RenameCollection
           collection={renaming}
           onClose={() => {
@@ -307,10 +326,10 @@ export function CollectionsScreen() {
               return buttons.find((button) => button.dataset.rename === id) ?? newButton.current;
             });
           }}
-          onRename={(name, version) => renameCollection(client, renaming.id, name, version)}
+          onRename={(name, version) => renameCollection(editor, renaming.id, name, version)}
         />
       )}
-      {deleting && (
+      {deleting && editor && (
         <DeleteCollection
           collection={deleting.collection}
           onClose={(deleted) => {
@@ -326,7 +345,7 @@ export function CollectionsScreen() {
             });
             if (deleted) announce(copy.said.deleted(gone.name || copy.collectionEditor.untitled));
           }}
-          onDelete={(version) => deleteCollection(client, deleting.collection.id, version)}
+          onDelete={(version) => deleteCollection(editor, deleting.collection.id, version)}
         />
       )}
     </section>
@@ -566,7 +585,7 @@ function DeleteCollection({
       <h2 id={headingId} tabIndex={-1}>
         {copy.collections.deleteTitle(collection.listName)}
       </h2>
-      <p id={messageId}>{copy.collections.deleteMessage}</p>
+      <p id={messageId}>{whose(copy.collections.deleteMessage, copy.spaces.teams.collectionDelete)}</p>
       {failure && (
         <p className="error" role="alert">
           {failure}

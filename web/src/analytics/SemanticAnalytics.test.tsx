@@ -923,7 +923,7 @@ describe('the map’s tools (S28e)', () => {
     render(
       <>
         <p className="announcer" role="status" />
-        <LassoCard capture={{ total: 2, kept: 2, regionNames: [] }} canSave onSave={onSave} onDismiss={() => {}} />
+        <LassoCard capture={{ total: 2, kept: 2, regionNames: [] }} onSave={onSave} onDismiss={() => {}} />
       </>,
     );
     const save = screen.getByRole('button', { name: 'Save as Working Corpus' });

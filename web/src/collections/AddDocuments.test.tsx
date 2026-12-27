@@ -14,9 +14,12 @@ import type { CitationLines, DiscoveryTags, TagDocuments } from '../api/addDocum
 import type { CollectionDetail, CollectionEntry } from '../api/collections';
 import type { Volume } from '../api/types';
 import { hearing } from '../test/access';
-import { renderWithClient, sent } from '../test/notes';
+import { asEditor, renderWithClient, sent } from '../test/notes';
 import { coverage, ProblemAnswer, sortChoices, stubServer } from '../test/renderRoute';
-import { AddDocuments } from './AddDocuments';
+import { AddDocuments as Sheet } from './AddDocuments';
+
+/** As the screen that opens it, an editor's, hands it its client. */
+const AddDocuments = asEditor(Sheet);
 
 afterEach(() => {
   cleanup();

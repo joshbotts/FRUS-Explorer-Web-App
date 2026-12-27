@@ -195,6 +195,10 @@ describe('a working corpus made from others, in Browse’s list (S34a)', () => {
     failure = new ProblemAnswer(500, 'INTERNAL', 'The server answered 500.');
     await user.click(within(dialog).getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(within(dialog).getByRole('alert').textContent).toBe('The working corpus could not be saved.'));
+    // But a refusal for what the reader is, which trying again won't change, says so (S39c).
+    failure = new ProblemAnswer(403, 'ROLE_REQUIRED', 'This needs an editor.');
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(within(dialog).getByRole('alert').textContent).toBe('This needs an editor.'));
     await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(outcome()).toBe('');

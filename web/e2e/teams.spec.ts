@@ -1,5 +1,5 @@
 // The cast (PLAN's S38c), whose names are no one's, as check 14's tests have it. scripts/compose-smoke --e2e runs this spec,
-// spaces.spec.ts and team-notes.spec.ts alone, with FRUS_E2E_TEAMS set, against its server with FRUS_AUTH=local under a path, once it has
+// spaces.spec.ts, team-notes.spec.ts and roles-in-spaces.spec.ts alone, with FRUS_E2E_TEAMS set, against its server with FRUS_AUTH=local under a path, once it has
 // made maren, eli, vida, otis and nell with frus-teams user add, whose password it gives in FRUS_E2E_PASSWORD, and erin has made
 // Cuba Desk, which maren manages, and Berlin Desk, which otis manages; nell, an admin, is in no team. Maren gives eli an
 // editor's role in Cuba Desk and vida a viewer's, which the smoke test gave them already. Each signs in at the sign-in

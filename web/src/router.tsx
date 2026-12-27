@@ -71,6 +71,7 @@ import { LookupScreen } from './lookup/LookupScreen';
 import { AccountSettingsScreen } from './settings/AccountSettings';
 import { DataSettingsScreen } from './settings/DataSettings';
 import { KeysSettingsScreen } from './settings/KeysSettings';
+import { MembersSettingsScreen } from './settings/MembersSettings';
 import { ProjectsSettingsScreen } from './settings/ProjectsSettings';
 import { ReadingSettingsScreen } from './settings/ReadingSettings';
 import { SessionLogScreen, SessionsSettingsScreen } from './settings/SessionsSettings';
@@ -495,6 +496,16 @@ const settingsTagsRoute = createRoute({
   component: TagsSettingsScreen,
 });
 
+// From S39c: Members, who is in a team and in what role, in the team's space alone.
+const settingsMembersRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/settings/members',
+  beforeLoad: () => {
+    if (pageSpace === null) throw redirect({ to: '/settings/tags' });
+  },
+  component: MembersSettingsScreen,
+});
+
 // From S38b: Account, the name a person shows.
 const settingsAccountRoute = createRoute({
   getParentRoute: () => rootRoute,
@@ -665,6 +676,7 @@ export const routeTree = rootRoute.addChildren([
   // ─── Settings ─────────────────────────────────────────────────────────────
   settingsRoute,
   settingsTagsRoute,
+  settingsMembersRoute,
   settingsAccountRoute,
   settingsDataRoute,
   settingsKeysRoute,

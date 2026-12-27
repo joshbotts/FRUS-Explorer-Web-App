@@ -22,6 +22,7 @@ import { PlanPicker, type PlanPickerRequest } from '../visits/PlanPicker';
 import { useAnswerSaid } from '../shell/announce';
 import { handBack } from '../shell/focus';
 import { useHeadingReady } from '../shell/headingFocus';
+import { useEditorClient } from '../shell/role';
 import { plainTitle, useDocumentTitle } from '../shell/useDocumentTitle';
 
 const route = getRouteApi('/archival-neighbors');
@@ -67,6 +68,8 @@ export function NeighboursScreen() {
           : words.empty,
   );
   const me = useQuery(meQuery);
+  const permitted = useEditorClient();
+  const editor = me.data?.userData === true ? permitted : null;
   const [planning, setPlanning] = useState<PlanPickerRequest | null>(null);
   const addButton = useRef<HTMLButtonElement>(null);
 
@@ -157,7 +160,7 @@ export function NeighboursScreen() {
                 ))}
               </ol>
               {data.notShown && <p className="note">{data.notShown}</p>}
-              {me.data?.userData === true && (
+              {editor && (
                 <button
                   ref={addButton}
                   type="button"
@@ -178,8 +181,9 @@ export function NeighboursScreen() {
           )}
         </div>
       )}
-      {planning && (
+      {planning && editor && (
         <PlanPicker
+          editor={editor}
           request={planning}
           onClose={() => {
             setPlanning(null);

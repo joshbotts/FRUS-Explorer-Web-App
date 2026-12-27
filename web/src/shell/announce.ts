@@ -5,6 +5,7 @@
 // other place shows are `copy.said`'s.
 import { useEffect, useEffectEvent, useRef } from 'react';
 import { copy } from '../copy';
+import { spaceIsClosed } from './closed';
 
 /** How long the words stay in the page, where a reader going through it line by line comes to them too. */
 const staying = 10_000;
@@ -23,12 +24,17 @@ function speaking(): HTMLElement | null | undefined {
   return [...document.querySelectorAll<HTMLElement>('.announcer')].find((region) => !region.closest('dialog'));
 }
 
-/** Says `text`, again when it is what was said last: the region empties first, since one whose words do not change is not read. */
-export function announce(text: string): void {
+/**
+ * Says `text`, again when it is what was said last: the region empties first, since one whose words do not change is not read.
+ * Once the page has said that the team is its reader's no longer (S39c), only what is `ofThePage` now is said, its heading, and
+ * nothing that was asked or begun while it was the team's.
+ */
+export function announce(text: string, { ofThePage = false } = {}): void {
   const region = speaking();
   if (!region) return;
   region.textContent = '';
   requestAnimationFrame(() => {
+    if (spaceIsClosed() && !ofThePage) return;
     region.textContent = text;
     clearTimeout(clearing.get(region));
     clearing.set(
@@ -38,6 +44,11 @@ export function announce(text: string): void {
       }, staying),
     );
   });
+}
+
+/** Takes what was said last from the page, where it would stay a while: it was of a team that is its reader's no longer (S39c). */
+export function sayNoMore(): void {
+  for (const region of document.querySelectorAll('.announcer')) region.textContent = '';
 }
 
 /**

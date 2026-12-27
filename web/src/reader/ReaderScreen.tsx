@@ -29,6 +29,7 @@ import { lastPanelVisible, rememberPanelVisible, useDocumentMode, useSyncedPrefe
 import { useScheme } from '../shell/AppShell';
 import { handBack } from '../shell/focus';
 import { useHeadingReady } from '../shell/headingFocus';
+import { useEditorClient } from '../shell/role';
 import { plainTitle, useDocumentTitle } from '../shell/useDocumentTitle';
 import { LinkCard } from './LinkCard';
 import { LookUpDialog } from './LookUpDialog';
@@ -127,6 +128,7 @@ export function ReaderScreen() {
   const [composing, setComposing] = useState(false);
   // The selection the bar's Excerpt freezes, while the Add Excerpt to Collection picker is open (S18d).
   const [excerpting, setExcerpting] = useState<ExcerptCapture | null>(null);
+  const editor = useEditorClient();
   // The selection the bar's Look Up in NARA reads, while its sheet is open (PLAN's S22e).
   const [lookingUp, setLookingUp] = useState<LookUpSelection | null>(null);
   // Whether the review of what an update changed is open (PLAN's S21f).
@@ -535,8 +537,9 @@ export function ReaderScreen() {
         />
       )}
       {/* Outside the text's part of the page, which is inert while the rail is a sheet over it. */}
-      {composing && keepsUserData && (
+      {composing && keepsUserData && editor && (
         <NoteEditor
+          editor={editor}
           volumeId={volumeId}
           documentId={documentId}
           onClose={() => {
@@ -546,8 +549,9 @@ export function ReaderScreen() {
           }}
         />
       )}
-      {excerpting && (
+      {excerpting && editor && (
         <CollectionPicker
+          editor={editor}
           document={{ volumeId, documentId }}
           excerpt={excerpting}
           onClose={() => {

@@ -16,10 +16,11 @@
 // Since S34b a point's card opens its region in Browse, Show Cluster in Browse, as the app's does (L79): the region the
 // point's row is placed in, on Browse's Semantic Clusters axis, under the layout its id was minted in; none between
 // regions.
-import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { type Ref, useEffect, useId, useRef, useState } from 'react';
 import { errorMessage } from '../api/client';
+import type { EditorClient } from '../api/roles';
 import {
   type SemanticMapLassoCapture,
   type SemanticMapPoint,
@@ -46,7 +47,7 @@ export function RegionCard({
   layout,
   scope,
   scoped,
-  canSave = false,
+  editor = null,
   onDismiss,
   onShow,
 }: {
@@ -56,8 +57,8 @@ export function RegionCard({
   layout: string;
   scope: SemanticMapScopeAsk;
   scoped: boolean;
-  /** Whether the server keeps user data, so that the region can be saved as a working corpus. */
-  canSave?: boolean;
+  /** Who saves the region as a working corpus; null where the server keeps no user data, and for a viewer of a team. */
+  editor?: EditorClient | null;
   onDismiss: () => void;
   /** Shows one of its documents' points on the map. */
   onShow: (key: string) => void;
@@ -66,19 +67,18 @@ export function RegionCard({
   const listHeading = useId();
   const list = useRef<HTMLUListElement>(null);
   const card = useInfiniteQuery(semanticMapRegionPages(region, layout, scope));
-  const client = useQueryClient();
   // The app's `savedRegionCorpusName` and `regionCaptureTruncation`, each of this region in this scope alone: the card is
   // made again for another.
   const [saved, setSaved] = useState<WorkingCorpus | undefined>(undefined);
   const [saving, setSaving] = useState(false);
   const [saveFailure, setSaveFailure] = useState<string | undefined>(undefined);
   const savedLine = useRef<HTMLParagraphElement>(null);
-  async function save() {
+  async function save(editor: EditorClient) {
     if (saving) return;
     setSaving(true);
     setSaveFailure(undefined);
     try {
-      setSaved(await saveRegionCorpus(client, region, layout, scope));
+      setSaved(await saveRegionCorpus(editor, region, layout, scope));
     } catch (error) {
       setSaveFailure(errorMessage(error));
     } finally {
@@ -138,14 +138,14 @@ export function RegionCard({
             ))}
           </dl>
           <p className="semantic-card-note">{words.region.eraCaveat}</p>
-          {canSave && answer.total > 0 && (
+          {editor && answer.total > 0 && (
             <div className="semantic-card-save">
               {saved ? (
                 <p ref={savedLine} tabIndex={-1} className="semantic-card-note">
                   {insideQuotes(words.regionSave.saved(saved.name))}
                 </p>
               ) : (
-                <button type="button" aria-disabled={saving ? 'true' : undefined} onClick={() => void save()}>
+                <button type="button" aria-disabled={saving ? 'true' : undefined} onClick={() => void save(editor)}>
                   {words.regionSave.save}
                 </button>
               )}
@@ -409,18 +409,17 @@ export function AxisCard({
 /**
  * The lasso's card (`lassoCard`): what it caught, its count or that nothing in the scope is there, the regions it caught
  * most of, that the set is the model's reading (the chip), where a corpus would stop short of it, said before the corpus
- * is made, what the server holds of it, and Save as Working Corpus, where the server keeps user data.
+ * is made, what the server holds of it, and Save as Working Corpus, where the server keeps user data and the reader may add
+ * to the space's.
  */
 export function LassoCard({
   capture,
-  canSave,
   onSave,
   onDismiss,
 }: {
   capture: SemanticMapLassoCapture;
-  canSave: boolean;
-  /** Saves the capture, answering the corpus made. */
-  onSave: () => Promise<WorkingCorpus>;
+  /** Saves the capture, answering the corpus made; none where the reader saves none. */
+  onSave?: () => Promise<WorkingCorpus>;
   onDismiss: () => void;
 }) {
   const heading = useId();
@@ -428,7 +427,7 @@ export function LassoCard({
   const [saving, setSaving] = useState(false);
   const [failure, setFailure] = useState<string | undefined>(undefined);
   const savedLine = useRef<HTMLParagraphElement>(null);
-  async function save() {
+  async function save(onSave: () => Promise<WorkingCorpus>) {
     if (saving) return;
     setSaving(true);
     setFailure(undefined);
@@ -457,7 +456,8 @@ export function LassoCard({
       </div>
       {capture.regionNames.length > 0 && <p className="semantic-card-region">{capture.regionNames.join(' · ')}</p>}
       {!empty && <ProvenanceChip source="appModel" />}
-      {capture.stopsIn !== undefined && (
+      {/* What a save would hold, for a reader who may save it. */}
+      {onSave && capture.stopsIn !== undefined && (
         <p className="semantic-card-absent">{onePeriod(words.lasso.truncated(capture.kept, capture.total, capture.stopsIn))}</p>
       )}
       {empty ? (
@@ -469,14 +469,14 @@ export function LassoCard({
           </p>
         )
       )}
-      {!empty && canSave && (
+      {!empty && onSave && (
         saved ? (
           <p ref={savedLine} tabIndex={-1} className="semantic-card-saved">
             <span aria-hidden="true">✓ </span>
             {words.lasso.saved(saved.name)}
           </p>
         ) : (
-          <button type="button" aria-disabled={saving ? 'true' : undefined} onClick={() => void save()}>
+          <button type="button" aria-disabled={saving ? 'true' : undefined} onClick={() => void save(onSave)}>
             {words.lasso.save}
           </button>
         )

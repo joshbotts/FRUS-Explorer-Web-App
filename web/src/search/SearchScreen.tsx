@@ -19,7 +19,8 @@
 // holds one: words found in a Meaning list, or a keyword list or a browse ranked by a question, each the kit's on the
 // server, under the row that names the list, with its Swap and its way back; and under a keyword search that found
 // nothing, the app's Semantic matches (experimental), the nearest by meaning across the whole series. Since S42a a person is
-// chosen in the filters by any spelling of their name, and a search by a tag that is gone offers to run without it.
+// chosen in the filters by any spelling of their name, and a search by a tag that is gone offers to run without it. A viewer of
+// a team (S39c) runs its saved searches and searches inside its corpora, and saves neither.
 import { useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query';
 import { getRouteApi, Link } from '@tanstack/react-router';
 import { type FormEvent, type ReactNode, type RefObject, useEffect, useEffectEvent, useId, useMemo, useRef, useState } from 'react';
@@ -64,6 +65,8 @@ import { refusedForTag, rowChipLimit, tagChips, tagFilterLabel } from './tagRule
 import { UnknownTagsRefusal } from './UnknownTags';
 import { noteFocus } from '../shell/focus';
 import { HeldButton } from '../shell/HeldButton';
+import { useEditorClient } from '../shell/role';
+import { whose } from '../shell/space';
 import { useDocumentTitle } from '../shell/useDocumentTitle';
 import { applyOrder } from '../research/listOrder';
 import { useListOrder, useLoggingEnabled } from '../settings/syncedPreferences';
@@ -171,6 +174,7 @@ export function SearchScreen() {
   // The user's tags, for the filter, its token and the rows' chips, on a server that keeps user data.
   const me = useQuery(meQuery);
   const keepsUserData = me.data?.userData === true;
+  const editor = useEditorClient();
   const tags = useQuery({ ...tagsQuery, enabled: keepsUserData });
   const userTags = keepsUserData ? tags.data?.items : undefined;
   const logging = useLoggingEnabled();
@@ -541,17 +545,19 @@ export function SearchScreen() {
         aids={
           keepsUserData && (
             <>
-              <HeldButton
-                type="button"
-                // A search within a held list is not saved, as the app's is not: Save as Working Corpus keeps its results.
-                title={held ? copy.searchLayer.saveSearchUnavailable : copy.savedSearches.saveHelp}
-                off={(state.keywords ?? '').trim() === '' || held !== undefined}
-                onClick={(event) => open('saveSearch', event.currentTarget)}
-              >
-                <span aria-hidden="true">☆ </span>
-                {copy.savedSearches.save}
-              </HeldButton>
-              <button type="button" title={copy.savedSearches.openHelp} onClick={(event) => open('savedSearches', event.currentTarget)}>
+              {editor && (
+                <HeldButton
+                  type="button"
+                  // A search within a held list is not saved, as the app's is not: Save as Working Corpus keeps its results.
+                  title={held ? copy.searchLayer.saveSearchUnavailable : copy.savedSearches.saveHelp}
+                  off={(state.keywords ?? '').trim() === '' || held !== undefined}
+                  onClick={(event) => open('saveSearch', event.currentTarget)}
+                >
+                  <span aria-hidden="true">☆ </span>
+                  {copy.savedSearches.save}
+                </HeldButton>
+              )}
+              <button type="button" title={whose(copy.savedSearches.openHelp, copy.spaces.teams.savedSearchesHelp)} onClick={(event) => open('savedSearches', event.currentTarget)}>
                 <span aria-hidden="true">★ </span>
                 {copy.savedSearches.open}
               </button>
@@ -631,7 +637,7 @@ export function SearchScreen() {
                     {copy.searchLayer.start[engine === 'meaning' ? 'wordsInMatches' : 'rankByMeaning']}
                   </HeldButton>
                 )}
-                {keepsUserData && (
+                {keepsUserData && editor && (
                   <HeldButton
                     type="button"
                     title={copy.corpora.saveHelp}
@@ -684,13 +690,20 @@ export function SearchScreen() {
           {panelOpen && !byMeaning && !held && <FacetPanel state={state} userTags={userTags} total={shown?.total} panel={facetPanel} onSearch={narrowTo} />}
         </div>
       )}
-      {sheet === 'saveSearch' && <SaveSearchDialog state={state} userTags={userTags} onClose={closed} />}
+      {sheet === 'saveSearch' && editor && <SaveSearchDialog editor={editor} state={state} userTags={userTags} onClose={closed} />}
       {sheet === 'savedSearches' && <SavedSearchesDialog onRecall={recall} onClose={closed} />}
       {sheet === 'saveCorpus' &&
+        editor &&
         (layered ? (
-          <SaveCorpusDialog state={state} reviewed={reviewed} engine={engine} within={withinField(within)} onClose={closed} />
+          <SaveCorpusDialog editor={editor} state={state} reviewed={reviewed} engine={engine} within={withinField(within)} onClose={closed} />
         ) : (
-          <SaveCorpusDialog state={rowsState} reviewed={reviewed} engine={rowsByMeaning ? 'meaning' : 'keywords'} onClose={closed} />
+          <SaveCorpusDialog
+            editor={editor}
+            state={rowsState}
+            reviewed={reviewed}
+            engine={rowsByMeaning ? 'meaning' : 'keywords'}
+            onClose={closed}
+          />
         ))}
     </section>
   );
@@ -1023,6 +1036,13 @@ function Filters({
   );
 }
 
+/** What each place says of itself: whose notes and summaries they are, the reader's own or the team's. */
+const scopeHelp = {
+  documents: copy.search.scopeHelp.documents,
+  notes: whose(copy.search.scopeHelp.notes, copy.spaces.teams.searchNotes),
+  summaries: whose(copy.search.scopeHelp.summaries, copy.spaces.teams.searchSummaries),
+};
+
 /**
  * Search in, as the Mac's window offers it above its filters: Documents, Notes and Summaries, each a
  * chip that turns its place on or off, its state in its glyph as well as its colour (`ScopeChip`).
@@ -1040,7 +1060,7 @@ function SearchIn({ state, update }: { state: SearchState; update: (changes: Par
             type="button"
             className="scope-chip"
             aria-pressed={on}
-            title={copy.search.scopeHelp[scope]}
+            title={scopeHelp[scope]}
             onClick={() => update(scopeChange(scope, !on))}
           >
             <span className="scope-glyph" aria-hidden="true">
@@ -1099,7 +1119,7 @@ function MyTags({
   return (
     <details className="my-tags" open={open} onToggle={(event) => setOpen(event.currentTarget.open)}>
       <summary>
-        {copy.search.myTags} <span className="count">{copy.search.myTagsSummary(chosen.size)}</span>
+        {whose(copy.search.myTags, copy.spaces.teams.tags)} <span className="count">{copy.search.myTagsSummary(chosen.size)}</span>
       </summary>
       <ul>
         {tags.map((tag) => {
@@ -1414,7 +1434,7 @@ function RowTags({ tagIds, tags }: { tagIds: string[]; tags: UserTag[] | undefin
   const chips = tags ? tagChips(tagIds, tags).slice(0, rowChipLimit) : [];
   if (chips.length === 0) return null;
   return (
-    <ul className="row-tags" aria-label={copy.search.rowTags}>
+    <ul className="row-tags" aria-label={whose(copy.search.rowTags, copy.spaces.teams.rowTags)}>
       {chips.map((tag) => (
         <li key={tag.id}>
           <span aria-hidden="true">◆ </span>

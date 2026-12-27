@@ -45,6 +45,11 @@ export function readBy(userId: string): void {
   reader = userId;
 }
 
+/** Has the page hold nothing it kept so: the team it stands in is its reader's no longer (S39c). */
+export function forgetMemories(): void {
+  for (const { empty } of memories.values()) empty();
+}
+
 /** Has the tab keep what the page holds, as the reader leaves it for another space's. */
 export function keepMemories(): void {
   for (const [key, { held }] of memories) {

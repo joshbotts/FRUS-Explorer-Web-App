@@ -1,8 +1,9 @@
 // Corpus Analytics and Chronology (PLAN's S24f): a term's chart and a range's documents, computed on the server by
 // the kit's `CorpusAnalyticsService` and `ChronologyGrouping` over the served index, with the method block's CSV
 // and a figure's caption band (`AnalyticsProvenance`), and the context both screens open on.
-import { keepPreviousData, type QueryClient, queryOptions } from '@tanstack/react-query';
+import { keepPreviousData, queryOptions } from '@tanstack/react-query';
 import { getFile, getJSON } from './client';
+import type { EditorClient } from './roles';
 import type { CorpusDerivation, WorkingCorpus } from './searchSets';
 import { corporaChanged } from './semanticMap';
 import { change } from './userData';
@@ -300,7 +301,7 @@ export function chronologyCorpusQuestion(range: ChronologyRange, legendFiltered:
 }
 
 /** The range's save, after which the lists that name the reader's corpora are asked again. */
-export async function saveChronologyCorpus(client: QueryClient, range: ChronologyRange): Promise<WorkingCorpus> {
+export async function saveChronologyCorpus(client: EditorClient, range: ChronologyRange): Promise<WorkingCorpus> {
   const params = new URLSearchParams({ from: range.from, to: range.to });
   const saved = (await change<WorkingCorpus>(client, 'POST', `/api/v1/me/working-corpora/chronology?${params.toString()}`, {
     timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',

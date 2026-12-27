@@ -195,7 +195,7 @@ final class Runs: Sendable {
     @Test func theBrowserAsksForThePersonsOwnWhatTheCensusSaysIs() throws {
         let file = RepositoryFiles.root.appendingPathComponent("web/src/api/base.ts")
         let source = try String(contentsOf: file, encoding: .utf8)
-        let list = try #require(source.firstMatch(of: /export const personal = \[\n(?<paths>(?:  '[^']*',\n)+)\];/))
+        let list = try #require(source.firstMatch(of: /export const personal = \[\n(?<paths>(?:  '[^']*',\n)+)\] as const;/))
         let paths = list.output.paths.split(separator: "\n").map { String($0.dropFirst(3).dropLast(2)) }
         let persons = Set(SpaceCensus.person.map(\.path)), spaces = Set(SpaceCensus.space.map(\.path))
         #expect(Set(paths) == persons)
@@ -207,6 +207,27 @@ final class Runs: Sendable {
         let headerless = try #require(source.firstMatch(of: /const headerless = \/\^\\\/api\\\/v1\\\/\(\?:(?<roots>[a-z|]+)\)/))
         let roots = headerless.output.roots.split(separator: "|").map { "/api/v1/" + $0 }
         #expect(Set(roots) == Set(SpaceHeaderGuard.ownGuards))
+    }
+
+    /// What a screen offers by the reader's role in a team (S39c): the changes a viewer may send, and what a manager alone may
+    /// ask, each listed in web/src/api/roles.ts, are the census's, both ways. Every other change is an editor's, which the
+    /// browser app's types keep from a screen that hasn't asked whether its reader may: so a new route a viewer may change
+    /// something by, or a manager's, belongs in one of the two lists, and one in neither is offered to no viewer.
+    @Test func theBrowserOffersWhatTheCensusLetsEachRoleDo() throws {
+        let source = try String(contentsOf: RepositoryFiles.root.appendingPathComponent("web/src/api/roles.ts"), encoding: .utf8)
+        func listed(_ name: String) throws -> [String] {
+            let start = try #require(source.range(of: "export const \(name) = [\n"), "\(name)")
+            let end = try #require(source.range(of: "] as const;", range: start.upperBound..<source.endIndex), "\(name)")
+            return try source[start.upperBound..<end.lowerBound].split(separator: "\n").map { line in
+                String(try #require(line.wholeMatch(of: #/  '([^']+)',/#), "\(name): \(line)").output.1)
+            }
+        }
+        func expected(_ belongs: (SpaceCensus.Route) -> Bool) -> [String] {
+            (SpaceCensus.space + SpaceCensus.team).filter(belongs).sorted { ($0.path, $0.method.rawValue) < ($1.path, $1.method.rawValue) }
+                .map { "\($0.method.rawValue) \($0.path)" }
+        }
+        #expect(try listed("viewersChanges") == expected { $0.asker == .member(.viewer) && $0.method != .get })
+        #expect(try listed("managersRoutes") == expected { $0.asker == .member(.manager) })
     }
 
     /// A route registered with no line in the census answers nothing, under the guard of a space's routes and under the
@@ -288,6 +309,8 @@ final class Runs: Sendable {
             // Of no record anyone has.
             "entryId": UUID().uuidString, "tierId": UUID().uuidString, "leadId": UUID().uuidString, "jobId": UUID().uuidString,
             "name": "zotero", "correctionId": UUID().uuidString,
+            // Of someone in no team of the cast's but the one these records are of, or in none.
+            "memberId": person == "otis" ? "otis" : "nell",
         ]
     }
 
@@ -371,8 +394,14 @@ final class Runs: Sendable {
                 for member in CastFixture.members where member.role.held.contains(needed) {
                     let answer = try await fixture.ask(client, member.id, method, "/api/v1/spaces/\(cuba)\(path)")
                     Self.expectAnswered(answer, "\(member.id): \(method.rawValue) \(route.path)")
+                    // One who left is a member again for the routes after.
+                    if try fixture.store.role(of: member.id, in: cuba) == nil {
+                        #expect(route.path == "/leave" && answer.status == .noContent, "\(member.id): \(method.rawValue) \(route.path)")
+                        try fixture.store.setMember(member.id, role: member.role, in: cuba, makingPerson: false, at: CastFixture.now)
+                    }
                 }
             }
+            #expect(try fixture.store.team(cuba)?.members.map(\.id) == ["eli", "maren", "vida"], "every member asked every route theirs")
             #expect(try fixture.held(berlin) == berlinHeld, "Berlin holds what it held")
 
             // A person's own space is theirs under /api/v1/me alone.

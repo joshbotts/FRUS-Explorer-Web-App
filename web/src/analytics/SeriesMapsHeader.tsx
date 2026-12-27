@@ -8,6 +8,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useEffect, useId, useRef, useState } from 'react';
 import { seriesMapsLinesQuery } from '../api/seriesMaps';
 import { copy } from '../copy';
+import { useEditorClient } from '../shell/role';
 import { store, stored } from './analyticsRules';
 import type { SeriesMapKind } from './semanticMapRules';
 
@@ -19,6 +20,7 @@ export const showsAboutKey = 'semanticAnalytics.showsAbout';
 /** The header of `kind`, the map shown: Meaning with none. */
 export function SeriesMapsHeader({ kind }: { kind: SeriesMapKind | undefined }) {
   const lines = useQuery({ ...seriesMapsLinesQuery, enabled: kind !== undefined });
+  const editor = useEditorClient();
   const [showsAbout, setShowsAbout] = useState(() => stored(showsAboutKey) !== 'false');
   const heading = useId();
   // The control a reader's choice hands the focus to: the line that brings the header back, or the button that hides
@@ -58,7 +60,7 @@ export function SeriesMapsHeader({ kind }: { kind: SeriesMapKind | undefined }) 
             ×
           </button>
         </div>
-        <p>{words.header.language.source}</p>
+        <p>{editor ? words.header.language.source : copy.spaces.viewer.languageSource}</p>
         <p className="series-maps-experimental">
           <span aria-hidden="true">⚠︎</span> {words.header.language.experimental}
         </p>

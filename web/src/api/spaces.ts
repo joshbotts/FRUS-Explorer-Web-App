@@ -18,16 +18,24 @@ export interface TeamSpace {
   role: SpaceRole;
 }
 
+/** Where the server lists them, and its answer. */
+export const spacesPath = '/api/v1/me/spaces';
+export interface SpacesAnswer {
+  spaces: TeamSpace[];
+}
+
+/** The teams in the server's answer, with the page's own, if the person is in it, remembered by its name. */
+export function teamsIn({ spaces }: SpacesAnswer): TeamSpace[] {
+  const teams = spaces.filter((space) => space.kind === 'team');
+  const here = teams.find((team) => team.id === pageSpace);
+  if (here) rememberTeam(here.name);
+  return teams;
+}
+
 /** The teams the person is in, by name; asked again when the window is come back to a minute later, as one may be joined or left. */
 export const spacesQuery = queryOptions({
   queryKey: ['spaces'],
-  queryFn: async ({ signal }) => {
-    const { spaces } = await getJSON<{ spaces: TeamSpace[] }>('/api/v1/me/spaces', undefined, signal);
-    const teams = spaces.filter((space) => space.kind === 'team');
-    const here = teams.find((team) => team.id === pageSpace);
-    if (here) rememberTeam(here.name);
-    return teams;
-  },
+  queryFn: async ({ signal }) => teamsIn(await getJSON<SpacesAnswer>(spacesPath, undefined, signal)),
   staleTime: 60_000,
   retry: retryServerFaults,
 });

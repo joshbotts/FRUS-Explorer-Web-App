@@ -7,6 +7,7 @@ import type { ArchivalScope } from './archivalAnalytics';
 import { request } from './base';
 import { ApiError, getFile, getJSON } from './client';
 import { appendScope } from './personAnalytics';
+import type { EditorClient } from './roles';
 import type { CorpusCoverage, WorkingCorpus } from './searchSets';
 import { change } from './userData';
 
@@ -534,7 +535,7 @@ export function corporaChanged(client: QueryClient) {
 }
 
 /** A lasso saved as a working corpus, as the app's card saves it. */
-export async function saveLassoCorpus(client: QueryClient, path: LassoPath, scope: SemanticMapScopeAsk, poles: SemanticMapPoles | undefined): Promise<WorkingCorpus> {
+export async function saveLassoCorpus(client: EditorClient, path: LassoPath, scope: SemanticMapScopeAsk, poles: SemanticMapPoles | undefined): Promise<WorkingCorpus> {
   const query = lassoParams(scope, poles);
   const saved = (await change<WorkingCorpus>(client, 'POST', `/api/v1/me/working-corpora/lasso${query ? `?${query}` : ''}`, {
     polygon: lassoBody(path),
@@ -545,7 +546,7 @@ export async function saveLassoCorpus(client: QueryClient, path: LassoPath, scop
 }
 
 /** A region saved as a working corpus under the scope, as the app's region card saves it. */
-export async function saveRegionCorpus(client: QueryClient, region: number, layout: string, scope: SemanticMapScopeAsk): Promise<WorkingCorpus> {
+export async function saveRegionCorpus(client: EditorClient, region: number, layout: string, scope: SemanticMapScopeAsk): Promise<WorkingCorpus> {
   const query = scopeParams(scope).toString();
   const saved = (await change<WorkingCorpus>(client, 'POST', `/api/v1/me/working-corpora/region${query ? `?${query}` : ''}`, {
     region,

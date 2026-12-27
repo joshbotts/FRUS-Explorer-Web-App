@@ -6,7 +6,7 @@ import Hummingbird
 import Logging
 
 /// An error the API answers with a problem details body:
-/// `{type, title, status, detail, instance, code, searchError?, record?, successor?, preparing?}`.
+/// `{type, title, status, detail, instance, code, searchError?, record?, successor?, preparing?, teamRole?}`.
 ///
 /// `type` is `about:blank`, so `title` is the status's reason phrase, as RFC 9457 asks. The
 /// machine-readable identity is `code`, in the draft's SCREAMING_SNAKE_CASE, and `searchError`
@@ -14,6 +14,7 @@ import Logging
 /// `record` is the record a stale change was refused for, as it is now (`RECORD_CHANGED`, S38d), and `successor` the
 /// archival collection that took the place of one an update to the app's data gave up (`COLLECTION_NOT_FOUND`, S38a).
 /// `preparing` is whether the index a request found missing is on its way (`INDEX_NOT_READY`, S38a).
+/// `teamRole` is the role a member of a team holds and the one a request needed (`ROLE_REQUIRED`, S39c).
 public struct APIProblem: HTTPResponseError, Equatable, CustomStringConvertible {
     public let status: HTTPResponse.Status
     public let code: String
@@ -22,6 +23,13 @@ public struct APIProblem: HTTPResponseError, Equatable, CustomStringConvertible 
     public var record: ChangedRecord?
     public var successor: Successor?
     public var preparing: Bool?
+    public var teamRole: NeededRole?
+
+    /// A member's role in a team, `viewer`, `editor` or `manager`, and the one a request of theirs needed.
+    public struct NeededRole: Codable, Equatable, Sendable {
+        public var held: String
+        public var needed: String
+    }
 
     /// An archival collection to go to in place of the one asked for.
     public struct Successor: Codable, Equatable, Sendable {
@@ -52,11 +60,13 @@ public struct APIProblem: HTTPResponseError, Equatable, CustomStringConvertible 
         public var record: ChangedRecord?
         public var successor: Successor?
         public var preparing: Bool?
+        public var teamRole: NeededRole?
     }
 
     public func body(instance: String) -> Body {
         Body(type: "about:blank", title: status.reasonPhrase, status: Int(status.code), detail: detail,
-             instance: instance, code: code, searchError: searchError, record: record, successor: successor, preparing: preparing)
+             instance: instance, code: code, searchError: searchError, record: record, successor: successor, preparing: preparing,
+             teamRole: teamRole)
     }
 
     public func response(from request: Request, context: some RequestContext) throws -> Response {

@@ -4,7 +4,7 @@
 // the app's `opening` and `current`. FRUSParityTests' NoteViewParityTests reads this file and the
 // app's source and holds each to the other.
 import type { NoteRun } from '../api/types';
-import { canonicalRuns } from '../editor/runs';
+import { sameRuns } from '../editor/runs';
 
 /** What the note editor holds that Save writes, as it opened and as it stands: the app's `Snapshot`, in the web's terms. */
 export interface NoteSnapshot {
@@ -26,27 +26,6 @@ function sameIds(a: readonly string[], b: readonly string[]): boolean {
   const left = new Set(a.map((id) => id.toUpperCase()));
   const right = new Set(b.map((id) => id.toUpperCase()));
   return left.size === right.size && [...left].every((id) => right.has(id));
-}
-
-/** Whether two formattings are one: none and none, or the same runs, in their canonical form. */
-function sameRuns(a: readonly NoteRun[] | null, b: readonly NoteRun[] | null): boolean {
-  if (a === null || b === null) return a === b;
-  const left = canonicalRuns(a);
-  const right = canonicalRuns(b);
-  return (
-    left.length === right.length &&
-    left.every((run, index) => {
-      const other = right[index]!;
-      return (
-        run.text === other.text &&
-        run.bold === other.bold &&
-        run.italic === other.italic &&
-        run.underline === other.underline &&
-        run.colorHex === other.colorHex &&
-        run.linkURL === other.linkURL
-      );
-    })
-  );
 }
 
 /**

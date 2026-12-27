@@ -10,7 +10,12 @@ import { useEffect, useId, useRef } from 'react';
 import { projectReachQuery } from '../api/reach';
 import { findingLeads, type ProjectHome } from '../api/research';
 import { copy } from '../copy';
+import { whose } from '../shell/space';
 import { plainTitle } from '../shell/useDocumentTitle';
+
+/** A volume's documents, and how many of the project's reached it: the reader's, or the team's. */
+const reachOf = (documents: number, seeds: number) =>
+  whose(copy.projectHome.reachVolume(documents, seeds), copy.spaces.teams.reachVolume(documents, seeds));
 
 export function ProjectReach({ home }: { home: ProjectHome }) {
   const client = useQueryClient();
@@ -35,7 +40,7 @@ export function ProjectReach({ home }: { home: ProjectHome }) {
             <Link to="/browse/$volumeId" params={{ volumeId: volume.volumeId }}>
               {plainTitle(volume.title)}
             </Link>
-            <span className="reach-detail">{copy.projectHome.reachVolume(volume.documentCount, volume.reachingSeeds)}</span>
+            <span className="reach-detail">{reachOf(volume.documentCount, volume.reachingSeeds)}</span>
           </li>
         ))}
       </ul>

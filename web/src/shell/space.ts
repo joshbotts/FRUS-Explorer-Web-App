@@ -4,15 +4,12 @@
 // request to the space the page stands in.
 import { createContext, useContext } from 'react';
 import { basePath, pageSpace, spacePath } from '../api/base';
-import { sayTeamGoneWith } from '../api/client';
+import { sayRolesNeededWith, sayTeamGoneWith } from '../api/client';
 import { formDecode } from '../api/form';
 import type { TeamSpace } from '../api/spaces';
 import { copy } from '../copy';
 
-/** The team a screen stands in, and whether the person has been found to be in it no longer, when it answers nothing more. */
-export type ScreenSpace = TeamSpace & { gone?: true };
-
-export const SpaceContext = createContext<ScreenSpace | null>(null);
+export const SpaceContext = createContext<TeamSpace | null>(null);
 
 /** The team whose space the screen stands in, with the person's role there; null in their own. */
 export const useSpace = () => useContext(SpaceContext);
@@ -27,9 +24,10 @@ export function rememberTeam(name: string): void {
   teamName = name;
 }
 
-// A request refused because the person is no longer in the team says so by name, wherever a page shows its refusals; the
-// server's own sentence gives the team's id.
+// A request refused because the person is no longer in the team, or because their role there doesn't let them make it, says so
+// by the team's name, wherever a page shows its refusals, where the server's own sentences know the team by its id alone.
 sayTeamGoneWith(() => copy.spaces.refused(teamName));
+sayRolesNeededWith(({ needed }) => (needed === 'manager' ? copy.spaces.managersOnly(teamName) : copy.spaces.viewersOnly(teamName)));
 
 /** An id a space keeps a record by, wherever one is in an address. */
 const recordId = /[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}/i;

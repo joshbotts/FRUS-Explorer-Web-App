@@ -25,6 +25,7 @@ import {
   type ZoteroSent,
   type ZoteroStopped,
 } from '../api/nara';
+import type { AnyonesPath } from '../api/roles';
 import { secretsQuery, type SecretList } from '../api/secrets';
 import { meQuery } from '../api/userData';
 import { copy } from '../copy';
@@ -243,7 +244,7 @@ export function CiteZoteroSend({ volumeId, documentId }: { volumeId: string; doc
 }
 
 /** The document's row once the user has a key: its send followed, its line while a stopped send waits to finish. */
-function CiteZoteroRow({ path }: { path: string }) {
+function CiteZoteroRow({ path }: { path: AnyonesPath }) {
   const client = useQueryClient();
   const send = useZoteroSend(path, true);
   return (

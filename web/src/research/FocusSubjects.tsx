@@ -8,15 +8,19 @@
 // newest list whole, so the server ends with what the rows show; a save the server refuses puts the
 // rows back as it holds them, and says why, in the editor or, once it has closed, in the section; a
 // row that leaves its section hands the focus to the row that takes its place, and a row that goes
-// any other way, to the search field; and a subject added or removed is said for a screen reader.
+// any other way, to the search field; and a subject added or removed is said for a screen reader. A viewer of a team reads the
+// chosen subjects, with no way to the editor (S39c).
 import { type QueryClient, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { errorMessage } from '../api/client';
 import { type FocusSubject, focusSubjectsQuery, type ProjectHome, updateProject } from '../api/research';
+import type { EditorClient } from '../api/roles';
 import { copy } from '../copy';
 import { useMatchesSaid } from '../shell/announce';
 import { Modal } from '../shell/Modal';
+import { useEditorClient } from '../shell/role';
+import { whose } from '../shell/space';
 import { chosenSubjects, filteredSubjects, sameSubjects, showsSuggestions, subjectKind, subjectReach, toggledSubjects } from './focusSubjectRules';
 
 /**
@@ -37,7 +41,7 @@ function cachedRefs(client: QueryClient, projectId: string): readonly string[] |
  * answer never lands over a later toggle, and a toggle builds on the newest list, the one a save is
  * under way for, or else the server's answer, which the cache holds before the screen draws it.
  */
-function useFocusSubjectRefs(projectId: string, stored: readonly string[], version: number | undefined) {
+function useFocusSubjectRefs(editor: EditorClient | null, projectId: string, stored: readonly string[], version: number | undefined) {
   const client = useQueryClient();
   // The version of the project the page showed when the first of the changes waiting was made, which they name (S38d).
   const unsentVersion = useRef<number | undefined>(undefined);
@@ -52,7 +56,7 @@ function useFocusSubjectRefs(projectId: string, stored: readonly string[], versi
   // server's copy again, so that a change made elsewhere shows when the screen reads it.
   if (made !== null && !busy && sameSubjects(made, stored)) setMade(null);
 
-  async function save() {
+  async function save(editor: EditorClient) {
     if (running.current) return;
     running.current = true;
     setBusy(true);
@@ -61,7 +65,7 @@ function useFocusSubjectRefs(projectId: string, stored: readonly string[], versi
         unsent.current = null;
         const from = unsentVersion.current;
         try {
-          await updateProject(client, projectId, { defaultSubjectTagIds: [...sent] }, from);
+          await updateProject(editor, projectId, { defaultSubjectTagIds: [...sent] }, from);
         } catch (error) {
           // A later list waits, and holds this one's change too.
           if (unsent.current) continue;
@@ -79,13 +83,14 @@ function useFocusSubjectRefs(projectId: string, stored: readonly string[], versi
   }
 
   function toggle(ref: string) {
+    if (!editor) return;
     const next = toggledSubjects(latest.current ?? cachedRefs(client, projectId) ?? stored, ref);
     latest.current = next;
     if (unsent.current === null) unsentVersion.current = version;
     unsent.current = next;
     setMade(next);
     setFailure(null);
-    void save();
+    void save(editor);
   }
 
   return { refs: made ?? stored, failure, toggle, clearFailure: () => setFailure(null) };
@@ -93,7 +98,8 @@ function useFocusSubjectRefs(projectId: string, stored: readonly string[], versi
 
 /** Project Home's section: the chosen subjects' names, or the app's sentence for none, and the editor's way in. */
 export function FocusSubjects({ home }: { home: ProjectHome }) {
-  const chosen = useFocusSubjectRefs(home.project.id, home.project.defaultSubjectTagIds ?? [], home.project.version?.number);
+  const editor = useEditorClient();
+  const chosen = useFocusSubjectRefs(editor, home.project.id, home.project.defaultSubjectTagIds ?? [], home.project.version?.number);
   // Once the editor has read the vocabulary, the section follows the rows as they are made; before,
   // it shows the server's filter of it.
   const vocabulary = useQuery({ ...focusSubjectsQuery, enabled: false });
@@ -105,21 +111,23 @@ export function FocusSubjects({ home }: { home: ProjectHome }) {
     <section className="focus-subjects" aria-labelledby={headingId}>
       <div className="section-header">
         <h2 id={headingId}>{copy.projectHome.focusSubjects}</h2>
-        <button
-          ref={opener}
-          type="button"
-          aria-haspopup="dialog"
-          aria-describedby={headingId}
-          onClick={() => {
-            chosen.clearFailure();
-            setEditing(true);
-          }}
-        >
-          {subjects.length === 0 ? copy.projectHome.focusSubjectsAdd : copy.projectHome.focusSubjectsEdit}
-        </button>
+        {editor && (
+          <button
+            ref={opener}
+            type="button"
+            aria-haspopup="dialog"
+            aria-describedby={headingId}
+            onClick={() => {
+              chosen.clearFailure();
+              setEditing(true);
+            }}
+          >
+            {subjects.length === 0 ? copy.projectHome.focusSubjectsAdd : copy.projectHome.focusSubjectsEdit}
+          </button>
+        )}
       </div>
       {subjects.length === 0 ? (
-        <p className="note">{copy.projectHome.focusSubjectsEmpty}</p>
+        <p className="note">{editor ? copy.projectHome.focusSubjectsEmpty : copy.spaces.viewer.noFocusSubjects}</p>
       ) : (
         <ul className="chips">
           {subjects.map((subject) => (
@@ -133,7 +141,7 @@ export function FocusSubjects({ home }: { home: ProjectHome }) {
           {chosen.failure}
         </p>
       )}
-      {editing && (
+      {editing && editor && (
         <FocusSubjectsEditor
           refs={chosen.refs}
           suggestions={home.focusSuggestions ?? []}
@@ -239,10 +247,10 @@ function FocusSubjectsEditor({
         )}
         {showsSuggestions(search, suggested) && (
           <SubjectRows
-            title={copy.projectHome.focusSubjectsSuggested}
+            title={whose(copy.projectHome.focusSubjectsSuggested, copy.spaces.teams.focusSubjectsSuggested)}
             subjects={suggested}
             refs={refs}
-            footer={copy.projectHome.focusSubjectsSuggestedDetail}
+            footer={whose(copy.projectHome.focusSubjectsSuggestedDetail, copy.spaces.teams.focusSubjectsSuggestedDetail)}
             onToggle={toggle}
           />
         )}

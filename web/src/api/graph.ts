@@ -1,8 +1,9 @@
 // The cross-reference graph (PLAN's S23e): a document's graph as the app's graph view draws it, built on
 // the server by the kit's store and display half, with the timeline laid out at the canvas size the
 // browser names. The network is laid out here, as the app's view lays its own out.
-import { queryOptions, type QueryClient } from '@tanstack/react-query';
+import { queryOptions } from '@tanstack/react-query';
 import { getJSON } from './client';
+import type { EditorClient } from './roles';
 import type { CorpusDerivation, WorkingCorpus } from './searchSets';
 import { corporaChanged } from './semanticMap';
 import { change } from './userData';
@@ -187,7 +188,7 @@ export function graphCorpusQuestion(volumeId: string, documentId: string, ask: G
 }
 
 /** The graph's save as a working corpus, after which the lists that name the reader's corpora are asked again. */
-export async function saveGraphCorpus(client: QueryClient, volumeId: string, documentId: string, ask: GraphAsk): Promise<WorkingCorpus> {
+export async function saveGraphCorpus(client: EditorClient, volumeId: string, documentId: string, ask: GraphAsk): Promise<WorkingCorpus> {
   const path = `${savePath(volumeId, documentId, 'working-corpus')}?${graphParams(ask).toString()}`;
   const saved = (await change<WorkingCorpus>(client, 'POST', path, { timeZone: timeZone() }))!;
   corporaChanged(client);

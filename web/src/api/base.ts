@@ -6,7 +6,9 @@
 // And the space a page stands in (PLAN's S39a; SPEC, Teams): one's own, at the addresses the app has always had, or
 // a team's, under /teams/<id>/. Each request takes its space from here, and from nowhere else: the screens and the
 // calls under api/ name /api/v1/me for the space's records, as they did before there were teams, and `servedPath` sends
-// each to the team's routes from a team's page; and a public route is told the team by a header (`spaceHeaders`).
+// each to the team's routes from a team's page; and a public route is told the team by a header (`spaceHeaders`). Once the page
+// has said that the team is its reader's no longer, nothing more is asked of it (`shell/closed.ts`).
+import { spaceIsClosed } from '../shell/closed';
 
 /** The path of the page's `<base href>`, ending in a slash, or `/` when the page has none, as in unit tests. */
 export function basePathOf(page: Document): string {
@@ -80,7 +82,7 @@ export const personal = [
   '/spaces',
   '/volumes/{volumeId}/documents/{documentId}/classification',
   '/volumes/{volumeId}/documents/{documentId}/team-notes',
-];
+] as const;
 const personalPath = new RegExp(`^(?:${personal.map((path) => path.replace(/\{\w+\}/g, '[^/]+')).join('|')})$`);
 
 /** `path`, a path at the server's root, as a page in `space` asks for it: a record of the space's, from the space's routes. */
@@ -111,12 +113,20 @@ export function spaceHeaders(path: string, space: string | null = pageSpace): Re
   return space !== null && path.startsWith('/api/v1/') && !headerless.test(path) ? { [spaceHeader]: space } : {};
 }
 
+/** What the server would answer of a team that isn't its reader's, for a page that knows it (`SpaceGuard.notFound`). */
+function noSuchSpace(path: string): Response {
+  const problem = { type: 'about:blank', title: 'Not Found', status: 404, detail: 'You are in this team no longer.', instance: path, code: 'SPACE_NOT_FOUND' };
+  return new Response(JSON.stringify(problem), { status: 404, headers: { 'Content-Type': 'application/problem+json' } });
+}
+
 /**
  * A request to `path`, a path at the server's root with its query, in the page's space: every request the app makes goes
- * through here (eslint.config.js holds it), so that none forgets the space. In one's own it is `fetch` as it was.
+ * through here (eslint.config.js holds it), so that none forgets the space, or asks a team that has gone. In one's own it is
+ * `fetch` as it was.
  */
 export function request(path: string, init: RequestInit & { headers?: Record<string, string> } = {}): Promise<Response> {
   const space = spaceHeaders(path);
   const url = servedPath(path);
+  if (spaceIsClosed() && (spaceHeader in space || url.includes(`/spaces/${pageSpace}`))) return Promise.resolve(noSuchSpace(path));
   return Object.keys(space).length === 0 ? fetch(url, init) : fetch(url, { ...init, headers: { ...init.headers, ...space } });
 }

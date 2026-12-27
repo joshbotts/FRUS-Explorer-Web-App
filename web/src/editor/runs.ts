@@ -134,6 +134,20 @@ export function canonicalRuns(runs: readonly NoteRun[]): NoteRun[] {
   return out;
 }
 
+/** Whether two formattings are one: none and none, or the same runs, in their canonical form. */
+export function sameRuns(a: readonly NoteRun[] | null, b: readonly NoteRun[] | null): boolean {
+  if (a === null || b === null) return a === b;
+  const left = canonicalRuns(a);
+  const right = canonicalRuns(b);
+  return left.length === right.length && left.every((run, index) => run.text === right[index]!.text && sameFormatting(run, right[index]!));
+}
+
+/** Whether two texts read as one with their formatting, where one that has none, null, is as plain as one typed plain. */
+export function readsAs(one: { text: string; runs: readonly NoteRun[] | null }, other: { text: string; runs: readonly NoteRun[] | null }): boolean {
+  const whole = ({ text, runs }: typeof one) => runs ?? (text === '' ? [] : [{ text, ...plain }]);
+  return sameRuns(whole(one), whole(other));
+}
+
 function marks(format: Formatting): MarkJSON[] | undefined {
   const list: MarkJSON[] = [];
   if (format.linkURL) list.push({ type: 'link', attrs: { href: format.linkURL } });

@@ -145,10 +145,11 @@ export function seedHalves(seed: VisitSeed): { source: SeedHalf; references: See
   };
 }
 
-/** Which half is missing when the seeds derive no target (`noTargetsExplanation`). */
-export function noTargetsExplanation(plan: VisitPlan): string {
+/** Which half is missing when the seeds derive no target (`noTargetsExplanation`), with the way to it for a reader who may change the plan. */
+export function noTargetsExplanation(plan: VisitPlan, changeable = true): string {
   const anyOn = plan.documents.some((seed) => seed.includeSource || seed.includeExternalRefs);
-  return anyOn ? copy.visits.noTargets : copy.visits.allOff;
+  if (anyOn) return copy.visits.noTargets;
+  return changeable ? copy.visits.allOff : copy.spaces.viewer.allOff;
 }
 
 /** A tier's name for a target's control: its tier's, or Set tier for an Unprioritized one. */

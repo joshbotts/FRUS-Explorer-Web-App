@@ -19,8 +19,11 @@ import type {
 import type { VolumeScope } from '../api/searchSets';
 import { copy } from '../copy';
 import type { ScopeChoice, ScopeList } from '../shell/ScopePicker';
+import { whose } from '../shell/space';
 
 const words = copy.corpusAnalytics;
+/** The name of the list of the reader's own scopes, or in a team's space the team's. */
+const readersScopes = whose(words.customScopes, copy.spaces.teams.scopes);
 
 // ─── The palette ────────────────────────────────────────────────────────────
 
@@ -126,7 +129,7 @@ export function scopeGroups(context: AnalyticsContext, scopes: VolumeScope[] | u
   if (scopes && scopes.length > 0) {
     const sorted = [...scopes].sort((a, b) => a.name.localeCompare(b.name, 'en', { numeric: true }));
     groups.push({
-      label: words.customScopes,
+      label: readersScopes,
       options: sorted.map((scope) => {
         const indexed = scope.indexedVolumeIds ?? [];
         return indexed.length > 0
@@ -183,7 +186,7 @@ export function scopeGroups(context: AnalyticsContext, scopes: VolumeScope[] | u
 
 /** Where a host puts a short list of its own in the scope menu, as the presidencies: after the reader's scopes, before the long lists. */
 export function shortListPlace(groups: ScopeGroup[]): number {
-  return groups[1]?.label === words.customScopes ? 2 : 1;
+  return groups[1]?.label === readersScopes ? 2 : 1;
 }
 
 // ─── The addresses ──────────────────────────────────────────────────────────

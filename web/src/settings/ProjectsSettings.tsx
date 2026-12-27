@@ -3,12 +3,14 @@
 // name, its tally and its question, opening the project's editor, with the Move commands that set the
 // reader's own order, and New Project… at the end; and Related, Tags and Volume Scopes. The editor
 // renames a project and writes its question, and Manage merges and deletes it, as the app's
-// `ProjectEditorView`, `MergeProjectSheet` and `ProjectAdminService` do.
+// `ProjectEditorView`, `MergeProjectSheet` and `ProjectAdminService` do. A viewer of a team (S39c) has the active project and
+// the order, which are their own, and each row opens the project's Home, since they edit none.
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { useEffect, useEffectEvent, useId, useRef, useState } from 'react';
 import { errorMessage } from '../api/client';
 import { createProject, deleteProject, mergeProject, setActiveProject, updatePreferences, updateProject } from '../api/research';
+import type { EditorClient } from '../api/roles';
 import { volumeScopesQuery } from '../api/searchSets';
 import type { Project } from '../api/types';
 import { meQuery, projectsQuery, tagsQuery } from '../api/userData';
@@ -22,12 +24,15 @@ import { HeldButton } from '../shell/HeldButton';
 import { Modal } from '../shell/Modal';
 import { useActiveProjectId } from '../shell/ProjectPicker';
 import { useVersionRead } from '../shell/recordChanged';
+import { useEditorClient } from '../shell/role';
+import { whose } from '../shell/space';
 import { useDocumentTitle } from '../shell/useDocumentTitle';
 import { SettingsPanes } from './SettingsPanes';
 import { useListOrder, useOrderToSave } from './syncedPreferences';
 
 export function ProjectsSettingsScreen() {
   const client = useQueryClient();
+  const editor = useEditorClient();
   const me = useQuery(meQuery);
   const keepsUserData = me.data?.userData === true;
   const projects = useQuery({ ...projectsQuery, enabled: keepsUserData });
@@ -75,7 +80,7 @@ export function ProjectsSettingsScreen() {
       // The focus stays with the project's row, on the command it can still take.
       restoreFocus(() => {
         const moved = row?.parentElement?.querySelector<HTMLElement>(`li[data-id="${project.id}"]`);
-        return moved?.querySelector<HTMLButtonElement>(`button[data-step="${step}"]`) ?? moved?.querySelector<HTMLButtonElement>('button.settings-row');
+        return moved?.querySelector<HTMLElement>(`button[data-step="${step}"]`) ?? moved?.querySelector<HTMLElement>('.settings-row');
       });
       announce(copy.said.movedTo(next.indexOf(project.id) + 1, next.length));
     });
@@ -125,37 +130,50 @@ export function ProjectsSettingsScreen() {
               </Link>
             </p>
           )}
-          <p className="note">{copy.projects.activeFooter}</p>
+          <p className="note">
+            {editor ? whose(copy.projects.activeFooter, copy.spaces.teams.activeProjectFooter) : copy.spaces.viewer.activeProjectFooter}
+          </p>
         </section>
         <section aria-labelledby={listId}>
           <h2 id={listId}>{copy.projects.listHeader}</h2>
           {ordered.length === 0 ? (
-            <p>{copy.projects.empty}</p>
+            <p>{whose(copy.projects.empty, copy.spaces.teams.noProjects)}</p>
           ) : (
             <ul className="settings-list">
               {ordered.map((project) => {
                 const steps: MoveStep[] = ['toTop', 'up', 'down'];
                 const ids = ordered.map((item) => item.id);
+                const row = (
+                  <>
+                    <span className="row-text">
+                      {project.name}
+                      <span className="detail">
+                        {[project.tally, project.id === active ? copy.projects.active : undefined].filter(Boolean).join(' · ')}
+                      </span>
+                      {project.researchQuestion && <span className="detail">{project.researchQuestion}</span>}
+                    </span>
+                    <span aria-hidden="true">›</span>
+                  </>
+                );
                 return (
                   <li key={project.id} data-id={project.id}>
-                    <button
-                      type="button"
-                      className="settings-row"
-                      aria-haspopup="dialog"
-                      onClick={(event) => {
-                        opener.current = event.currentTarget;
-                        setEditing(project);
-                      }}
-                    >
-                      <span className="row-text">
-                        {project.name}
-                        <span className="detail">
-                          {[project.tally, project.id === active ? copy.projects.active : undefined].filter(Boolean).join(' · ')}
-                        </span>
-                        {project.researchQuestion && <span className="detail">{project.researchQuestion}</span>}
-                      </span>
-                      <span aria-hidden="true">›</span>
-                    </button>
+                    {editor ? (
+                      <button
+                        type="button"
+                        className="settings-row"
+                        aria-haspopup="dialog"
+                        onClick={(event) => {
+                          opener.current = event.currentTarget;
+                          setEditing(project);
+                        }}
+                      >
+                        {row}
+                      </button>
+                    ) : (
+                      <Link to="/projects/$projectId" params={{ projectId: project.id }} className="settings-row">
+                        {row}
+                      </Link>
+                    )}
                     {ordered.length > 1 && (
                       <span className="move-commands">
                         {steps
@@ -181,18 +199,20 @@ export function ProjectsSettingsScreen() {
               })}
             </ul>
           )}
-          <button
-            type="button"
-            className="settings-new"
-            aria-haspopup="dialog"
-            onClick={(event) => {
-              opener.current = event.currentTarget;
-              setEditing('new');
-            }}
-          >
-            {copy.projects.new}
-          </button>
-          <p className="note">{copy.projects.listFooter}</p>
+          {editor && (
+            <button
+              type="button"
+              className="settings-new"
+              aria-haspopup="dialog"
+              onClick={(event) => {
+                opener.current = event.currentTarget;
+                setEditing('new');
+              }}
+            >
+              {copy.projects.new}
+            </button>
+          )}
+          <p className="note">{editor ? whose(copy.projects.listFooter, copy.spaces.teams.projectsFooter) : copy.spaces.viewer.projectsFooter}</p>
         </section>
         <section aria-labelledby={relatedId}>
           <h2 id={relatedId}>{copy.projects.relatedHeader}</h2>
@@ -216,7 +236,7 @@ export function ProjectsSettingsScreen() {
               </Link>
             </li>
           </ul>
-          <p className="note">{copy.projects.relatedFooter}</p>
+          {editor && <p className="note">{copy.projects.relatedFooter}</p>}
         </section>
         {failure && (
           <p className="error" role="alert">
@@ -236,8 +256,9 @@ export function ProjectsSettingsScreen() {
         </h1>
         {body}
       </section>
-      {editing && (
+      {editing && editor && (
         <ProjectEditor
+          editor={editor}
           key={editing === 'new' ? 'new' : editing.id}
           project={editing === 'new' ? null : editing}
           peerProjectCount={ordered.length}
@@ -252,8 +273,9 @@ export function ProjectsSettingsScreen() {
           }}
         />
       )}
-      {merging && (
+      {merging && editor && (
         <MergeProjectDialog
+          editor={editor}
           source={merging}
           others={ordered.filter((project) => project.id !== merging.id)}
           onClose={(into) => {
@@ -269,11 +291,13 @@ export function ProjectsSettingsScreen() {
 
 /** The project editor, as the app's `ProjectEditorView`: the name and the research question, then Manage. */
 function ProjectEditor({
+  editor: client,
   project,
   peerProjectCount,
   onMerge,
   onClose,
 }: {
+  editor: EditorClient;
   /** None for New Project…, which has no Manage. */
   project: Project | null;
   peerProjectCount: number;
@@ -281,7 +305,6 @@ function ProjectEditor({
   /** Called once the editor has closed, with whether the project is gone. */
   onClose: (gone: boolean) => void;
 }) {
-  const client = useQueryClient();
   const headingId = useId();
   const field = useRef<HTMLInputElement>(null);
   const [name, setName] = useState(project?.name ?? '');
@@ -401,7 +424,11 @@ function ProjectEditor({
                   {copy.projects.delete}
                 </HeldButton>
               </div>
-              <p className="note">{peerProjectCount < 2 ? copy.projects.manageFooterOnly : copy.projects.manageFooter}</p>
+              <p className="note">
+                {peerProjectCount < 2
+                  ? whose(copy.projects.manageFooterOnly, copy.spaces.teams.projectManageFooterOnly)
+                  : whose(copy.projects.manageFooter, copy.spaces.teams.projectManageFooter)}
+              </p>
             </>
           )}
           {failure && (
@@ -462,7 +489,7 @@ function DeleteProjectConfirmation({
       <h2 id={headingId} tabIndex={-1}>
         {copy.projects.deleteTitle(name)}
       </h2>
-      <p id={messageId}>{copy.projects.deleteMessage}</p>
+      <p id={messageId}>{whose(copy.projects.deleteMessage, copy.spaces.teams.projectDeleteMessage)}</p>
       <div className="actions">
         <button ref={cancel} type="button" onClick={onCancel}>
           {copy.projects.deleteCancel}
@@ -479,8 +506,17 @@ function DeleteProjectConfirmation({
  * Merge Project (`MergeProjectSheet`): the project chosen takes everything filed under this one. `onClose` is given it, if
  * they were merged, once the dialog has closed.
  */
-function MergeProjectDialog({ source, others, onClose }: { source: Project; others: Project[]; onClose: (into?: Project) => void }) {
-  const client = useQueryClient();
+function MergeProjectDialog({
+  editor: client,
+  source,
+  others,
+  onClose,
+}: {
+  editor: EditorClient;
+  source: Project;
+  others: Project[];
+  onClose: (into?: Project) => void;
+}) {
   const headingId = useId();
   const [target, setTarget] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -520,7 +556,7 @@ function MergeProjectDialog({ source, others, onClose }: { source: Project; othe
             </label>
           ))}
         </fieldset>
-        <p className="note">{insideQuotes(copy.projects.mergeExplanation(source.name))}</p>
+        <p className="note">{insideQuotes(whose(copy.projects.mergeExplanation(source.name), copy.spaces.teams.mergeExplanation(source.name)))}</p>
         {failure && (
           <p className="error" role="alert">
             {failure}

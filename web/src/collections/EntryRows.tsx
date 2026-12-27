@@ -4,9 +4,10 @@
 // passages the chip that says what it prints (S33d); a note block, its rich text
 // edited in place; a frozen excerpt; an apparatus block; and an entry a newer build wrote, inert. Each
 // row's menu, the web's way to the app's context menu, holds what the app's does, Move Up and Move
-// Down among them, and the remove the app gives by a swipe or a trash button.
+// Down among them, and the remove the app gives by a swipe or a trash button. A viewer of a team (S39c), whose rows have no
+// actions, reads each: a heading's title as text with its chevron, and a document's row with its way to the document.
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { useNavigate } from '@tanstack/react-router';
+import { Link, useNavigate } from '@tanstack/react-router';
 import { Component, lazy, type ReactNode, Suspense, useEffect, useId, useRef, useState } from 'react';
 import { errorMessage } from '../api/client';
 import {
@@ -19,16 +20,18 @@ import {
 } from '../api/collections';
 import type { NoteRun } from '../api/types';
 import { copy } from '../copy';
-import { runsText } from '../editor/runs';
+import { readsAs, runsText } from '../editor/runs';
 import { MenuButton, type MenuEntry } from '../shell/MenuButton';
+import { NotSaved } from '../shell/NotSaved';
 import { handBack } from '../shell/focus';
+import { whose } from '../shell/space';
+import { useSavedText, useSaver } from '../shell/useSaver';
 import { ChosenSelect } from './chosen';
 import { bodyDepthChoices, entryChips, passagesSignature, type EntryChip } from './collectionRules';
-import { useSaver } from './useSaver';
 
 const RichTextEditor = lazy(() => import('../editor/RichTextEditor'));
 
-/** What a row can do, each absent where the app's row offers nothing. */
+/** What a row can do, each absent where the app's row offers nothing; a viewer of a team's rows have none of it. */
 export interface RowActions {
   onMoveUp?: () => void;
   onMoveDown?: () => void;
@@ -136,7 +139,7 @@ export function DocumentRow({
 }: {
   entry: CollectionEntry;
   collection: CollectionDetail;
-  actions: RowActions;
+  actions: RowActions | null;
   onConfigure: () => void;
   /** Same Settings for Others…, absent where the row offers none (`sameSettingsAction(for:)`). */
   onSameSettings?: () => void;
@@ -165,25 +168,88 @@ export function DocumentRow({
           </ul>
         )}
       </div>
-      <div className="entry-actions">
-        <button type="button" className="configure" aria-label={`${copy.collectionEditor.configure}: ${title}`} title={copy.collectionEditor.configureHint} onClick={onConfigure}>
-          {copy.collectionEditor.configure}
-        </button>
-        <RowMenu
-          label={title}
-          kind="document"
-          actions={actions}
-          before={[
-            {
-              kind: 'item',
-              label: copy.collectionEditor.openDocument,
-              onSelect: () =>
-                void navigate({ to: '/doc/$volumeId/$documentId', params: { volumeId: entry.volumeId, documentId: entry.documentId } }),
-            },
-            ...(onSameSettings ? [{ kind: 'item' as const, label: copy.collectionEditor.sameSettings, onSelect: onSameSettings }] : []),
-          ]}
-        />
+      {actions ? (
+        <div className="entry-actions">
+          <button type="button" className="configure" aria-label={`${copy.collectionEditor.configure}: ${title}`} title={copy.collectionEditor.configureHint} onClick={onConfigure}>
+            {copy.collectionEditor.configure}
+          </button>
+          <RowMenu
+            label={title}
+            kind="document"
+            actions={actions}
+            before={[
+              {
+                kind: 'item',
+                label: copy.collectionEditor.openDocument,
+                onSelect: () =>
+                  void navigate({ to: '/doc/$volumeId/$documentId', params: { volumeId: entry.volumeId, documentId: entry.documentId } }),
+              },
+              ...(onSameSettings ? [{ kind: 'item' as const, label: copy.collectionEditor.sameSettings, onSelect: onSameSettings }] : []),
+            ]}
+          />
+        </div>
+      ) : (
+        // The one thing a viewer's row does, out of the menu that would hold it alone.
+        <div className="entry-actions">
+          <Link
+            to="/doc/$volumeId/$documentId"
+            params={{ volumeId: entry.volumeId, documentId: entry.documentId }}
+            aria-label={`${copy.collectionEditor.openDocument}: ${title}`}
+          >
+            {copy.collectionEditor.openDocument}
+          </Link>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** The mark that opens and closes a section, in its heading's row. */
+function Chevron({ collapsed, onToggle }: { collapsed: boolean; onToggle: () => void }) {
+  return (
+    <button
+      type="button"
+      className="chevron"
+      aria-expanded={!collapsed}
+      aria-label={collapsed ? copy.collectionEditor.expandSection : copy.collectionEditor.collapseSection}
+      onClick={onToggle}
+    >
+      <span aria-hidden="true">{collapsed ? '▸' : '▾'}</span>
+    </button>
+  );
+}
+
+/** A section heading's row as a viewer of a team reads it (S39c): its title, the body depth it sets, and the section opened and closed. */
+export function HeadingReading({
+  entry,
+  collapsed,
+  hiddenCount,
+  onToggle,
+}: {
+  entry: CollectionEntry;
+  collapsed: boolean;
+  hiddenCount: number;
+  onToggle: () => void;
+}) {
+  const text = entry.text ?? '';
+  const title = text.trim() === '' ? copy.collectionEditor.untitledSection : text;
+  const level = Math.min(Math.max(entry.depth, 1), 3);
+  const body = entry.bodyDepthOverride;
+  return (
+    <div className={`entry heading-entry level-${level}`} role="group" aria-label={copy.collectionEditor.sectionLabel(title, level)}>
+      <div className="heading-line">
+        <Chevron collapsed={collapsed} onToggle={onToggle} />
+        <span className="heading-mark" aria-hidden="true">
+          #
+        </span>
+        <span className="heading-title">{title}</span>
+        {collapsed && hiddenCount > 0 && <span className="hidden-count">{copy.collectionEditor.hidden(hiddenCount)}</span>}
       </div>
+      {body && (
+        <p className="meta">
+          {copy.collectionSettings.bodyDepth}: {copy.collectionSettings.bodyDepths[body] ?? body}
+        </p>
+      )}
     </div>
   );
 }
@@ -218,19 +284,18 @@ export function HeadingRow({
   const bodyId = useId();
   // Summary only, which the server offers only where a document of the collection has a summary stored.
   const summaryOnlyRefused = !collection.bodyDepths.includes('summaryOnly') && entry.bodyDepthOverride !== 'summaryOnly';
-  const [text, setText] = useState(entry.text ?? '');
   const [focused, setFocused] = useState(false);
   const [bodyFailure, setBodyFailure] = useState<string | null>(null);
-  const saver = useSaver((value: string, read: number | undefined) => actions.onChange({ text: value }, read), {
+  const saved = useSavedText({
+    held: entry.text ?? '',
     version: actions.version,
-    shown: text === (entry.text ?? ''),
+    save: (text, read) => actions.onChange({ text }, read),
+    focused,
   });
-  // The title the server holds, while the field is not being typed in.
-  if (!focused && !saver.pending && (entry.text ?? '') !== text) setText(entry.text ?? '');
   useEffect(() => {
     if (autoFocus) field.current?.focus();
   }, [autoFocus]);
-  const title = text.trim() === '' ? copy.collectionEditor.headingPlaceholder : text;
+  const title = saved.text.trim() === '' ? copy.collectionEditor.headingPlaceholder : saved.text;
   const level = Math.min(Math.max(entry.depth, 1), 3);
   // Rename, the menu's, puts focus in the title once the menu has gone.
   function rename() {
@@ -240,15 +305,7 @@ export function HeadingRow({
     // Its level, which the indent draws, is in its name: what comes after it, to the next section as high, is in it.
     <div className={`entry heading-entry level-${level}`} role="group" aria-label={copy.collectionEditor.sectionLabel(title, level)}>
       <div className="heading-line">
-        <button
-          type="button"
-          className="chevron"
-          aria-expanded={!collapsed}
-          aria-label={collapsed ? copy.collectionEditor.expandSection : copy.collectionEditor.collapseSection}
-          onClick={onToggle}
-        >
-          <span aria-hidden="true">{collapsed ? '▸' : '▾'}</span>
-        </button>
+        <Chevron collapsed={collapsed} onToggle={onToggle} />
         <span className="heading-mark" aria-hidden="true">
           #
         </span>
@@ -256,18 +313,17 @@ export function HeadingRow({
           ref={field}
           type="text"
           className="heading-title"
-          value={text}
+          value={saved.text}
+          data-unsaved={saved.unsaved}
           placeholder={copy.collectionEditor.headingPlaceholder}
           aria-label={copy.collectionEditor.headingPlaceholder}
+          aria-describedby={saved.nowReads !== null ? `${bodyId}-now` : undefined}
           onFocus={() => setFocused(true)}
           onBlur={() => {
             setFocused(false);
-            saver.flush();
+            saved.leave();
           }}
-          onChange={(event) => {
-            setText(event.target.value);
-            saver.change(event.target.value);
-          }}
+          onChange={(event) => saved.type(event.target.value)}
         />
         {collapsed && hiddenCount > 0 && <span className="hidden-count">{copy.collectionEditor.hidden(hiddenCount)}</span>}
         <button type="button" className="configure" title={copy.collectionEditor.sectionDefaultsHelp} onClick={onDefaults}>
@@ -317,11 +373,7 @@ export function HeadingRow({
           </span>
         )}
       </div>
-      {(saver.failure ?? bodyFailure) && (
-        <p className="error" role="alert">
-          {saver.failure ?? bodyFailure}
-        </p>
-      )}
+      <NotSaved id={`${bodyId}-now`} failure={saved.failure ?? bodyFailure} nowReads={saved.nowReads} />
     </div>
   );
 }
@@ -339,29 +391,64 @@ class EditorBoundary extends Component<{ children: ReactNode }, { failed: boolea
   }
 }
 
-/** A note block's row (`CollectionProseRow`): its text at rest, at most six lines, and its editor in place. */
+/** A note block's row as a viewer of a team reads it (S39c), whole, since no editor opens on the rest of it. */
+export function ProseReading({ entry }: { entry: CollectionEntry }) {
+  const text = entry.text ?? '';
+  const empty = text.trim() === '';
+  return (
+    <div className="entry prose-entry">
+      <div className="entry-body">
+        <p className={empty ? 'prose-text empty' : 'prose-text whole'}>{empty ? copy.collectionEditor.proseEmpty : text}</p>
+      </div>
+    </div>
+  );
+}
+
+/** A note block's words with their formatting. */
+interface ProseBody {
+  text: string;
+  runs: NoteRun[] | null;
+}
+const bodyOf = (entry: CollectionEntry): ProseBody => ({ text: entry.text ?? '', runs: entry.runs ?? null });
+
+/**
+ * A note block's row (`CollectionProseRow`): its text at rest, at most six lines, and its editor in place. What was typed in it
+ * is its text until the block has it, though it was refused, and what the editor opens on again.
+ */
 export function ProseRow({ entry, actions, autoFocus }: { entry: CollectionEntry; actions: RowActions; autoFocus: boolean }) {
   // A block the formatting editor cannot show as its text reads is edited plain, as a note is.
   const [plain, setPlain] = useState<string | null>(null);
   const plainField = useRef<HTMLTextAreaElement>(null);
   const [editing, setEditing] = useState(autoFocus);
+  // The block as its editor took it, which it shows until something is typed in it.
+  const [opened, setOpened] = useState(entry);
+  const edit = () => {
+    setOpened(entry);
+    setEditing(true);
+  };
   // A note block just added opens its editor, as the app's opens in place.
   const [asked, setAsked] = useState(autoFocus);
   if (autoFocus !== asked) {
     setAsked(autoFocus);
-    if (autoFocus) setEditing(true);
+    if (autoFocus) edit();
   }
   const editorId = useId();
   const editButton = useRef<HTMLButtonElement>(null);
-  // The editor takes the block's text as it opens: its saves name the collection's version then (S38d).
-  const saver = useSaver(
-    (body: { text: string; runs: NoteRun[] | null }, read: number | undefined) => actions.onChange(body, read),
-    { version: actions.version, shown: !editing },
-  );
-  // The text last typed, which the block's delete reads while the saver still holds it.
-  const typed = useRef('');
-  const save = (body: { text: string; runs: NoteRun[] | null }) => {
-    typed.current = body.text;
+  // What was typed last, over the block as the page then held it, until the page reads the block again.
+  const [typed, setTyped] = useState<(ProseBody & { over: CollectionEntry }) | null>(null);
+  const reads = (body: ProseBody) => readsAs(body, bodyOf(entry));
+  // The block has formatting that its editor can't show, and which came after what the editor shows.
+  const formattingUnseen = entry.formattingKept && (typed !== null || (editing && !opened.formattingKept));
+  // The editor takes the block's text as it opens: its saves name the version of the collection that last held it (S38d).
+  const saver = useSaver((body: ProseBody, read: number | undefined) => actions.onChange(body, read), {
+    version: actions.version,
+    same: readsAs,
+    shown: !formattingUnseen && reads(typed ?? bodyOf(editing ? opened : entry)),
+    holds: (body) => !entry.formattingKept && reads(body),
+  });
+  if (typed !== null && !editing && !saver.pending && typed.over !== entry) setTyped(null);
+  const save = (body: ProseBody) => {
+    setTyped({ ...body, over: entry });
     saver.change(body);
   };
   const { onRemove } = actions;
@@ -373,10 +460,10 @@ export function ProseRow({ entry, actions, autoFocus }: { entry: CollectionEntry
       (() => {
         const pending = saver.pending;
         saver.flush();
-        onRemove(pending ? typed.current : undefined);
+        onRemove(pending ? typed?.text : undefined);
       }),
   };
-  const text = entry.text ?? '';
+  const text = typed?.text ?? entry.text ?? '';
   const isPlain = plain !== null;
   useEffect(() => {
     if (isPlain) plainField.current?.focus();
@@ -395,6 +482,7 @@ export function ProseRow({ entry, actions, autoFocus }: { entry: CollectionEntry
                 className="note-body plain"
                 aria-label={copy.collectionEditor.proseLabel}
                 value={plain}
+                data-unsaved={saver.pending}
                 rows={6}
                 // Typed plain, the formatting goes, as the note editor's plain field drops it.
                 onChange={(event) => {
@@ -406,14 +494,15 @@ export function ProseRow({ entry, actions, autoFocus }: { entry: CollectionEntry
             </>
           ) : (
             <>
-              {entry.formattingKept && <p className="note">{copy.collectionEditor.proseKept}</p>}
+              {entry.formattingKept && typed === null && <p className="note">{copy.collectionEditor.proseKept}</p>}
               <EditorBoundary>
                 <Suspense fallback={<p role="status">{copy.collectionEditor.proseLoading}</p>}>
                   <RichTextEditor
                     id={editorId}
                     label={copy.collectionEditor.proseLabel}
-                    runs={entry.runs ?? null}
+                    runs={typed ? typed.runs : (entry.runs ?? null)}
                     text={text}
+                    unsaved={saver.pending}
                     autoFocus
                     onChange={(runs) => save({ text: runsText(runs), runs })}
                     onDiscard={() => {
@@ -441,28 +530,26 @@ export function ProseRow({ entry, actions, autoFocus }: { entry: CollectionEntry
         </div>
       ) : (
         <div className="entry-body">
-          <p className={`prose-text${text.trim() === '' ? ' empty' : ''}`}>{label}</p>
+          <p className={`prose-text${text.trim() === '' ? ' empty' : ''}`} data-unsaved={saver.pending && text.trim() !== ''}>
+            {label}
+          </p>
         </div>
       )}
       <div className="entry-actions">
         {!editing && (
-          <button ref={editButton} type="button" aria-label={`${copy.collectionEditor.proseEdit}: ${copy.collectionEditor.proseLabel}`} onClick={() => setEditing(true)}>
+          <button ref={editButton} type="button" aria-label={`${copy.collectionEditor.proseEdit}: ${copy.collectionEditor.proseLabel}`} onClick={edit}>
             {copy.collectionEditor.proseEdit}
           </button>
         )}
         <RowMenu label={copy.collectionEditor.proseLabel} kind="prose" actions={rowActions} />
       </div>
-      {saver.failure && (
-        <p className="error" role="alert">
-          {saver.failure}
-        </p>
-      )}
+      <NotSaved id={`${editorId}-now`} failure={saver.failure} nowReads={saver.stale ? (entry.text ?? '') : null} />
     </div>
   );
 }
 
 /** A frozen excerpt's row (`CollectionExcerptRow`): its passage, its colour and its provenance. */
-export function ExcerptRow({ entry, actions }: { entry: CollectionEntry; actions: RowActions }) {
+export function ExcerptRow({ entry, actions }: { entry: CollectionEntry; actions: RowActions | null }) {
   const text = entry.text ?? '';
   const provenance = [entry.documentId || undefined, entry.volumeTitle ?? (entry.volumeId || undefined)].filter(Boolean).join(' · ');
   const color = entry.excerptColorTag && ['yellow', 'green', 'blue', 'pink'].includes(entry.excerptColorTag) ? entry.excerptColorTag : null;
@@ -475,9 +562,11 @@ export function ExcerptRow({ entry, actions }: { entry: CollectionEntry; actions
           {provenance}
         </p>
       </div>
-      <div className="entry-actions">
-        <RowMenu label={copy.collectionEditor.excerptLabel(entry.documentId, text.slice(0, 40))} kind="excerpt" actions={actions} />
-      </div>
+      {actions && (
+        <div className="entry-actions">
+          <RowMenu label={copy.collectionEditor.excerptLabel(entry.documentId, text.slice(0, 40))} kind="excerpt" actions={actions} />
+        </div>
+      )}
     </div>
   );
 }
@@ -487,7 +576,15 @@ export function ExcerptRow({ entry, actions }: { entry: CollectionEntry; actions
  * the Note on the Text is written from (L58), and under the caption the block's line of coverage, where the collection's
  * volumes give it nothing or only part (L50).
  */
-export function GeneratedRow({ entry, collection, actions }: { entry: CollectionEntry; collection: CollectionDetail; actions: RowActions }) {
+export function GeneratedRow({
+  entry,
+  collection,
+  actions,
+}: {
+  entry: CollectionEntry;
+  collection: CollectionDetail;
+  actions: RowActions | null;
+}) {
   const known = entry.generatedBlockType ? copy.collectionEditor.blocks[entry.generatedBlockType] : undefined;
   const title = known ?? copy.collectionEditor.generatedUnsupported;
   const counted =
@@ -497,7 +594,7 @@ export function GeneratedRow({ entry, collection, actions }: { entry: Collection
   const caption = !known
     ? copy.collectionEditor.generatedUnsupportedDetail
     : entry.generatedBlockType === 'noteOnTheText'
-      ? copy.collectionEditor.generatedNoteCaption
+      ? whose(copy.collectionEditor.generatedNoteCaption, copy.spaces.teams.generatedNoteCaption)
       : `${counted}${copy.collectionEditor.generatedCaption}`;
   const coverage = known ? collection.blockCoverage.find((line) => line.type === entry.generatedBlockType)?.line : undefined;
   return (
@@ -507,9 +604,11 @@ export function GeneratedRow({ entry, collection, actions }: { entry: Collection
         <p className="meta">{caption}</p>
         {coverage && <p className="meta">{coverage}</p>}
       </div>
-      <div className="entry-actions">
-        <RowMenu label={title} kind="generated" actions={actions} />
-      </div>
+      {actions && (
+        <div className="entry-actions">
+          <RowMenu label={title} kind="generated" actions={actions} />
+        </div>
+      )}
     </div>
   );
 }

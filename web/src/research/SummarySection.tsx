@@ -6,16 +6,17 @@
 // of every one. A summary the researcher writes here is the web's own, as are Write a Summary and its
 // Edit… and Delete…: the app writes none by hand, and nothing here makes or remakes one by a model. A
 // summary from a research database, whose prompt the index does not keep, says so in the prompt's
-// place, and may be deleted, as its note block may, but not edited (S16e).
-import { useQueryClient } from '@tanstack/react-query';
+// place, and may be deleted, as its note block may, but not edited (S16e). A viewer of a team reads them (S39c).
 import { useId, useRef, useState } from 'react';
 import { errorMessage } from '../api/client';
+import type { EditorClient } from '../api/roles';
 import type { Summary } from '../api/types';
 import { createSummary, deleteSummary, updateSummary } from '../api/userData';
 import { copy } from '../copy';
 import { announce } from '../shell/announce';
 import { handBack } from '../shell/focus';
 import { closeAtOnce, Modal } from '../shell/Modal';
+import { useEditorClient } from '../shell/role';
 import { whose } from '../shell/space';
 import { SummaryReadingText } from './SummaryReadingText';
 
@@ -55,6 +56,7 @@ export function SummarySection({
   const writeButton = useRef<HTMLButtonElement>(null);
   const [writing, setWriting] = useState<{ summary?: Summary } | null>(null);
   const [deleting, setDeleting] = useState<Summary | null>(null);
+  const editor = useEditorClient();
   const opener = useRef<HTMLElement | null>(null);
 
   function returnFocus() {
@@ -115,7 +117,7 @@ export function SummarySection({
           <p id={textId} className="summary-text">
             <SummaryReadingText reading={shown.reading} />
           </p>
-          {shown.deletable && (
+          {editor && shown.deletable && (
             <div className="summary-actions">
               {shown.editable && (
                 <button
@@ -146,20 +148,25 @@ export function SummarySection({
           )}
         </div>
       )}
-      <button
-        ref={writeButton}
-        type="button"
-        className="write-summary"
-        aria-haspopup="dialog"
-        onClick={(event) => {
-          opener.current = event.currentTarget;
-          setWriting({});
-        }}
-      >
-        {copy.summary.write}
-      </button>
-      {writing && (
+      {editor ? (
+        <button
+          ref={writeButton}
+          type="button"
+          className="write-summary"
+          aria-haspopup="dialog"
+          onClick={(event) => {
+            opener.current = event.currentTarget;
+            setWriting({});
+          }}
+        >
+          {copy.summary.write}
+        </button>
+      ) : (
+        !shown && <p className="note">{copy.spaces.viewer.noSummary}</p>
+      )}
+      {writing && editor && (
         <SummaryEditor
+          editor={editor}
           volumeId={volumeId}
           documentId={documentId}
           summary={writing.summary}
@@ -171,8 +178,9 @@ export function SummarySection({
           }}
         />
       )}
-      {deleting && (
+      {deleting && editor && (
         <DeleteSummary
+          editor={editor}
           summary={deleting}
           onClose={(deleted) => {
             setDeleting(null);
@@ -190,17 +198,18 @@ export function SummarySection({
 
 /** Write a Summary, or Edit Summary for one of the researcher's own: its text, Cancel, which Escape is, and Save. */
 function SummaryEditor({
+  editor: client,
   volumeId,
   documentId,
   summary,
   onClose,
 }: {
+  editor: EditorClient;
   volumeId: string;
   documentId: string;
   summary?: Summary;
   onClose: (saved: boolean) => void;
 }) {
-  const client = useQueryClient();
   const headingId = useId();
   const field = useRef<HTMLTextAreaElement>(null);
   const [text, setText] = useState(summary?.responseText ?? '');
@@ -247,8 +256,15 @@ function SummaryEditor({
 }
 
 /** The question before one's own summary is deleted, as All Notes asks before a note is: Cancel first. */
-function DeleteSummary({ summary, onClose }: { summary: Summary; onClose: (deleted: boolean) => void }) {
-  const client = useQueryClient();
+function DeleteSummary({
+  editor: client,
+  summary,
+  onClose,
+}: {
+  editor: EditorClient;
+  summary: Summary;
+  onClose: (deleted: boolean) => void;
+}) {
   const headingId = useId();
   const messageId = useId();
   const cancel = useRef<HTMLButtonElement>(null);

@@ -9,12 +9,14 @@
 // sections, open until they are closed, as the app's are. From S18d, below Tags, the app's Collections
 // section: the collections that hold the document, by name, and Add to Collection. From S21g, below Collections,
 // Classification, the app's control from its Document tools: the document's classification, and a curator's
-// correction of it. From S40a, after Notes, what the reader's teams have on the document, in their own space alone.
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+// correction of it. From S40a, after Notes, what the reader's teams have on the document, in their own space alone. For a viewer
+// of a team (S39c) each section is the team's to read, without what changes it, and one that has nothing says so.
+import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { useEffect, useId, useRef, useState } from 'react';
 import { errorMessage } from '../api/client';
 import { documentCollectionsQuery } from '../api/collections';
+import type { EditorClient } from '../api/roles';
 import { CollectionPicker } from '../collections/CollectionPicker';
 import { type Highlight, type HighlightColor, highlightColors, type UserTag } from '../api/types';
 import {
@@ -44,6 +46,7 @@ import { TeamNotes } from './TeamNotes';
 import { useNamedNote } from './useNamedNote';
 import { announce } from '../shell/announce';
 import { handBack, restoreFocus } from '../shell/focus';
+import { useEditorClient } from '../shell/role';
 
 export function ResearchRail({
   volumeId,
@@ -363,6 +366,7 @@ function CollectionsSection({
 }) {
   const addButton = useRef<HTMLButtonElement>(null);
   const [picking, setPicking] = useState(false);
+  const editor = useEditorClient();
   if (error) {
     return (
       <p className="error" role="alert">
@@ -386,11 +390,14 @@ function CollectionsSection({
           ))}
         </ul>
       )}
-      <button ref={addButton} type="button" className="add-to-collection" onClick={() => setPicking(true)}>
-        {copy.collections.railAdd}
-      </button>
-      {picking && (
+      {editor && (
+        <button ref={addButton} type="button" className="add-to-collection" onClick={() => setPicking(true)}>
+          {copy.collections.railAdd}
+        </button>
+      )}
+      {picking && editor && (
         <CollectionPicker
+          editor={editor}
           document={{ volumeId, documentId }}
           onClose={() => {
             setPicking(false);
@@ -418,12 +425,12 @@ function TagsSection({
   version?: number;
   error: unknown;
 }) {
-  const client = useQueryClient();
   const addButton = useRef<HTMLButtonElement>(null);
   const [picking, setPicking] = useState(false);
+  const editor = useEditorClient();
   const [failure, setFailure] = useState<string | null>(null);
 
-  async function remove(tag: UserTag) {
+  async function remove(client: EditorClient, tag: UserTag) {
     setFailure(null);
     try {
       await removeDocumentTag(client, volumeId, documentId, tag.id, version);
@@ -443,11 +450,23 @@ function TagsSection({
     );
   }
   if (!tags) return <p role="status">{copy.research.loading}</p>;
+  if (!editor) {
+    if (tags.length === 0) return <p className="note">{copy.spaces.viewer.noTags}</p>;
+    return (
+      <ul className="chips tag-chips" aria-label={copy.research.tags}>
+        {tags.map((tag) => (
+          <li key={tag.id} className="chip">
+            {tag.name}
+          </li>
+        ))}
+      </ul>
+    );
+  }
   return (
     <>
       <div className="chips tag-chips" role="group" aria-label={copy.research.tags}>
         {tags.map((tag) => (
-          <button key={tag.id} type="button" className="chip tag-chip" aria-label={copy.research.removeTag(tag.name)} onClick={() => void remove(tag)}>
+          <button key={tag.id} type="button" className="chip tag-chip" aria-label={copy.research.removeTag(tag.name)} onClick={() => void remove(editor, tag)}>
             {tag.name} <span aria-hidden="true">×</span>
           </button>
         ))}
@@ -464,6 +483,7 @@ function TagsSection({
       )}
       {picking && (
         <TagPicker
+          editor={editor}
           volumeId={volumeId}
           documentId={documentId}
           documentNumber={documentNumber}
@@ -491,15 +511,15 @@ function HighlightsSection({
   /** The section's disclosure, which takes focus when the last highlight is removed. */
   toggle: { current: HTMLButtonElement | null };
 }) {
-  const client = useQueryClient();
   const list = useRef<HTMLUListElement>(null);
   const [removing, setRemoving] = useState<{ highlight: Highlight; index: number } | null>(null);
+  const editor = useEditorClient();
   // The rows whose colour is being changed: each waits for its own change alone.
   const [recolouring, setRecolouring] = useState<ReadonlySet<string>>(new Set());
   const [failure, setFailure] = useState<string | null>(null);
   const rows = highlights ? reviewOrder(highlights) : undefined;
 
-  async function recolour(highlight: Highlight, color: HighlightColor) {
+  async function recolour(client: EditorClient, highlight: Highlight, color: HighlightColor) {
     if (recolouring.has(highlight.id) || highlight.colorTag === color) return;
     setRecolouring((rows) => new Set(rows).add(highlight.id));
     setFailure(null);
@@ -548,20 +568,29 @@ function HighlightsSection({
               highlight={highlight}
               undrawn={undrawn.has(highlight.id)}
               busy={recolouring.has(highlight.id)}
-              onRecolour={(color) => void recolour(highlight, color)}
-              onRemove={() => setRemoving({ highlight, index })}
+              edits={
+                editor && {
+                  onRecolour: (color) => void recolour(editor, highlight, color),
+                  onRemove: () => setRemoving({ highlight, index }),
+                }
+              }
             />
           ))}
         </ul>
       )}
-      <p className="note">{copy.highlights.keys}</p>
+      {editor ? (
+        <p className="note">{copy.highlights.keys}</p>
+      ) : (
+        rows.length === 0 && <p className="note">{copy.spaces.viewer.noHighlights}</p>
+      )}
       {failure && (
         <p className="error" role="alert">
           {failure}
         </p>
       )}
-      {removing && (
+      {removing && editor && (
         <RemoveHighlight
+          editor={editor}
           highlight={removing.highlight}
           onClose={(removed) => {
             const { highlight, index } = removing;
@@ -584,51 +613,56 @@ function HighlightsSection({
 /**
  * One highlight, as the app's review sheet shows it: its words, or Highlighted passage when it stored
  * none; the sheet's line when it was made against an earlier version of the text; its colour, which
- * the web can change; and Remove….
+ * the web can change, and Remove…, or for a viewer of a team its colour's name.
  */
 function HighlightRow({
   highlight,
   undrawn,
   busy,
-  onRecolour,
-  onRemove,
+  edits,
 }: {
   highlight: Highlight;
   undrawn: boolean;
   busy: boolean;
-  onRecolour: (color: HighlightColor) => void;
-  onRemove: () => void;
+  /** What an editor may do with it; null for a viewer. */
+  edits: { onRecolour: (color: HighlightColor) => void; onRemove: () => void } | null;
 }) {
   const textId = useId();
   const stale = staleLine(highlight);
   return (
     <li className={`highlight-row hl-${highlight.colorTag}`}>
       <p id={textId} className="highlight-text">
+        {/* For a viewer, whom no colour's button tells it: the row's edge shows it to the eye alone. */}
+        {!edits && (
+          <span className="visually-hidden">{copy.researchPage.highlightColor(copy.highlights.colors[highlight.colorTag as HighlightColor])}</span>
+        )}
         {highlight.selectedText === '' ? <em>{copy.highlights.noPassage}</em> : highlight.selectedText}
       </p>
       {stale && <p className="highlight-status">{copy.highlights[stale]}</p>}
       {undrawn && <p className="highlight-status">{copy.highlights.notDrawn}</p>}
-      <div className="highlight-actions">
-        <div className="highlight-colors" role="group" aria-label={copy.highlights.color} aria-describedby={textId}>
-          {highlightColors.map((color) => (
-            <button
-              key={color}
-              type="button"
-              className={`highlight-color hl-${color}`}
-              aria-pressed={highlight.colorTag === color}
-              aria-describedby={textId}
-              // aria-disabled, not disabled, so the button pressed by keyboard keeps its focus.
-              aria-disabled={busy}
-              onClick={() => onRecolour(color)}
-            >
-              {copy.highlights.colors[color]}
-            </button>
-          ))}
+      {edits && (
+        <div className="highlight-actions">
+          <div className="highlight-colors" role="group" aria-label={copy.highlights.color} aria-describedby={textId}>
+            {highlightColors.map((color) => (
+              <button
+                key={color}
+                type="button"
+                className={`highlight-color hl-${color}`}
+                aria-pressed={highlight.colorTag === color}
+                aria-describedby={textId}
+                // aria-disabled, not disabled, so the button pressed by keyboard keeps its focus.
+                aria-disabled={busy}
+                onClick={() => edits.onRecolour(color)}
+              >
+                {copy.highlights.colors[color]}
+              </button>
+            ))}
+          </div>
+          <button type="button" className="remove-highlight" data-id={highlight.id} aria-describedby={textId} onClick={edits.onRemove}>
+            {copy.highlights.remove}
+          </button>
         </div>
-        <button type="button" className="remove-highlight" data-id={highlight.id} aria-describedby={textId} onClick={onRemove}>
-          {copy.highlights.remove}
-        </button>
-      </div>
+      )}
     </li>
   );
 }
