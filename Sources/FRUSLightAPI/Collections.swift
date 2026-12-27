@@ -36,6 +36,8 @@ public struct CollectionListItem: Codable, Equatable, Sendable {
     /// Whether it is linked to a saved search, a smart collection, whose row says so where an
     /// ordinary one counts its documents.
     public var isSmart: Bool
+    /// The saved search it is linked to, which the question before that search is deleted names it by (S42a).
+    public var savedSearchId: String?
     public var projectIds: [String]
     public var createdAt: String?
     public var lastModified: String?
@@ -50,6 +52,7 @@ public struct CollectionListItem: Codable, Equatable, Sendable {
         documentCount = CollectionEditing.documentCount(collection.entries)
         countLine = CollectionScreenCopy.listRowCount(documentCount, locale: SearchItem.locale)
         isSmart = collection.savedSearchId != nil
+        savedSearchId = collection.savedSearchId?.uuidString
         projectIds = collection.projectIds.map(\.uuidString)
         createdAt = collection.createdAt.map(UserStoreDate.text)
         lastModified = collection.lastModified.map(UserStoreDate.text)

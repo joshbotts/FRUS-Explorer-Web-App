@@ -167,6 +167,83 @@ import Testing
         }
     }
 
+    /// PLAN's gate for S42a: a saved search that filtered by a tag merged into another finds what carries the other, in
+    /// one's own space and in a team's, on both stores. The address its recall goes to names the other tag. What the other
+    /// tag was on already is not said to be new, since the last run's count went with the merged tag and the next look
+    /// takes one afresh. A page that read the search before the merge is refused its deletion.
+    @Test(arguments: UserStoreKind.available) func aSavedSearchFollowsAMergedTag(_ kind: UserStoreKind) async throws {
+        let fixture = try await CastFixture(kind)
+        defer { withExtendedLifetime(fixture) {} }
+        let spaces: [(person: String, root: String, space: String?)] = [
+            ("maren", "/api/v1/me", nil), ("eli", "/api/v1/spaces/\(fixture.cuba)", fixture.cuba),
+        ]
+        try await fixture.app.test(.router) { client in
+            for (person, root, space) in spaces {
+                func ask<Answer: Decodable>(_ type: Answer.Type, _ method: HTTPRequest.Method, _ path: String,
+                                            _ body: String? = nil) async throws -> Answer {
+                    try decode(type, try await fixture.ask(client, person, method, "\(root)\(path)", body))
+                }
+                func tag(_ name: String, on document: String) async throws -> String {
+                    let made = try await ask(UserTag.self, .post, "/tags", #"{"name": "\#(name)"}"#).id
+                    _ = try await ask(DocumentTags.self, .put, "/volumes/\(Self.volume)/documents/\(document)/tags",
+                                      #"{"tagIds": ["\#(made)"]}"#)
+                    return made
+                }
+                func found(_ search: SavedSearch) async throws -> Set<String> {
+                    let path = "/api/v1/search?\(SearchPersonTests.query(search.search))"
+                    let list = try decode(SearchResultList.self, try await fixture.ask(client, person, .get, path, space: space))
+                    return Set(list.items.map(\.documentId))
+                }
+
+                let merged = try await tag("Cold War", on: "d1")
+                let kept = try await tag("Cold war", on: "d2")
+                let saved = try await ask(SavedSearch.self, .post, "/saved-searches",
+                                          #"{"name": "Treaties", "search": "keywords=treaties&userTagIds=\#(merged)"}"#)
+                #expect(try await found(saved) == ["d1"], "\(root)")
+                #expect(try await ask(SavedSearch.self, .post, "/saved-searches/\(saved.id)/run").matchCountAtLastRun == 1)
+
+                _ = try await ask(UserTag.self, .post, "/tags/\(merged)/merge", #"{"into": "\#(kept)"}"#)
+                let after = try await ask(SavedSearch.self, .get, "/saved-searches/\(saved.id)")
+                #expect(after.search == ["keywords": ["treaties"], "userTagIds": [kept]], "\(root)")
+                #expect(after.matchCountAtLastRun == nil && after.lastRunAt == UserStoreDate.text(CastFixture.now), "when it was run stays")
+                #expect(try await found(after) == ["d1", "d2"], "\(root): what carried either tag carries the one kept")
+                let looked = try await ask(SavedSearchFreshnessResult.self, .post, "/saved-searches/\(saved.id)/freshness")
+                #expect(looked.newResults == nil && looked.savedSearch.matchCountAtLastRun == 2, "\(root)")
+                let stale = try await fixture.ask(client, person, .delete, "\(root)/saved-searches/\(saved.id)",
+                                                  version: "\(saved.version.number)")
+                #expect(stale.status == .conflict && problemCode(stale) == "RECORD_CHANGED", "\(root)")
+            }
+        }
+    }
+
+    /// Two tags are merged while a run counts what a saved search by one of them finds: the run is kept with its time and no
+    /// count, in one's own space and in a team's, and what it answers is the search as it then stands, by the tag that stays.
+    @Test(arguments: UserStoreKind.available) func aRunThatAMergeOvertakesKeepsNoCount(_ kind: UserStoreKind) async throws {
+        let fixture = try await CastFixture(kind)
+        defer { withExtendedLifetime(fixture) {} }
+        let store = fixture.store
+        let maren = RequestUser(id: "maren", displayName: "Maren", roles: []), eli = RequestUser(id: "eli", displayName: "Eli", roles: [])
+        for access in [SpaceAccess(own: maren), SpaceAccess(person: eli, team: fixture.cuba, role: .editor)] {
+            let space = access.space
+            let merged = try store.createTag(named: "Cold War", for: space.id, at: CastFixture.now)
+            let kept = try store.createTag(named: "Cold war", for: space.id, at: CastFixture.now)
+            var parameters = SearchParameters(keywords: "treaties")
+            parameters.userTagIds = [merged.id]
+            let search = SavedSearchExport(id: UUID(), name: "Treaties", parameters: parameters, createdAt: CastFixture.now)
+            try store.addSearchSet(.savedSearches, MacImport.savedSearch(search).values, for: space.id)
+
+            var counted = try await SavedSearchRoutes.heldSavedSearch(search.id.uuidString, of: space, in: store)
+            counted.run = .run(at: CastFixture.now, matchCount: 4, indexedVolumeCount: 1)
+            try store.mergeTag(merged.id, into: kept.id, for: space.id, at: CastFixture.now, by: access.making(at: CastFixture.now))
+            var after = try await SavedSearchRoutes.keepRun(counted, for: access, in: store)
+            #expect(after.search.parameters.userTagIds == [kept.id] && after.version.number == 2, "\(space.id)")
+            #expect(after.run == .run(at: CastFixture.now, matchCount: nil, indexedVolumeCount: 1), "\(space.id): counted by the tag that is gone")
+            after.run = .run(at: CastFixture.now, matchCount: 2, indexedVolumeCount: 1)
+            let again = try await SavedSearchRoutes.keepRun(after, for: access, in: store)
+            #expect(again.run == after.run && again.version.number == 2, "\(space.id): counted as it stands")
+        }
+    }
+
     /// A *Documents only* search is not counted on an index from before version 81, which cannot tell the front matter it
     /// leaves out from the historical texts it keeps, as a Standalone server serves one while its upgrade makes the index
     /// again (PLAN's S21e): a run stamps its time and no baseline, and nothing is said to be new, where any other search is

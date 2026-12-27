@@ -168,9 +168,12 @@ public protocol TeamStore: Sendable {
     /// a saved search's `freshness_data` holds it; nil for a search they have not run there.
     func memberSearchRun(of search: String, by member: String, in space: String) throws -> String?
     /// Keeps `freshness` as `member`'s last run of `space`'s saved search `search`, in place of the one kept; false,
-    /// keeping nothing, when the space holds no such search. `TeamStoreError.notAMember` unless they are a member.
+    /// keeping nothing, when the space holds no such search. It is kept with no count where the search's parameters are no
+    /// longer `parameters`, by which the run counted, as one's own is (`SearchSetStore.keepSearchRun(_:of:counting:for:)`).
+    /// `TeamStoreError.notAMember` unless they are a member.
     @discardableResult
-    func keepMemberSearchRun(_ freshness: String, of search: String, by member: String, in space: String) throws -> Bool
+    func keepMemberSearchRun(_ freshness: String, of search: String, counting parameters: String?, by member: String,
+                             in space: String) throws -> Bool
 }
 
 extension RelationalUserStore: TeamStore {
@@ -340,16 +343,18 @@ extension RelationalUserStore: TeamStore {
     }
 
     @discardableResult
-    public func keepMemberSearchRun(_ freshness: String, of search: String, by member: String, in space: String) throws -> Bool {
+    public func keepMemberSearchRun(_ freshness: String, of search: String, counting parameters: String?, by member: String,
+                                    in space: String) throws -> Bool {
         try writing(outsideSearch: true) { db in
             try Self.requireMember(member, of: space, in: db)
-            guard let saved = try db.scalar("SELECT id FROM saved_searches WHERE user_id = ? AND upper(id) = upper(?) ORDER BY id LIMIT 1",
-                                            [.text(space), .text(search)])?.text else { return false }
+            guard let saved = try db.query(
+                "SELECT id, parameters_data FROM saved_searches WHERE user_id = ? AND upper(id) = upper(?) ORDER BY id LIMIT 1",
+                [.text(space), .text(search)]).first else { return false }
             _ = try db.query(
                 """
                 INSERT INTO member_search_runs (space_id, member_id, search_id, freshness_data) VALUES (?, ?, ?, ?)
                     ON CONFLICT (space_id, member_id, search_id) DO UPDATE SET freshness_data = excluded.freshness_data
-                """, [.text(space), .text(member), .text(saved), .text(freshness)])
+                """, [.text(space), .text(member), saved[0], Self.runMark(freshness, counting: parameters, of: saved[1])])
             return true
         }
     }

@@ -48,7 +48,7 @@ S42b has `buckets(_:in:)` (`Facets.swift` :332) make each volume's row again wit
 
 By the pin's move to `c43039b7` on 26 December (the log's entry, Session 38g, second follow-up), steps 1 to 5:
 - **Step 1:** the golden files were made again from S38a's export, by the owner's choice, and only their provenance and the index summary's timings changed.
-- **Step 2:** the four copies and the ranking are gone, and each caller names the kit's. Over the fixtures the server's answers, recorded before and after, are the same byte for byte. One thing differs that the fixtures can't show: in a list, after a name that holds an Arabic or a Hebrew letter, the kit's `quotedList(_:locale:)` leaves the comma outside the quotation mark, where the copy put it inside. The app's lists do the same, so it's the kit's to mend (the log has it).
+- **Step 2:** the four copies and the ranking are gone, and each caller names the kit's. Over the fixtures the server's answers, recorded before and after, are the same byte for byte. One thing differs that the fixtures can't show: in a list, after a name that holds an Arabic or a Hebrew letter, the kit's `quotedList(_:locale:)` leaves the comma outside the quotation mark, where the copy put it inside. The app's lists do the same, so it's the kit's to mend, and it has been filed as [FRUS-Explorer#2435](https://github.com/joshbotts/FRUS-Explorer/issues/2435) since 27 December.
 - **Step 3:** the tests that held the copies are gone, and the rest changed as above.
 - **Step 4:** `scripts/kit-tests-left-out` is empty.
 - **Step 5:** the records say so.

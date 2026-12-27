@@ -177,7 +177,7 @@ describe('search by meaning', () => {
     expect(document.querySelector('.query-inspector')).toBeNull();
     expect(screen.queryByRole('radiogroup', { name: 'Reading' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Facets' })).toBeNull();
-    expect(screen.getByRole('searchbox').getAttribute('placeholder')).toBe('A question in your own words…');
+    expect(screen.getByRole('searchbox', { name: 'Search the documents' }).getAttribute('placeholder')).toBe('A question in your own words…');
   });
 
   it('says a run that listed nothing under the kit’s heading, with its sentence where it has one', async () => {
@@ -316,6 +316,41 @@ describe('search by meaning', () => {
     await userEvent.click(screen.getByText('My Tags'));
     await screen.findByRole('checkbox', { name: 'Berlin: 1 document in your current results' });
     expect(calls(fetch, 'GET', '/api/v1/me/search/tags')[0]![0]).toBe('/api/v1/me/search/tags?keywords=Berlin&mode=meaning');
+  });
+
+  it('narrows a search by meaning to a person chosen in the Person field, and sends nothing that would save it (S42a)', async () => {
+    const fetch = server({
+      '/api/v1/status': status(true),
+      '/api/v1/search/meaning': meaningList(rows),
+      '/api/v1/people/matches': { people: [{ rollupId: 7, name: 'Khrushchev, Nikita Sergeyevich', yearsAndDocuments: '2 documents' }], total: 1, gathering: false },
+    });
+    renderAt('/search?keywords=Berlin&by=meaning');
+    await screen.findByRole('link', { name: 'Telegram From the Embassy' });
+    await userEvent.type(screen.getByRole('searchbox', { name: 'Person' }), 'khru');
+    await userEvent.click(within(await screen.findByRole('list', { name: 'Matching people' })).getByRole('button', { name: /^Khrushchev/ }));
+    expect(await screen.findByRole('button', { name: 'Person Khrushchev, Nikita Sergeyevich, clear this filter' })).toBeTruthy();
+    await waitFor(() => {
+      const last = new URL(String(calls(fetch, 'GET', '/api/v1/search/meaning').at(-1)?.[0]), 'http://localhost').searchParams;
+      expect([last.get('personRollupId'), last.get('personLabel')]).toEqual(['7', 'Khrushchev, Nikita Sergeyevich']);
+    });
+    // Nor was it run by keywords, and with no one signed in there is no trail to write.
+    expect(calls(fetch, 'GET', '/api/v1/search')).toEqual([]);
+    expect(fetch.mock.calls.filter(([, init]) => (init?.method ?? 'GET') !== 'GET')).toEqual([]);
+  });
+
+  it('offers Search Without It for a Meaning search by a tag that is gone, as for one by keywords (S42a)', async () => {
+    const gone = '5E17D000-0000-4000-8000-00000000000B';
+    server({
+      '/api/v1/status': status(true),
+      '/api/v1/me': me,
+      '/api/v1/me/tags': { total: 0, items: [] },
+      '/api/v1/search/meaning': (url: URL) =>
+        url.searchParams.has('userTagIds') ? new ProblemAnswer(404, 'TAG_NOT_FOUND', `You have no tag with the id ${gone}.`) : meaningList(rows),
+    });
+    const { router } = renderAt(`/search?keywords=Berlin&by=meaning&userTagIds=${gone}`);
+    await userEvent.click(await screen.findByRole('button', { name: 'Search Without It' }));
+    expect(within(await screen.findByRole('list', { name: 'Results' })).getAllByRole('listitem')).toHaveLength(rows.length);
+    expect(router.state.matches.at(-1)?.search).toMatchObject({ keywords: 'Berlin', by: 'meaning', userTagIds: undefined });
   });
 
   it('says the server’s refusal of a question too long for the model', async () => {

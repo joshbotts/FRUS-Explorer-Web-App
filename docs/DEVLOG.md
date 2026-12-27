@@ -259,7 +259,98 @@ Not started: `PLAN.md`'s row S39b. The session that does it replaces this line, 
 
 ## Session 42a: people in Search, and what a saved search keeps
 
-Not started: `PLAN.md`'s row S42a. The session that does it replaces this line, keeping the heading (PLAN, How sessions run beside each other).
+27 December 2026 · branch `claude/bold-euler-924304` · [#241](https://github.com/joshbotts/FRUS-Explorer-Web-App/pull/241) · upstream `c43039b7`, unchanged
+
+Phase 6's row S42a, in wave 5 beside S39c, S40a and the fix to what a sign-out leaves at a shared browser. There is no upstream pull request, no pin move and no migration. The row took in two points more than the plan gave it, both by the owner's "Yes, in S42a": Person Analytics' links, on 26 December, and printed spellings on People and Person Analytics, on 27 December.
+
+**What a reader sees:**
+- **Search's Filters have a Person field,** the app's. A name typed lists the people it finds: the first 20, and past them how many there are, each with their role, their years and their documents. Choosing one narrows the search to them, as a facet does. It is above My Tags, as in the app.
+- **A name is found by any spelling a volume prints,** its words in any order, with or without their accents, in four fields: Search's, the People screen's, and Person Analytics' two. "Chou En-lai" finds Zhou Enlai, and the row says *Also printed as “Chou En-lai”*. By main name alone, as People and Person Analytics found people before, it found no one.
+- **A link to Person Analytics stays with its people** as volumes are added and other people are merged. Its address holds each person's name beside their number, and the server finds them again by both. Whoever this server's volumes no longer list by that name is left out of a comparison, which says so; before, whoever had come to have the number was compared in their place.
+- **Merging two tags keeps the saved searches that filter by them,** in one's own space and in a team's. They filter by the tag that remains.
+- **Deleting a saved search asks first,** and says which smart collections it supplies.
+- **A search whose tag was deleted offers *Search Without It*,** by either engine, and inside another search's results. That run goes without the tag, every other filter stays, and a saved search keeps the tag.
+
+**How a name is found.** The kit does it, `PersonMentionStore.peopleMatchingName(_:limit:)`, and `PersonNames` (`Sources/FRUSLightAPI/PersonNames.swift`) asks it for all four fields:
+- `GET /api/v1/people/matches?q=` answers Search's field;
+- `GET /api/v1/people/filter?q=` answers the People screen with the numbers to show;
+- `GET /api/v1/analytics/people/search?q=`, which was there, answers Person Analytics' two.
+
+An index that has yet to gather its people answers each with `gathering`, which is said as that and never as no one having the name. The two new routes have their lines in the census, so check 14 asks them as each of the cast.
+
+**How an address keeps a person.** `people=25+Kissinger%2C+Henry+A.` gives a number and a name, for those compared, the one in focus and the trail. `PersonAnalyticsAsk` finds each by the rule a search's person is found by, `SearchPerson.find`, and there is no second one. A Standalone server can number everyone again while a comparison is computed. So its people are looked for once more after it, and it is computed again where they moved (`SearchPerson.settled(_:_:)`), and what the server keeps of a series is kept under a person's number and name together.
+
+**What a merge does to a saved search,** in the merge's own transaction and on both stores, in the tags' own space alone, since an import can leave one tag's id in two:
+- its tag is replaced where it stands, once;
+- its last run keeps its time and loses its count, and so does each team member's, since that count was of the merged tag's documents, and the surviving tag's would be marked as new against it. A run that was counting while the tags were merged is kept without its count too: the store writes a run's mark against the parameters it was counted by, in one transaction (`keepSearchRun`, `keepMemberSearchRun`);
+- it moves to its next version, changed by whoever merged, with no check, as a note the merge re-tags does. A page that read it before is refused a rename or a deletion, and told who changed it.
+
+One whose parameters can't be read is left as it is.
+
+**The choices the plan left to the row:**
+- **An address holds no entry of a person's.** The number beside the name settles two people of one name already. The app tried the kit's rule over the whole index (its plan's L124): with one volume added or removed, the nearest number was right 12,672 times and wrong 12. A field for the entry would make every link longer, and one written by hand harder. It would also find more people, which is what leaving it out costs. In a simulation over the 1.1.1 index, with each volume removed in turn, 204 people of the 18,019 are still listed and no longer found by the name a link kept, where the volume removed was the one that gave it, and an entry would still find 121 of them. No one is lost when a volume is added, and over the 168 merges the server suggests, 3 people are. Whoever is lost is named as left out, and a saved search keeps the entry. The same rule can find another person of the name, once a person's only volume is gone.
+- **A number alone goes on by the number,** as every address had it before. It gains the name when the comparison is next changed, not when it is opened, so that opening a link doesn't rewrite it.
+- **Someone left out stays in the address** until the reader changes the comparison: a volume that comes back brings them back.
+- **People keeps its whole list in the browser,** with its letters and its counts, and the server says which numbers a name finds. Matching in the browser would have been the kit's folding written a second time. The answer names the version of the list its numbers are of, and narrows no other.
+- **The question before a deletion** needed to know which collections a search supplies. The collections' list says so now, one field, `savedSearchId`, rather than a route of its own. Where the app's question begins "The app deletes it on your other devices too, once they sync.", the web's says what goes and what stays: *The saved search is deleted. The documents it finds are not.* In a team's space it is deleted *for everyone in the team*. The collections are read again as the question opens unless they were just read, and Delete waits until they are, or can't be, which the question then says. A search that is gone already, deleted by a teammate or in another window, counts as deleted.
+- ***Search Without It* is offered in place of a search's results,** by either engine, and as *Search Without Them* where several tags are gone. The sentence over it says that the tag was deleted *or belongs to someone else*, where the app says deleted alone, since people share one server and a link can name another's tag. A search by one tag has the button at once. Of several tags, the page's own list says which are gone, and where it still names them all, as when a teammate has just deleted one, the page reads it again first. Inside another search's results (Search Within These Results) the button takes the tag out of that search too, and holds its results again, so that the question asked inside them is kept. Where the page can't tell which of several tags is gone, as on a server that keeps no tags, the button is *Search Without Tags*, and leaves out every one. The facet panel and the Save Search sheet, which have no room for a button, say to clear the Tags filter.
+- **Both of Person Analytics' fields say when no one has a name,** in the words of Search's field, where the app's say nothing.
+
+**Ahead of the app, by the owner's word:** the app's People window and its Person Analytics find a person by their main name alone, accents and all ([FRUS-Explorer#2350](https://github.com/joshbotts/FRUS-Explorer/issues/2350), open). Two parity tests hold the app's lines as they are at this pin, `theListFindsPeopleByAnySpellingAheadOfTheApp` and `personAnalyticsFindsPeopleByAnySpellingAheadOfTheApp`. They fail at the pin that has #2350's fix, and the session that moves it takes the app's words then.
+
+**Shown by tests.** Each fails without what it tests:
+- **Kept links:** `KeptPeopleTests`, on Standalone servers over the fixtures. A comparison and a network keep their people when the library gains a volume and when two other people are merged, in the page's answers and in the CSV. Over people of the tests' own: whoever no volume lists, one whose own name has changed, two compared who have since been merged, and an index that has gathered no one.
+- **Names:** `PersonNamesTests`. With people of the test's own, "Chou En-lai" finds Zhou Enlai on all three routes, which give the spelling. Over a fixture volume, "mu'ammar qadhafi" finds Qaddafi, Muammar, printed "Qadhafi, Mu’ammar", on the same three. The browser's tests show the spelling in all four fields.
+- **PLAN's gate:** in the same suite, on a Standalone server, "houari boumediene" finds Boumédiene, Houari. A search narrowed to that person finds as many documents as the row says name them, and once saved finds the same ones after another volume is added, which gives them another number.
+- **Merged tags,** on both stores. `UserTagTests` merges a team's, with the same id in a person's own space left alone, a search that filters by both tags, one that can't be read, and a run that the merge overtakes. `SearchSetTests` follows a saved search from its tag to the one that stays, in one's own space and in a team's, through the routes.
+- **Check 14** asks the two new routes as each of the cast.
+- **In a browser,** by keyboard and with no axe violations: a person chosen by name in Search's Filters, saved and recalled; a saved search whose tag was deleted, run without it; a deletion asked and answered; and "Conrad Adenauer", who finds Adenauer, Konrad in all four fields, on the smoke test's Standalone server. Another spec opens a comparison at an address kept from another index, and comes back to it with the browser's Back.
+- **By breaking it.** 38 breaks of the server's half and 63 of the browser's, each put in by itself, are each noticed by a test, and the same runs pass with none. Those that went unnoticed at first have a test of their own since.
+
+**On a real server,** of this branch's image, made for it and removed: a link to Kissinger and Sadat, made over one volume, compared the same two over two volumes and after two other people were merged, at the same 8 points each time, with the same 25 people in the network. By the numbers alone, as before, the second and third looks compared Johnson and Salinger, then Kretzmann and Sihanouk.
+
+**How quick it is,** over the full 1.1.1 index, 18,019 people, in the image on the owner's Mac:
+
+| Typed | People's list finds | The server's answer | From the last key to the list | Before, in the browser |
+| --- | --- | --- | --- | --- |
+| a | 15,211 | 261–403 ms | 390–468 ms | 403–443 ms |
+| an | 5,095 | 129–131 ms | 283–295 ms | 323–346 ms |
+
+A longer name takes less: "kissinger", which finds one, 204–211 ms, and "chou", which finds ten, 181–191 ms. The old filter wasn't timed for those. A whole name, spelled as a volume prints it, takes the server 22 to 29 ms on each of the three routes. The times in a browser are of four runs after the first, which on a page just opened took longer: 831 ms for "a", and 457, 260 and 234 ms for the others. 150 ms of each is the field's own wait for the next letter. No row is drawn again for a letter typed, or while an answer is on its way.
+
+**The cold reviews,** by fresh subagents given the diff and the brief, and none of the session's reasoning:
+- **The browser's half,** first. Mended: the People list was drawn again at each letter; a correction could be sent for a number that was someone else's by then; the question before a deletion could be answered before it said which collections the search supplies; a search already deleted was shown as a failure; and *Search Without It* let go of the results it was asked inside.
+- **The server's half.** Mended: a run that counted while the tags were merged kept the count of the tag that was gone; a server whose volumes list no one was said to have gathered no one *yet*; a name that a volume's list ends with a comma was quoted with it; and SPEC and INSTALL claimed more of a kept link than it does. The reviewer simulated the loss of each volume, above.
+- **Both halves' fixes,** by a third. Mended: the results held for a search inside them were still let go of where the server refused the list itself, as from a link; a correction from a row of the last list, pressed in the moment before the new one was drawn, could still go to someone else; the question could go by a list of collections from before; a screen reader wasn't told when a search supplies none; and a spelling could show for an instant under whoever had the number next.
+- **Those fixes,** by a fourth. Mended: with no network, the question still went by the collections from before; results held inside another search were kept where the page couldn't read the tags, under advice that did nothing there; that advice wasn't read out; the refusal and its button went and came back as the reader returned to the window; and Person Analytics' field said "6 matching people" where more had the name.
+- **Those,** by the same reader, who found that they lost the results held, and what was asked inside them, as a session ended behind the page. Three readings had now found faults in one place, what the page advises where it can't tell which tag is gone. So that was drawn again with fewer states, where it had been patched: a refusal for a tag always has a button that works, and nothing held is let go of for one. The same reader went over that, and found only what is rare or was there before, below.
+
+**Runs,** on this Mac, behind the lock the sessions share:
+- **Swift:** every target of `scripts/swift --postgres test` passes, with PostgreSQL: 7,391 tests in 21 targets, `main`'s 7,368 and 23 here, with the two named skips. FRUSLightServerTests has 668, from 651; FRUSParityTests 543, from 539; and FRUSLightCoreTests 368, from 366. Twenty of them ran in three lanes from one build. FRUSParityTests, stopped for memory twice beside the other sessions' builds, ran by itself five tests at a time, and needs 3.7 GB so.
+- **The browser app:** the typecheck, the linter, 1,488 tests in 136 files, from 1,435 in 133, and the build.
+- **The smoke test:** every step of `scripts/compose-smoke --e2e` passes, in one run on the branch's image, built from its last commit of code. The browser suite has 273 passed and 19 skipped at the root, from 270 and 18, and 153 passed and 139 skipped under a path through nginx, from 150 and 138. The spaces' specs have 97 under the path and 96 at the root.
+- The Swift lanes ran before the last changes to the browser's half, which the parity tests read, and those ran after them.
+
+**For the rows that follow:**
+- **S42b:** `Facets.swift` and `FacetPanel.tsx` are as they were. `SearchScreen.tsx` has `<PersonField>` in its Filters, `searchWithoutTags()`, `listRefusal`, which keeps a held list whose tag is gone, and `unlessRefusedForTag`, which its four queries take. Its `search()` asks again for a held list that was refused, and for its rows.
+- **S39b:** a saved search copied whole into another space names tags that space lacks, and is refused there with `TAG_NOT_FOUND`: map each to the target's own, make it, or leave it out. Its person goes with `parameters_data`. Leave `freshness_data` behind.
+- **A new kind of record that holds tags' ids** needs a step beside `repointSavedSearches` in `mergeTag`.
+- **A link to Person Analytics from anywhere else** writes each person with `keptPerson` (`web/src/analytics/personReferenceRules.ts`), number and name.
+- **The hand-over,** `s42a-handover.md` in the sessions' notes, has more.
+
+**Left as it is,** each older than the row and rare:
+- **The curator's *Merge with another person…*** still searches main names, case and accents aside (`MergePicker`). FRUS-Explorer#2350 doesn't name the app's, and a curator picks from a list that shows each person's role and years.
+- **A person's sheet** can show another person's details under the row's name, where the index was numbered again and the page's list wasn't read since. No correction is sent from one.
+- **A saved search's freshness,** where a run of it from another tab lands between the look and its record, can go back to the older run's time.
+- **A search saved in the moment its tag is merged** keeps the tag that is gone, and offers *Search Without It*.
+- **A corpus or a scope that a teammate has just deleted** still answers a second deletion with the server's sentence, which gives its id.
+- **Results held for a search inside them** are still let go of as a session ends behind the page, where they are a team's, or a working corpus's, or some were found by a note of the reader's. The server then refuses them for the space, the corpus, or having changed, and not for a tag.
+- **An open section of the Facets panel** says again that the search's tag is gone each time the reader comes back to the window.
+- **A reading opened over results found before a teammate deleted their tag,** Timeline, Concordance or Collocates, says so with the tag's id and has no button. Search asks again, and has one.
+
+**Delivered here:** the code and tests above; this entry; S42a's row and paragraph in PLAN; SPEC's People, Search, saved searches, Person Analytics, Teams (the census and versions) and API sections; INSTALL's section on reading and searching; the README's known gap about Person Analytics' addresses, gone; and in `docs/prep/upstream-public-members.md`, that the kit's comma is filed as FRUS-Explorer#2435.
+
+**Next:** the rest of wave 5: S40a ([#240](https://github.com/joshbotts/FRUS-Explorer-Web-App/pull/240)), S39c, the chain's row, and the fix to what a sign-out leaves behind, all under way. Then wave 6 on the owner's word: S39b, with S40c and S42b beside it.
 
 ## Session 40a: teams' notes beside yours
 

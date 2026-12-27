@@ -44,14 +44,20 @@ export function unknownTags(tagIds: readonly string[], tags: readonly UserTag[] 
   return tagIds.filter((id) => !named.has(caseFolded(id)));
 }
 
+/** Whether a search was refused because it filters by a tag that is none of the user's. */
+export function refusedForTag(error: unknown): boolean {
+  return error instanceof ApiError && error.code === 'TAG_NOT_FOUND';
+}
+
 /**
  * Why a search was refused. The server names a tag that is none of the user's by its id, so the reader is told what that
- * means, as the app's empty search says it (`DeletedTagCopy`), and any other refusal in the server's words.
+ * means, as the app's empty search says it (`DeletedTagCopy`), and any other refusal in the server's words. Over a search's
+ * results, where the app has a button for it, the page has it too (UnknownTags.tsx).
  */
 export function searchFailure(error: unknown, tagIds: readonly string[] | undefined, tags: readonly UserTag[] | undefined): string {
-  return error instanceof ApiError && error.code === 'TAG_NOT_FOUND'
-    ? copy.search.unknownTags(Math.max(1, unknownTags(tagIds ?? [], tags).length))
-    : errorMessage(error);
+  if (!refusedForTag(error)) return errorMessage(error);
+  const count = Math.max(1, unknownTags(tagIds ?? [], tags).length);
+  return `${copy.search.unknownTags(count)} ${copy.search.clearUnknownTags(count)}`;
 }
 
 /**

@@ -34,6 +34,13 @@ describe('the page of another space that answers to this one', () => {
       'analytics/corpus?term=cuba&volumes=frus1961-63v06&volumes=frus1961-63v10',
     );
   });
+
+  it('keeps the people an address names, who are the index’s in every space (S42a)', () => {
+    const person = 'personRollupId=25&personLabel=Kissinger%2C+Henry+A.';
+    expect(samePageElsewhere('/search', `?keywords=berlin&${person}&userTagIds=${id}`)).toBe(`search?keywords=berlin&${person}`);
+    const compared = 'people=25+Kissinger%2C+Henry+A.&people=29&focus=25+Kissinger%2C+Henry+A.&trail=29';
+    expect(samePageElsewhere('/analytics/people', `?${compared}`)).toBe(`analytics/people?${compared}`);
+  });
 });
 
 describe('an address in a space', () => {

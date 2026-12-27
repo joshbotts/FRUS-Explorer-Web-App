@@ -7,7 +7,7 @@ import type { Page } from '@playwright/test';
 import { axeCheck } from './axe';
 import { treatiesResults } from './expected';
 import { expect, test, textIn } from './fixtures';
-import { said, tabTo } from './keyboard';
+import { said, saidInDialog, tabTo } from './keyboard';
 import { getJSON, removeNotesAndSummaries, send } from './notes';
 
 const nicaraguaNotes = 'api/v1/me/volumes/frus1894Nicaragua/documents/d1/notes';
@@ -77,15 +77,44 @@ test('saves a search, recalls it, and says what it has gained since, by keyboard
     await page.keyboard.press('Enter');
     const rename = list.getByRole('button', { name: 'Rename Treaties' });
     await expect(rename).toBeFocused();
-    await tabTo(page, list.getByRole('button', { name: 'Delete Treaties' }));
+    // Delete asks first, as the app does (S42a), naming the smart collection the search supplies, and Escape keeps it.
+    const { items } = await getJSON<{ items: { id: string; name: string }[] }>(page, 'api/v1/me/saved-searches');
+    const linked = (await send(page, 'POST', 'api/v1/me/collections', { name: 'Treaty letters, linked' })) as { id: string };
+    await send(page, 'PATCH', `api/v1/me/collections/${linked.id}`, { savedSearchId: items.find((each) => each.name === 'Treaties')!.id });
+    await page.keyboard.press('Escape');
+    await expect(open).toBeFocused();
+    await page.reload();
+    await tabTo(page, open);
     await page.keyboard.press('Enter');
+    const remove = list.getByRole('button', { name: 'Delete Treaties' });
+    await tabTo(page, remove);
+    await page.keyboard.press('Enter');
+    const question = page.getByRole('alertdialog', { name: 'Delete “Treaties”?' });
+    await expect(question).toHaveAccessibleDescription(
+      'The saved search is deleted. The documents it finds are not. ' +
+        'This search supplies the documents for the smart collection “Treaty letters, linked,” which will have none without it.',
+    );
+    await expect(question.getByRole('button', { name: 'Cancel' })).toBeFocused();
+    await axeCheck(page);
+    await page.keyboard.press('Escape');
+    await expect(question).toHaveCount(0);
+    await expect(list).toBeVisible();
+    await expect(remove).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(question.getByRole('button', { name: 'Cancel' })).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(question.getByRole('button', { name: 'Delete' })).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(question).toHaveCount(0);
     await expect(list.getByRole('button', { name: /^Treaties/ })).toHaveCount(0);
     await expect(list.getByRole('heading', { name: 'Saved Searches', exact: true })).toBeFocused();
+    await expect(saidInDialog(page)).toHaveText('Deleted Treaties.');
     await page.keyboard.press('Escape');
     await expect(list).toHaveCount(0);
     await expect(open).toBeFocused();
   } finally {
     for (const name of ['treaties talks', 'Treaties']) await removeNamed(page, 'api/v1/me/saved-searches', name);
+    await removeNamed(page, 'api/v1/me/collections', 'Treaty letters, linked');
     await removeNotesAndSummaries(page);
   }
 });

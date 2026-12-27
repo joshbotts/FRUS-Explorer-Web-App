@@ -1,9 +1,11 @@
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { PeopleList, PersonCorrections, PersonSheet, SubjectVolumes } from '../api/people';
+import type { PeopleFound, PeopleList, PersonCorrections, PersonSheet, SubjectVolumes } from '../api/people';
 import type { Me } from '../api/types';
+import { hearing, said } from '../test/access';
 import { ProblemAnswer, ready, renderAt, stubServer } from '../test/renderRoute';
+import * as rules from './peopleRules';
 import {
   correctionTitle,
   displaySections,
@@ -98,11 +100,41 @@ const berlin: SubjectVolumes = {
   ],
 };
 
+/** The list once a volume was added: the same people under other numbers, and one more, whose number was Adenauer's. */
+const added: PeopleList = {
+  ...list,
+  version: 'v2',
+  count: 4,
+  sections: [
+    {
+      letter: 'A',
+      people: [
+        { rollupId: 1, name: 'Acheson, Dean', subtitle: null, mentionCount: 5, volumeCount: 1, authorityId: null, possibleDuplicate: false },
+        ...list.sections[0]!.people.map((row) => ({ ...row, rollupId: row.rollupId + 1 })),
+      ],
+    },
+    { letter: 'K', people: list.sections[1]!.people.map((row) => ({ ...row, rollupId: 4 })) },
+  ],
+};
+
+/** Whom the server finds in `list` by a name, as `/api/v1/people/filter` answers. */
+const finds = (rollupIds: number[], printedSpellings: Record<string, string> = {}, version = 'v1'): Omit<PeopleFound, 'typed'> => ({
+  version, rollupIds, printedSpellings, gathering: false,
+});
+
+/** The names the server was asked for, in order. */
+const askedFor = (fetch: ReturnType<typeof server>) =>
+  fetch.mock.calls
+    .map(([url]) => new URL(String(url), 'http://localhost'))
+    .filter((url) => url.pathname === '/api/v1/people/filter')
+    .map((url) => url.searchParams.get('q'));
+
 function server(me: Me, answers: Record<string, unknown> = {}) {
   return stubServer({
     '/readyz': ready,
     '/api/v1/me': me,
     '/api/v1/people': list,
+    '/api/v1/people/filter': finds([]),
     '/api/v1/people/1': adenauer,
     '/api/v1/annotations/people': { reach: { layer: 'people', carrying: 288, total: 553, bands: [] }, eras: [], drills: [] },
     '/api/v1/me/people/corrections': { items: [], mode: 'standalone' } satisfies PersonCorrections,
@@ -117,7 +149,7 @@ afterEach(() => {
 
 describe('the People screen', () => {
   it('lists the people by letter, each a stop with its line, its count and a suggestion, filtered as one types', async () => {
-    server(reader);
+    const fetch = server(reader, { '/api/v1/people/filter': (url: URL) => finds(url.searchParams.get('q') === 'khru' ? [3] : []) });
     renderAt('/people');
     expect(await screen.findByRole('heading', { level: 1, name: 'People' })).toBeTruthy();
     expect(screen.getByRole('link', { name: 'People' }).getAttribute('aria-current')).toBe('page');
@@ -125,13 +157,106 @@ describe('the People screen', () => {
     const row = screen.getByRole('button', { name: 'Adzhubei, Aleksei I., Editor in Chief of Izvestia, 3 documents, Possible duplicate' });
     expect(row.getAttribute('title')).toBe('May be the same as another person — open to review');
     expect(screen.getByText(/only those volumes' people appear here/).textContent).toContain('288 of 553 volumes');
-    await userEvent.type(screen.getByRole('searchbox', { name: 'Search people' }), 'khru');
-    expect(screen.queryByRole('heading', { level: 2, name: 'A' })).toBeNull();
+    // The whole list needs no asking.
+    expect(askedFor(fetch)).toEqual([]);
+    await userEvent.type(screen.getByRole('searchbox', { name: 'Search people' }), ' khru');
+    await waitFor(() => expect(screen.queryByRole('heading', { level: 2, name: 'A' })).toBeNull());
+    expect(screen.getByRole('heading', { level: 2, name: 'K' })).toBeTruthy();
     expect(screen.getByRole('button', { name: /^Khrushchev, Nikita S\./ })).toBeTruthy();
+    await waitFor(() => expect(said()).toBe('1 match found.'));
     await userEvent.type(screen.getByRole('searchbox', { name: 'Search people' }), 'zz');
-    expect(screen.getByRole('heading', { name: 'No Results for “khruzz”' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'No Results for “khruzz”' })).toBeTruthy();
+    await waitFor(() => expect(said()).toBe('No matches found.'));
+    // A name typed without a pause is asked for once.
+    expect(askedFor(fetch)).toEqual(['khru', 'khruzz']);
     // A reader corrects nothing.
     expect(screen.queryByRole('button', { name: 'Corrections' })).toBeNull();
+  });
+
+  it('lists whom any spelling a volume prints finds, that spelling under their own name, and the whole list as the field empties', async () => {
+    let next: ((answer: unknown) => void) | undefined;
+    server(reader, {
+      '/api/v1/people/filter': (url: URL) =>
+        url.searchParams.get('q') === 'Adenauer, Konrad' ? finds([1], { 1: 'Adenauer, Konrad' }) : new Promise((resolve) => (next = resolve)),
+    });
+    renderAt('/people');
+    const field = await screen.findByRole('searchbox', { name: 'Search people' });
+    fireEvent.change(field, { target: { value: 'Adenauer, Konrad' } });
+    const row = await screen.findByRole('button', {
+      name: 'Adenauer, Conrad, Also printed as “Adenauer, Konrad”, Chancellor of the Federal Republic of Germany · 1961–1963, 12 documents',
+    });
+    expect(row.textContent).toContain('Also printed as “Adenauer, Konrad”');
+    const names = () => screen.queryAllByRole('listitem').map((item) => item.querySelector('.person-name')?.textContent).filter(Boolean);
+    expect(names()).toEqual(['Adenauer, Conrad']);
+
+    // The last name's people stay while the next is looked up, and none of them once the field is empty.
+    fireEvent.change(field, { target: { value: 'k' } });
+    await waitFor(() => expect(next).toBeTruthy());
+    expect(names()).toEqual(['Adenauer, Conrad']);
+    fireEvent.change(field, { target: { value: '' } });
+    await waitFor(() => expect(names()).toEqual(['Adenauer, Conrad', 'Adzhubei, Aleksei I.', 'Khrushchev, Nikita S.']));
+    expect(screen.queryByText('Also printed as “Adenauer, Konrad”')).toBeNull();
+    fireEvent.change(field, { target: { value: 'kh' } });
+    next = undefined;
+    await waitFor(() => expect(next).toBeTruthy());
+    expect(names()).toHaveLength(3);
+    act(() => next?.(finds([3])));
+    await waitFor(() => expect(names()).toEqual(['Khrushchev, Nikita S.']));
+  });
+
+  it('draws no one again for a letter typed, nor while the people a name finds are looked up', async () => {
+    let next: ((answer: unknown) => void) | undefined;
+    server(reader, { '/api/v1/people/filter': () => new Promise((resolve) => (next = resolve)) });
+    renderAt('/people');
+    const field = await screen.findByRole('searchbox', { name: 'Search people' });
+    await screen.findByText(/only those volumes' people appear here/);
+    const drawn = vi.spyOn(rules, 'rowLabel');
+    await userEvent.type(field, 'khru');
+    await waitFor(() => expect(next).toBeTruthy());
+    expect(screen.getByRole('button', { name: /^Adenauer/ })).toBeTruthy();
+    expect(drawn).not.toHaveBeenCalled();
+    act(() => next?.(finds([3])));
+    await waitFor(() => expect(screen.queryByRole('button', { name: /^Adenauer/ })).toBeNull());
+    expect(drawn.mock.calls.map(([row]) => row.name)).toEqual(['Khrushchev, Nikita S.']);
+  });
+
+  it('reads the list again before it filters by numbers of another, as once a volume was added while the page was open', async () => {
+    let now = list;
+    const fetch = server(reader, {
+      '/api/v1/people': () => now,
+      '/api/v1/people/filter': () => finds([now === list ? 1 : 2], {}, now.version),
+    });
+    renderAt('/people');
+    const field = await screen.findByRole('searchbox', { name: 'Search people' });
+    await screen.findByRole('button', { name: /^Adenauer, Conrad/ });
+    now = added;
+    fireEvent.change(field, { target: { value: 'aden' } });
+    await waitFor(() => expect(screen.queryByRole('button', { name: /^Khrushchev/ })).toBeNull());
+    expect(screen.getAllByRole('button', { name: /^(Acheson|Adenauer|Adzhubei)/ }).map((row) => row.querySelector('.person-name')?.textContent)).toEqual([
+      'Adenauer, Conrad',
+    ]);
+    // Once for the old list, whose answer said it had changed, and once for the new.
+    expect(askedFor(fetch)).toEqual(['aden', 'aden']);
+    await waitFor(() => expect(said()).toBe('1 match found.'));
+  });
+
+  it('says that the people are being gathered again, and why a name can’t be looked up, in place of a list no name was looked up in', async () => {
+    server(reader, {
+      '/api/v1/people/filter': (url: URL) =>
+        url.searchParams.get('q') === 'a' ? { ...finds([]), gathering: true } : new ProblemAnswer(503, 'INDEX_NOT_READY', 'No index is being served yet.'),
+    });
+    renderAt('/people');
+    const heard = hearing();
+    const field = await screen.findByRole('searchbox', { name: 'Search people' });
+    fireEvent.change(field, { target: { value: 'a' } });
+    expect(await screen.findByRole('heading', { level: 2, name: 'Still Gathering People' })).toBeTruthy();
+    await waitFor(() => expect(said()).toBe('Still Gathering People'));
+    fireEvent.change(field, { target: { value: 'ad' } });
+    expect((await screen.findByRole('alert')).textContent).toBe('No index is being served yet.');
+    expect(screen.queryByRole('button', { name: /^Adenauer/ })).toBeNull();
+    expect(heard).toEqual(['Still Gathering People']);
+    fireEvent.change(field, { target: { value: '' } });
+    expect(await screen.findByRole('button', { name: /^Adenauer/ })).toBeTruthy();
   });
 
   it('says the people are still being gathered while the server indexes, asks again, and lists them once they are there', async () => {
@@ -342,6 +467,56 @@ describe('the People screen', () => {
     expect(fetch.mock.calls.some(([url]) => String(url).endsWith('/api/v1/me/people/separations'))).toBe(false);
   });
 
+  it('sends no correction once the list was read again behind the sheet, with the person’s number another’s by then (S42a)', async () => {
+    let now = list;
+    let answer: ((found: unknown) => void) | undefined;
+    const fetch = server(curator, {
+      '/api/v1/people': () => now,
+      '/api/v1/people/1': () => ({ ...adenauer, version: now.version }),
+      '/api/v1/people/filter': () => new Promise((resolve) => (answer = resolve)),
+    });
+    renderAt('/people');
+    const field = await screen.findByRole('searchbox', { name: 'Search people' });
+    const row = await screen.findByRole('button', { name: /^Adenauer, Conrad/ });
+    now = added;
+    fireEvent.change(field, { target: { value: 'aden' } });
+    await waitFor(() => expect(answer).toBeTruthy());
+    // The sheet opens on the old list's row, and the name's answer, over the new one, has the list read again behind it.
+    await userEvent.click(row);
+    const sheet = await screen.findByRole('dialog', { name: 'Adenauer, Conrad' });
+    act(() => answer?.(finds([2], {}, 'v2')));
+    await screen.findByRole('button', { name: /^Acheson, Dean/, hidden: true });
+    await userEvent.click(await within(sheet).findByRole('button', { name: 'Separate Adenauer, Konrad into its own identity' }));
+    expect(await screen.findByText('The people have been rebuilt since this page was loaded, so they have been loaded again: choose once more.')).toBeTruthy();
+    expect(fetch.mock.calls.some(([url]) => String(url).endsWith('/api/v1/me/people/separations'))).toBe(false);
+  });
+
+  it('sends no correction for a row of the last list, opened in the moment before the list read again is drawn (S42a)', async () => {
+    const fetch = server(curator, { '/api/v1/people/1': { ...adenauer, version: 'v2' } });
+    const { client } = renderAt('/people');
+    const row = await screen.findByRole('button', { name: /^Adenauer, Conrad/ });
+    // Number 1 is Dean Acheson's in the new list, and Adenauer's on the row still on screen.
+    act(() => {
+      client.setQueryData(['people'], added);
+      fireEvent.click(row);
+    });
+    const sheet = await screen.findByRole('dialog', { name: 'Adenauer, Conrad' });
+    await userEvent.click(await within(sheet).findByRole('button', { name: 'Separate Adenauer, Konrad into its own identity' }));
+    expect(await screen.findByText('The people have been rebuilt since this page was loaded, so they have been loaded again: choose once more.')).toBeTruthy();
+    expect(fetch.mock.calls.some(([url]) => String(url).endsWith('/api/v1/me/people/separations'))).toBe(false);
+  });
+
+  it('gives no one the spelling found for whoever had their number in the last list (S42a)', async () => {
+    server(reader, { '/api/v1/people/filter': finds([1], { 1: 'Adenauer, Konrad' }) });
+    const { client } = renderAt('/people');
+    fireEvent.change(await screen.findByRole('searchbox', { name: 'Search people' }), { target: { value: 'konrad' } });
+    expect(await screen.findByText('Also printed as “Adenauer, Konrad”')).toBeTruthy();
+    const drawn = vi.spyOn(rules, 'rowLabel');
+    act(() => client.setQueryData(['people'], added));
+    expect(await screen.findByRole('button', { name: /^Acheson, Dean/ })).toBeTruthy();
+    expect(drawn.mock.calls.filter(([row, spelling]) => row.name === 'Acheson, Dean' && spelling !== undefined)).toEqual([]);
+  });
+
   it('lists the corrections for a curator, with Undo, and says a correction an Import server keeps for its next export', async () => {
     const corrections: PersonCorrections = {
       items: [{ id: 'C1', kind: 'merge', nameA: 'Adenauer, Conrad', nameB: 'Adzhubei, Aleksei I.', madeBy: 'Owner', madeAt: '2026-11-14T13:00:00.000Z', applied: false }],
@@ -367,9 +542,14 @@ describe('the People screen', () => {
 });
 
 describe('the People screen’s rules', () => {
-  it('filters as the app’s list does, folds as its picker does, and says a row as one stop', () => {
-    expect(displaySections(list, 'ADEN').map((section) => section.people.map((row) => row.rollupId))).toEqual([[1]]);
-    expect(displaySections(list, '')).toBe(list.sections);
+  it('lists the people found by letter, folds as the app’s picker does, and says a row as one stop', () => {
+    const numbers = (sections: PeopleList['sections']) => sections.map((section) => [section.letter, ...section.people.map((row) => row.rollupId)]);
+    expect(numbers(displaySections(list, finds([3, 1])))).toEqual([['A', 1], ['K', 3]]);
+    expect(numbers(displaySections(list, finds([2])))).toEqual([['A', 2]]);
+    expect(displaySections(list, finds([]))).toEqual([]);
+    // No name looked up, and people found in another list, whose numbers are others' here.
+    expect(displaySections(list, null)).toBe(list.sections);
+    expect(displaySections(list, finds([1], {}, 'v2'))).toBe(list.sections);
     expect(folded('Ádzhubeĩ')).toBe('adzhubei');
     expect(pickerRows(list, 1, 'adzhubei').map((row) => row.rollupId)).toEqual([2]);
     expect(pickerRows(list, 1, '').map((row) => row.rollupId)).toEqual([2, 3]);

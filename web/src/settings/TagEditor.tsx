@@ -242,7 +242,6 @@ export function MergeTagDialog({
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const [version, refused] = useVersionRead(source.version?.number);
-  const searchesLine = useSearchesLine(source);
   const into = useRef<UserTag | undefined>(undefined);
   const body = useRef<HTMLDivElement>(null);
 
@@ -280,7 +279,7 @@ export function MergeTagDialog({
             </label>
           ))}
         </fieldset>
-        <p className="note">{[insideQuotes(copy.mergeTag.explanation(source.name)), searchesLine].filter(Boolean).join(' ')}</p>
+        <p className="note">{insideQuotes(copy.mergeTag.explanation(source.name))}</p>
         {failure && (
           <p className="error" role="alert">
             {failure}

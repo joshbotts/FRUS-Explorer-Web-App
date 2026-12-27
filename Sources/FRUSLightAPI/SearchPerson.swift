@@ -6,10 +6,30 @@
 // them the search finds nothing. The rule is the app's (FRUS-Explorer#2210): `PersonRollupRefresh.filterToRun(_:listed:of:using:)`
 // as `SearchParameters.findingPerson(using:)` applies it, app code mirrored, which SearchSetParityTests holds to its source.
 // Every search here goes through it: one that an address says in `SearchUsers.inside`, and a saved one wherever it is run,
-// counted or recalled.
+// counted or recalled. So does everyone an address of Person Analytics keeps (`KeptPerson`, PLAN's S42a).
 
 import FRUSCoreKit
 import Foundation
+
+/// Someone an address outside Search keeps: the number the index gave them when it was made, and their name. An address made
+/// before they had names has the number alone, and is for whoever has it now.
+struct KeptPerson: Hashable, Sendable {
+    let rollupId: Int
+    let name: String?
+
+    /// The name in quotation marks, for a sentence, which has marks of its own: without the comma that a few of the volumes'
+    /// lists leave at a name's end, as in “Rogers, William P. “Bill,””.
+    var quotedName: String? {
+        guard var name else { return nil }
+        if name.hasSuffix(",”") {
+            name.removeLast(2)
+            name.append("”")
+        } else if name.hasSuffix(",") {
+            name.removeLast()
+        }
+        return "“\(name)”"
+    }
+}
 
 /// A search with its person found among those the served index holds.
 struct SearchPerson: Sendable {
@@ -21,7 +41,7 @@ struct SearchPerson: Sendable {
         case found
         /// No volume here names them.
         case notHere
-        /// The index has gathered no people yet, as a new server's has not until its first volumes are indexed.
+        /// The volumes list people whom the index has yet to gather, as a new server's has until its first are indexed.
         case notGathered
     }
 
@@ -79,8 +99,9 @@ struct SearchPerson: Sendable {
         do {
             match = try await people.person(rollupId: number, name: parameters.personLabel, anchor: parameters.personAnchor)
         } catch PersonMentionError.noPeople {
+            // The kit says this of volumes that list no one, too.
             found.personRollupId = nobody
-            return SearchPerson(found, .notGathered)
+            return SearchPerson(found, try await PersonNames.isGathering(people) ? .notGathered : .notHere)
         }
         guard let match, let current = match.person.rollupId else {
             found.personRollupId = nobody
@@ -91,6 +112,14 @@ struct SearchPerson: Sendable {
         found.personAnchor = match.anchor
         if isNameless(parameters) || (parameters.personAnchor != nil && current != number) { found.personLabel = name }
         return SearchPerson(found, .found, name: name)
+    }
+
+    /// The person `kept` is for, found as a search for them finds them.
+    static func find(_ kept: KeptPerson, among people: PersonMentionStore) async throws -> SearchPerson {
+        var parameters = SearchParameters()
+        parameters.personRollupId = kept.rollupId
+        parameters.personLabel = kept.name
+        return try await find(parameters, among: people)
     }
 
     /// What `run` gives for `parameters` with their person found among `people`. A Standalone server can number everyone
@@ -105,6 +134,20 @@ struct SearchPerson: Sendable {
             let now = try await find(parameters, among: people)
             if now.parameters.personRollupId == person.parameters.personRollupId { return answer }
             person = now
+        }
+    }
+
+    /// What `run` gives for whom `find` finds, and over again for as long as `find` finds them otherwise once `run` is done,
+    /// for a screen of people that is no search: as with a search (`running(_:among:_:)`), one person's documents would
+    /// otherwise be shown under another's name.
+    static func settled<Found: Equatable, Answer>(_ find: () async throws -> Found,
+                                                  _ run: (Found) async throws -> Answer) async throws -> Answer {
+        var found = try await find()
+        while true {
+            let answer = try await run(found)
+            let now = try await find()
+            if now == found { return answer }
+            found = now
         }
     }
 

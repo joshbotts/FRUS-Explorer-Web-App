@@ -15,7 +15,8 @@ export interface PersonAsk {
   from?: number;
   to?: number;
   scope?: AnalyticsScope;
-  people: number[];
+  /** Each their number and their name, as the address keeps them (S42a, analytics/personReferenceRules.ts). */
+  people: string[];
   decade: boolean;
   values: PersonValues;
 }
@@ -44,9 +45,12 @@ export interface PersonAnswer {
   };
   comparison: {
     heading: string;
+    /** The people compared, by the numbers and the names the index has for them now, which can be others than the address's. */
     people: { rollupId: number; name: string }[];
-    /** The ids asked for that the index no longer holds, which the page drops. */
+    /** The numbers asked for of the people the index does not hold, who are left out. */
     missing: number[];
+    /** Who is left out, and why, in a sentence; none where no one is, or only numbers the address gives no name for. */
+    missingNote?: string;
     atCap: boolean;
     capNote: string;
     prompt: string;
@@ -79,8 +83,25 @@ export interface PersonAnswer {
   };
 }
 
+/** The answer with the people it was asked for, since the last one stands while the next is computed. */
+export type AskedPersonAnswer = PersonAnswer & { asked: string[] };
+
+/** A person a typed name finds, for the add field and the focus search. */
+export interface PersonMatch {
+  rollupId: number;
+  name: string;
+  /** The spelling a volume prints that has the words typed, where their own name lacks them (S42a). */
+  printedSpelling?: string;
+  mentions: number;
+}
+
+/** The people a typed name finds: the first twenty. */
 export interface PersonMatches {
-  people: { rollupId: number; name: string; mentions: number }[];
+  /** The name that found them, since the last one's people stay while the next is asked for. */
+  typed: string;
+  people: PersonMatch[];
+  /** Whether the server has yet to gather the people its volumes list, and so finds no one by any name. */
+  gathering: boolean;
 }
 
 export interface NetworkNode {
@@ -132,7 +153,7 @@ export function personParams(ask: PersonAsk): URLSearchParams {
   const params = new URLSearchParams({ decade: String(ask.decade), values: ask.values });
   if (ask.from !== undefined) params.set('from', String(ask.from));
   if (ask.to !== undefined) params.set('to', String(ask.to));
-  for (const id of ask.people) params.append('people', String(id));
+  for (const person of ask.people) params.append('people', person);
   appendScope(params, ask.scope);
   return params;
 }
@@ -141,7 +162,10 @@ export function personAnalyticsQuery(ask: PersonAsk) {
   const params = personParams(ask);
   return queryOptions({
     queryKey: ['people', 'analytics', params.toString()],
-    queryFn: ({ signal }) => getJSON<PersonAnswer>('/api/v1/analytics/people', params, signal),
+    queryFn: async ({ signal }): Promise<AskedPersonAnswer> => ({
+      ...(await getJSON<PersonAnswer>('/api/v1/analytics/people', params, signal)),
+      asked: ask.people,
+    }),
     staleTime: 60_000,
     retry: false,
     // The charts on show stay while the next are computed, so the controls keep their place.
@@ -151,20 +175,24 @@ export function personAnalyticsQuery(ask: PersonAsk) {
   });
 }
 
-/** The people whose name holds `text`, for the add field and the focus search; none for a blank field. */
-export function personMatchesQuery(text: string) {
-  const q = text.trim();
+/** The people `name` finds, for the add field and the focus search, by any spelling a volume prints. */
+export function personMatchesQuery(name: string) {
   return queryOptions({
-    queryKey: ['people', 'matches', q],
-    queryFn: ({ signal }) => getJSON<PersonMatches>('/api/v1/analytics/people/search', new URLSearchParams({ q }), signal),
-    enabled: q !== '',
+    queryKey: ['people', 'matches', name],
+    queryFn: async ({ signal }): Promise<PersonMatches> => ({
+      ...(await getJSON<Omit<PersonMatches, 'typed'>>('/api/v1/analytics/people/search', new URLSearchParams({ q: name }), signal)),
+      typed: name,
+    }),
     staleTime: 60_000,
+    placeholderData: keepPreviousData,
+    refetchInterval: (query) => (query.state.data?.gathering ? 15_000 : false),
     retry: false,
   });
 }
 
-export function networkQuery(focus: number | undefined, scope: AnalyticsScope | undefined) {
-  const params = new URLSearchParams({ focus: String(focus ?? '') });
+/** The network around `focus`, their number and their name as the address keeps them. */
+export function networkQuery(focus: string | undefined, scope: AnalyticsScope | undefined) {
+  const params = new URLSearchParams({ focus: focus ?? '' });
   appendScope(params, scope);
   return queryOptions({
     queryKey: ['people', 'network', params.toString()],

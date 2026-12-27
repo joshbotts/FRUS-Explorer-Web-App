@@ -159,7 +159,7 @@ describe('Settings ▸ Tags', () => {
     expect(fetch.mock.calls.some(([, init]) => init?.method === 'DELETE')).toBe(false);
   });
 
-  it('says which saved searches filter by a tag before it is deleted or merged, since they will find nothing without it (S38a)', async () => {
+  it('says which saved searches filter by a tag before it is deleted, which find nothing without it (S38a); a merge takes them with it (S42a)', async () => {
     const saved = (id: string, name: string, userTagIds: string[]): SavedSearch => ({
       id,
       name,
@@ -181,18 +181,18 @@ describe('Settings ▸ Tags', () => {
       await userEvent.click(within(question).getByRole('button', { name: 'Cancel' }));
       await userEvent.click(within(editor).getByRole('button', { name: 'Merge into Another Tag…' }));
       const merge = await screen.findByRole('dialog', { name: 'Merge Tag' });
-      const merging = (await within(merge).findByText(line)).textContent;
+      const merging = (await within(merge).findByText(/^The app switches/)).textContent;
       cleanup();
       return [asked, merging];
     };
     // A name's own mark stands alone inside its quotation marks.
     expect(await questions([only, untagged, saved('S4', 'Cold War', [cold.id])])).toEqual([
       'Deleting removes this tag from every note and document that carries it; nothing else is deleted. This tag is a filter in the saved search “Who began it?” which will find nothing without it.',
-      'The app switches every note and document that uses “Berlin” to the tag you choose. Then it deletes “Berlin.” This tag is a filter in the saved search “Who began it?” which will find nothing without it.',
+      'The app switches every note, document, and saved search that uses “Berlin” to the tag you choose. Then it deletes “Berlin.”',
     ]);
     expect(await questions([only, saved('S2', 'Berlin talks', [cold.id, berlin.id]), untagged])).toEqual([
       'Deleting removes this tag from every note and document that carries it; nothing else is deleted. This tag is a filter in 2 saved searches, which will find nothing without it.',
-      'The app switches every note and document that uses “Berlin” to the tag you choose. Then it deletes “Berlin.” This tag is a filter in 2 saved searches, which will find nothing without it.',
+      'The app switches every note, document, and saved search that uses “Berlin” to the tag you choose. Then it deletes “Berlin.”',
     ]);
   });
 
@@ -223,6 +223,7 @@ describe('Settings ▸ Tags', () => {
         state.tags = [berlin];
         return berlin;
       },
+      '/api/v1/me/saved-searches': { total: 0, items: [] },
     });
     renderAt('/settings/tags');
     await userEvent.click(await screen.findByRole('button', { name: 'Cold War' }));
@@ -230,7 +231,7 @@ describe('Settings ▸ Tags', () => {
     const merge = await screen.findByRole('dialog', { name: 'Merge Tag' });
     expect(within(merge).getByRole('group', { name: 'Merge “Cold War” into:' })).toBeTruthy();
     expect(
-      within(merge).getByText('The app switches every note and document that uses “Cold War” to the tag you choose. Then it deletes “Cold War.”'),
+      within(merge).getByText('The app switches every note, document, and saved search that uses “Cold War” to the tag you choose. Then it deletes “Cold War.”'),
     ).toBeTruthy();
     expect(within(merge).getAllByRole('radio').map((radio) => radio.closest('label')?.textContent?.trim())).toEqual(['Berlin']);
     expect(heldOff(within(merge).getByRole('button', { name: 'Merge' }))).toBe(true);
@@ -240,6 +241,11 @@ describe('Settings ▸ Tags', () => {
     expect(fetch.mock.calls.filter(([, init]) => init?.method === 'POST').map(([, init]) => body(init))).toEqual([{ into: berlin.id }]);
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Cold War' })).toBeNull());
     await waitFor(() => expect(said()).toBe('Merged Cold War into Berlin.'));
+    // The saved searches that filtered by it filter by the other now, so the next editor reads them again.
+    const reads = () => fetch.mock.calls.filter(([url]) => String(url).includes('/saved-searches')).length;
+    expect(reads()).toBe(1);
+    await userEvent.click(await screen.findByRole('button', { name: 'Berlin' }));
+    await waitFor(() => expect(reads()).toBe(2));
   });
 
   it('makes a tag named New Tag from New Tag…, and opens it to be named, with nothing to merge or delete yet', async () => {
