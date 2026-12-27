@@ -65,6 +65,8 @@ test('the facets stage years to include or exclude, then Apply, and narrow to a 
   // Every section open, over the narrowed match: nothing on the page fails axe.
   for (const name of ['Volumes', 'Archival provenance', 'Subjects']) await panel.getByRole('button', { name }).click();
   await expect(textIn(panel, 'Counting…')).toHaveCount(0);
+  // A volume's row names it (S42b).
+  await expect(panel.getByRole('button', { name: 'Kennedy-Khrushchev Exchanges · 1961-63 v6 2, Not selected', exact: true })).toBeVisible();
   await axeCheck(page);
 
   await page.getByRole('button', { name: 'Person Khrushchev, Nikita Sergeyevich, clear this filter' }).click();

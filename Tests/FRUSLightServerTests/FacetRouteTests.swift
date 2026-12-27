@@ -41,6 +41,8 @@ import Testing
                 uri: "/api/v1/search/facets?keywords=treaties&section=volumes", method: .get))
             #expect(volumes.selection == "staged" && volumes.rows.map(\.key) == ["frus1961-63v06"])
             #expect(volumes.rows.allSatisfy { $0.narrowing == nil })
+            // Named as the volume is, and chosen by its id (S42b).
+            #expect(volumes.rows.map(\.label) == ["Kennedy-Khrushchev Exchanges · 1961-63 v6"])
             let applied = try decode(SearchFacetSelection.self, try await client.execute(
                 uri: "/api/v1/search/facets/selection?keywords=treaties&section=volumes&include=frus1961-63v06", method: .get))
             #expect(applied.keys == ["frus1961-63v06"] && applied.change.fields == ["volumeIds": ["frus1961-63v06"]])

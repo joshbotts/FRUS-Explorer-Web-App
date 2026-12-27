@@ -6,7 +6,7 @@
 // Every answer is the kit's: `SearchService.resultSetFacets(parameters:request:documentKeys:)`
 // computes the section over the match the search would run (FRUSCoreKit, upstream #1664), which the
 // app's panel calls too, with the user half of the user the request acts for (S17d); `FacetPaging`
-// sorts, filters and pages its rows; `FacetNarrowing` says how a row of a section that narrows on a
+// sorts, filters and pages its rows, a volume's by its name (S42b); `FacetNarrowing` says how a row of a section that narrows on a
 // click changes the search; and `FacetSelection` with `FacetSelectionApplier` resolves a staged
 // selection of years or volumes into the filter Apply sets, over the section's whole list of rows.
 
@@ -213,7 +213,7 @@ enum FacetRoutes {
             let parameters = try await users.inside(corpusId, asked, for: user, served: served)
             let insideTruncated = try await CollocatesRoutes.truncatedCorpus(corpusId, of: user, users: users)
             let facets = try await computed(section, parameters: parameters, served: served, scoped: try served.search(for: user))
-            let page = FacetPaging.page(buckets(section, in: facets), with: display)
+            let page = FacetPaging.page(buckets(section, in: facets, resources: resources), with: display)
             let narrowable = FacetNarrowing.isNarrowable(section) && !FacetSelectionApplier.stagedSections.contains(section)
             let rows = page.rows.map { bucket -> SearchFacetSection.Row in
                 var row = SearchFacetSection.Row(key: bucket.key, label: bucket.label, count: bucket.count)
@@ -266,7 +266,7 @@ enum FacetRoutes {
             // Over the section's whole list, not the page shown: an exclusion alone means every row
             // but those, as the app's panel resolves it.
             let facets = try await computed(section, parameters: parameters, served: served, scoped: try served.search(for: user))
-            let universe = buckets(section, in: facets).map(\.key)
+            let universe = buckets(section, in: facets, resources: resources).map(\.key)
             // The app's rows are the list it resolves over, so the kit drops an unknown key without a
             // word, and a volume selection of nothing but such keys would clear the filter. Rows the
             // browser counted before a new index, or another search, can be such keys: they are
@@ -324,20 +324,29 @@ enum FacetRoutes {
         }
     }
 
-    /// The section's rows as the kit's breakdown has them. The kit labels a document-type row by its key, `0` for documents
-    /// and `1` for editorial notes, which the browser app names as the app does; the two names sort as the keys do, so the
-    /// kit's order is the app's. It labels a volume's row by the volume's id, as the web shows it until PLAN's S42b. The
-    /// app's panel names the volume, and sorts and filters its rows by that name (FRUS-Explorer#2290), over rows it makes
-    /// again with `FacetBucket(key:label:count:)`.
-    static func buckets(_ section: FacetSection, in facets: ResultSetFacets) -> [FacetBucket] {
+    /// The section's rows, as the app's panel has them (`rows(for:in:)`). The kit labels a document-type row by its key, `0`
+    /// for documents and `1` for editorial notes, which the browser app names as the app does; the two names sort as the keys
+    /// do, so the kit's order is the app's. It labels a volume's row by the volume's id, and the panel by the volume's name,
+    /// which its rows are then sorted and filtered by (FRUS-Explorer#2290, PLAN's S42b). The row's key stays the id.
+    static func buckets(_ section: FacetSection, in facets: ResultSetFacets, resources: ServerResources) -> [FacetBucket] {
         switch section {
         case .years: facets.years
-        case .volumes: facets.volumes
+        case .volumes: facets.volumes.map {
+            FacetBucket(key: $0.key, label: volumeLabel($0.key, entry: resources.volume($0.key)), count: $0.count)
+        }
         case .people: facets.people
         case .documentType: facets.documentTypes
         case .provenance: facets.provenance
         case .subjects: facets.subjects
         }
+    }
+
+    /// A volume's name in Volumes, the app's `volumeLabel(_:entry:)`: its topic, uncut, then its tag ("Germany and Austria ·
+    /// 1948 v2"), its tag alone where the title says no more, and its id where the catalogue doesn't list it.
+    static func volumeLabel(_ volumeId: String, entry: VolumeManifestEntry?) -> String {
+        guard let entry else { return volumeId }
+        let parts = VolumeLabels.distilledVolumeLabelParts(volumeId: volumeId, subseries: entry.subseries, title: entry.displayTitle)
+        return parts.topic.isEmpty ? parts.tag : "\(parts.topic) · \(parts.tag)"
     }
 }
 

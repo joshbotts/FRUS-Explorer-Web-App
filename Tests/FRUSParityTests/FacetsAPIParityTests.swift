@@ -48,6 +48,7 @@ import Testing
     /// of the whole match cut by `FacetPaging`, with the kit's bounds, counts and sort titles.
     @Test func everySectionIsTheKitsBreakdownCutByFacetPaging() async throws {
         let kit = try await FixtureIndex.value().index.service
+        let resources = try ServerResources.load(from: ServedFixture.resources)
         try await ServedFixture.run { client, _ in
             var sectionsWithRows: Set<FacetSection> = []
             var withEditorsPages = 0
@@ -55,7 +56,7 @@ import Testing
                 let parameters = SearchParameters(keywords: keywords)
                 for section in FacetSection.allCases {
                     let facets = try await kit.resultSetFacets(parameters: parameters, request: .one(section))
-                    let page = FacetPaging.page(FacetRoutes.buckets(section, in: facets), with: .standard(for: section))
+                    let page = FacetPaging.page(FacetRoutes.buckets(section, in: facets, resources: resources), with: .standard(for: section))
                     let api = try await Self.section(client, ["keywords": [keywords], "section": [section.rawValue]])
                     let context = "\(keywords), \(section)"
                     #expect(api.section == section.rawValue && api.matchCount == facets.matchCount, "\(context)")
@@ -155,10 +156,11 @@ import Testing
     /// A sort, page size, page and filter of the browser app's choosing cut the rows as the kit cuts them.
     @Test func aSectionsSortPageAndFilterAreFacetPagings() async throws {
         let kit = try await FixtureIndex.value().index.service
+        let resources = try ServerResources.load(from: ServedFixture.resources)
         try await ServedFixture.run { client, _ in
             let parameters = SearchParameters(keywords: "treaty")
             let facets = try await kit.resultSetFacets(parameters: parameters, request: .one(.people))
-            let people = FacetRoutes.buckets(.people, in: facets)
+            let people = FacetRoutes.buckets(.people, in: facets, resources: resources)
             for (sort, size, page, filter) in [(FacetSort.labelAscending, FacetPageSize.top5, 1, ""), (.labelDescending, .top10, 0, "an"),
                                                 (.count, .all, 0, "e"), (.count, .top5, 999, "")] {
                 let expected = FacetPaging.page(people, with: FacetDisplayState(sort: sort, pageSize: size, pageIndex: page, filterText: filter))
@@ -175,10 +177,45 @@ import Testing
         }
     }
 
+    /// A volume's row is named by the volume's topic and tag, as the app's panel names it (FRUS-Explorer#2290, PLAN's S42b),
+    /// and its rows sort and filter by that name; the row's key, which a selection of rows names, stays the volume's id.
+    @Test func aVolumesRowIsNamedAsTheAppNamesIt() async throws {
+        let resources = try ServerResources.load(from: ServedFixture.resources)
+        let names = ["frus1894Nicaragua", "frus1961-63v06", "frus1969-76v01"].reduce(into: [String: String]()) {
+            $0[$1] = FacetRoutes.volumeLabel($1, entry: resources.volume($1))
+        }
+        #expect(names["frus1961-63v06"] == "Kennedy-Khrushchev Exchanges · 1961-63 v6")
+        #expect(names["frus1969-76v01"] == "Foundations of Foreign Policy · 1969-76 v1")
+        // Where the title says no more than its tag does, the tag alone; and the id of a volume the catalogue doesn't list.
+        #expect(FacetRoutes.volumeLabel("frus1864p1", entry: resources.volume("frus1864p1")) == "1864 pt.1")
+        #expect(FacetRoutes.volumeLabel("frus1999v99", entry: resources.volume("frus1999v99")) == "frus1999v99")
+
+        try await ServedFixture.run { client, _ in
+            let fields = ["keywords": ["treaty"], "section": ["volumes"]]
+            let standard = try await Self.section(client, fields)
+            #expect(standard.rows.count == 3 && standard.rows.allSatisfy { $0.label == names[$0.key] })
+            #expect(standard.rows.map(\.count) == standard.rows.map(\.count).sorted(by: >))
+            for (sort, inOrder) in [(FacetSort.labelAscending, true), (.labelDescending, false)] {
+                let sorted = try await Self.section(client, fields.merging(["facetSort": [sort.rawValue]]) { $1 })
+                let byName = names.values.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+                #expect(sorted.rows.map(\.label) == (inOrder ? byName : byName.reversed()), "\(sort)")
+            }
+            for (typed, found) in [("khrushchev", ["frus1961-63v06"]), ("1969-76 v1", ["frus1969-76v01"]), ("frus1961", [])] {
+                let filtered = try await Self.section(client, fields.merging(["facetFilter": [typed]]) { $1 })
+                #expect(filtered.rows.map(\.key) == found, "\(typed)")
+            }
+        }
+        NoteViewParityTests.expect(try SearchSetParityTests.app("Search/FacetPanelView.swift"), holds: [
+            "case .volumes: return facets.volumes.map { FacetBucket(key: $0.key, label: Self.volumeLabel($0.key, entry: volumeEntry($0.key)), count: $0.count) }",
+            "return VolumeLabels.distilledVolumeLabelParts(volumeId: volumeId, subseries: entry.subseries, title: entry.displayTitle)",
+            #"guard let parts = volumeLabelParts(volumeId, entry: entry) else { return volumeId } return parts.topic.isEmpty ? parts.tag : "\(parts.topic) · \(parts.tag)""#,
+        ], file: "FacetPanelView.swift")
+    }
+
     /// A row of a section that narrows on a click says how the search changes, and the change makes the
     /// search `FacetNarrowing` makes, which finds the row's documents.
     @Test func eachRowNarrowsAsFacetNarrowingDoes() async throws {
-        let resources = try ServerResources.load(from: ServedFixture.resources).indexing
+        let resources = try ServerResources.load(from: ServedFixture.resources)
         let kit = try await FixtureIndex.value().index.service
         try await ServedFixture.run { client, _ in
             var narrowed: Set<FacetSection> = []
@@ -187,13 +224,14 @@ import Testing
                 let fields = SearchRequest.formFields(parameters)
                 for section in [FacetSection.people, .documentType, .subjects] {
                     let api = try await Self.section(client, fields.merging(["section": [section.rawValue], "facetPageSize": ["all"]]) { $1 })
-                    let buckets = FacetRoutes.buckets(section, in: try await kit.resultSetFacets(parameters: parameters, request: .one(section)))
+                    let buckets = FacetRoutes.buckets(section, in: try await kit.resultSetFacets(parameters: parameters, request: .one(section)),
+                                                      resources: resources)
                     for row in api.rows {
                         let change = try #require(row.narrowing, "\(keywords), \(section), \(row.key)")
                         let kitBucket = try #require(buckets.first { $0.key == row.key }, "\(keywords), \(section), \(row.key)")
                         let bucket = try #require(FacetNarrowing.forBucket(kitBucket, in: section))
                         var expected = parameters
-                        bucket.apply(to: &expected, resources: resources)
+                        bucket.apply(to: &expected, resources: resources.indexing)
                         let applied = Self.applying(change, to: fields)
                         #expect(try SearchRequest(formEncoded: Self.query(applied)).parameters == expected, "\(keywords), \(section), \(row.key)")
                         #expect(try await Self.total(client, applied) == row.count, "\(keywords), \(section), \(row.label)")
@@ -214,11 +252,13 @@ import Testing
     /// does, into the filter `FacetSelectionApplier` sets, and the search it gives counts the chosen rows.
     @Test func aStagedSelectionResolvesAsTheKitResolvesIt() async throws {
         let kit = try await FixtureIndex.value().index.service
+        let resources = try ServerResources.load(from: ServedFixture.resources)
         try await ServedFixture.run { client, _ in
             let parameters = SearchParameters(keywords: "treaty")
             let fields = SearchRequest.formFields(parameters)
             for section in [FacetSection.years, .volumes] {
-                let buckets = FacetRoutes.buckets(section, in: try await kit.resultSetFacets(parameters: parameters, request: .one(section)))
+                let buckets = FacetRoutes.buckets(section, in: try await kit.resultSetFacets(parameters: parameters, request: .one(section)),
+                                                  resources: resources)
                 try #require(buckets.count >= 3, "\(section) needs rows to choose among")
                 let keys = buckets.map(\.key)
                 let choices: [(included: [String], excluded: [String])] = [
