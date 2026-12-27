@@ -4,7 +4,9 @@
 // is added to the comparison from his row of the ranking, and Values and By decade are changed, by keyboard, each read
 // back from the table beside the chart, with what the page says of the years few volumes tag and of a decade the years cut;
 // the ranking's CSV carries the kit's method block; and Cross-Reference Analytics, which the export's three documents give
-// no reference to chart, says so. With FRUS_E2E_GRAPH, on the smoke test's Standalone server, whose index holds the three
+// no reference to chart, says so. Since S42a an address names whom it compares, or whom its network is around, by name as well
+// as number, and finds them by name where the number has gone to someone else, or says it leaves them out. With
+// FRUS_E2E_GRAPH, on the smoke test's Standalone server, whose index holds the three
 // fixture volumes, References made is turned on by keyboard and read from References per Document's table, and the
 // co-mention network is walked by keyboard: a partner shown in the dock, closed, explored, and Back. The file's name ends as
 // the graph spec's does, so the smoke test's graph step, which runs that spec on that server, runs this one's second test
@@ -65,7 +67,7 @@ test('compares a person by keyboard, changes the values and the decades, and rea
     const compare = ranking.getByRole('button', { name: 'Khrushchev, Nikita Sergeyevich', exact: true });
     await tabTo(page, compare);
     await page.keyboard.press('Enter');
-    await expect(page).toHaveURL(/people=1/);
+    await expect(page).toHaveURL(/people=1\+Khrushchev%2C\+Nikita\+Sergeyevich(&|$)/);
     await expect(compare).toHaveAttribute('aria-pressed', 'true');
     const trajectories = page.getByRole('table', { name: 'Mention Trajectories' });
     await expect.poll(async () => (await rows(trajectories)).length).toBe(2);
@@ -136,6 +138,29 @@ test('compares a person by keyboard, changes the values and the decades, and rea
   } finally {
     await forget(page);
   }
+});
+
+test('compares whom a kept address names, whatever number the index gives them now (S42a)', async ({ page }) => {
+  test.skip(standalone, 'runs on the synthetic export');
+  // Kept from an index that gave him another number: he is compared, under the number he has now, and nothing is left out.
+  await page.goto('analytics/people?people=7+Khrushchev%2C+Nikita+Sergeyevich');
+  const trajectories = page.getByRole('table', { name: 'Mention Trajectories' });
+  await expect.poll(async () => (await rows(trajectories)).map((row) => row.slice(0, 3))).toEqual([
+    ['Person', 'Person id', 'Year'],
+    ['Khrushchev, Nikita Sergeyevich', '1', '1960'],
+  ]);
+  await expect(page.getByRole('button', { name: 'Remove Khrushchev, Nikita Sergeyevich from comparison' })).toBeVisible();
+  await expect(textIn(page, /^The comparison leaves out/)).toHaveCount(0);
+  await page.goto('analytics/people?mode=network&focus=7+Khrushchev%2C+Nikita+Sergeyevich');
+  await expect(page.getByRole('heading', { level: 2, name: 'Focus: Khrushchev, Nikita Sergeyevich' })).toBeVisible();
+
+  // Kept from an index where his number was another's, whom this one doesn't list: he isn't compared in their place.
+  await page.goto('analytics/people?people=1+Baker%2C+Lewis');
+  await expect(textIn(page, 'The comparison leaves out “Baker, Lewis,” because this server’s volumes list no one by that name.')).toBeVisible();
+  await expect(page.getByRole('table', { name: 'Most-Mentioned People' })).toBeVisible();
+  await expect(trajectories).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /from comparison$/ })).toHaveCount(0);
+  await axeCheck(page);
 });
 
 test('shows the references documents make and walks the co-mention network by keyboard, over the fixture index', async ({ page }) => {
