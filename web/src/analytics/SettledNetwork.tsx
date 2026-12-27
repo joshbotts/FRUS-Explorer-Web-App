@@ -39,8 +39,8 @@ export interface CanvasProps<Id> {
   viewRef: RefObject<MoveView | null>;
   reducedMotion: boolean;
   onPartner: (id: Id) => void;
-  /** The partner the pointer is over, or none. */
-  onHover?: (id: Id | undefined) => void;
+  /** The partner the pointer has come over. When it stops being shown is the page's to say. */
+  onHover?: (id: Id) => void;
 }
 
 /** The theme's colours, read from the page's tokens as each theme sets them. */
@@ -148,7 +148,6 @@ export function SettledNetwork<Id extends string | number>({
     });
     instance.on('tap', 'node.partner', (event) => handlers.current.onPartner(event.target.data('key') as Id));
     instance.on('mouseover', 'node.partner', (event) => handlers.current.onHover?.(event.target.data('key') as Id));
-    instance.on('mouseout', 'node.partner', () => handlers.current.onHover?.(undefined));
     cy.current = instance;
     viewRef.current = (move) => moveView(instance, move);
     const theme = new MutationObserver(() => instance.style(stylesheet(style)));

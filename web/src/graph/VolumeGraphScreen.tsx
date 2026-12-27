@@ -126,8 +126,11 @@ function Connections({ answer, trail }: { answer: VolumeConnections; trail: stri
   const reducedMotion = useReducedMotion();
   const hovers = useMediaQuery('(hover: hover)');
   const shown = partners.find((partner) => partner.volume.volumeId === (hovered ?? chosen));
-  /** A click or Enter on a volume shows it, or hides it when it is the one chosen (`toggleSelection`). */
-  const toggle = (id: string) => setChosen(id === chosen ? undefined : id);
+  /** A click or Enter on a volume shows it, or hides it when it is the one chosen, at once (`toggleSelection`). */
+  const toggle = (id: string) => {
+    setHovered(undefined);
+    setChosen(id === chosen ? undefined : id);
+  };
   const previous = trail.at(-1);
   const back = previous !== undefined && (
     <Link className="button" to="/graph/$volumeId" params={{ volumeId: previous }} search={{ trail: trail.length > 1 ? trail.slice(0, -1) : undefined }} title={words.backHelp}>
@@ -176,10 +179,7 @@ function Connections({ answer, trail }: { answer: VolumeConnections; trail: stri
             active={active}
             shown={chosen}
             onActive={setActive}
-            onActivate={(id) => {
-              setHovered(undefined);
-              toggle(id);
-            }}
+            onActivate={toggle}
             onClear={() => {
               setHovered(undefined);
               setChosen(undefined);

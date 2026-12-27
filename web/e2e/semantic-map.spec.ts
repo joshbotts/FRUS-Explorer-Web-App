@@ -72,11 +72,11 @@ test('opens the map from the Analytics menu, zooms and pans it by keyboard, fits
   test.setTimeout(150_000);
   await page.goto('search');
 
-  // The header's Analytics menu, by keyboard: Series Maps is its fifth item, after Archival Analytics.
+  // The header's Analytics menu, by keyboard: Series Maps is its sixth item, after Archival Analytics.
   const menu = page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Analytics' });
   await tabTo(page, menu);
   await page.keyboard.press('Enter');
-  for (let step = 0; step < 4; step += 1) await page.keyboard.press('ArrowDown');
+  for (let step = 0; step < 5; step += 1) await page.keyboard.press('ArrowDown');
   await expect(page.getByRole('menuitem', { name: 'Series Maps' })).toBeFocused();
   const opened = Date.now();
   await page.keyboard.press('Enter');

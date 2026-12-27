@@ -65,6 +65,7 @@ function answer(fields: Partial<DocumentGraph> = {}): DocumentGraph {
         opens: true,
         header: 'Telegram to Moscow',
         volumeId: 'frus1961-63v06',
+        volumeName: 'FRUS, 1961–1963, vol. VI',
         documentId: 'd1',
       },
       {
@@ -82,6 +83,7 @@ function answer(fields: Partial<DocumentGraph> = {}): DocumentGraph {
         header: '2. Memorandum of Conversation',
         dateline: 'Washington, January 3, 1961',
         volumeId: 'frus1961-63v06',
+        volumeName: 'FRUS, 1961–1963, vol. VI',
         documentId: 'd2',
         documentNumber: '2',
         connectionCount: 4,
@@ -97,6 +99,7 @@ function answer(fields: Partial<DocumentGraph> = {}): DocumentGraph {
         isPageNode: false,
         opens: false,
         volumeId: 'frus1952-54v02p1',
+        volumeName: 'FRUS, 1952–1954, vol. II, pt. 1',
         count: 31,
       },
       {
@@ -111,6 +114,7 @@ function answer(fields: Partial<DocumentGraph> = {}): DocumentGraph {
         opens: false,
         header: '1955–57, vol. XXIV, p. 12',
         volumeId: 'frus1955-57v24',
+        volumeName: 'FRUS, 1955–1957, vol. XXIV',
         documentId: 'pg_12',
         citedPage: 12,
       },
@@ -174,7 +178,9 @@ describe('the cross-reference graph', () => {
   it('shows the banner, the toolbar with its note, the legend and the reference list', async () => {
     stubServer({ '/readyz': ready, [anchor]: document, [path]: answer() });
     renderAt('/graph/frus1961-63v06/d1');
-    expect(await screen.findByRole('heading', { level: 1, name: 'Cross-References' })).toBeTruthy();
+    // The document's number beside the title, and in the tab, where every graph's was the same until S42d.
+    expect(await screen.findByRole('heading', { level: 1, name: 'Cross-References (1961-63 v6 · Doc 1)' })).toBeTruthy();
+    expect(window.document.title).toBe('Cross-References (1961-63 v6 · Doc 1) – FRUS Explorer for Teams');
     expect(await screen.findByRole('link', { name: 'Back to Telegram to Moscow' })).toBeTruthy();
     expect(
       await screen.findByText('3 documents in 2 volumes this server does not hold also cite this one. They are shown without titles.'),
@@ -248,6 +254,42 @@ describe('the cross-reference graph', () => {
     await user.keyboard('{End}{Enter}');
     const unit = await screen.findByRole('region', { name: /Lot 59 D 95/ });
     expect(within(unit).getByRole('link', { name: 'View Collection' }).getAttribute('href')).toBe('/archival-collection?id=c9');
+  });
+
+  it('names each document’s volume as a reader does, once, and never by its file (S42d)', async () => {
+    // A document of a volume this server doesn't hold, which has no head here: the kit's words say which it is.
+    const unheaded: GraphNode = {
+      id: 'frus1961-63v05/d134',
+      kind: 'inbound',
+      degree: 1,
+      isDownloaded: false,
+      label: 'Inbound: FRUS, 1961–1963, vol. V, Doc. 134',
+      rowTitle: 'FRUS, 1961–1963, vol. V, Doc. 134',
+      isPageNode: false,
+      opens: false,
+      volumeId: 'frus1961-63v05',
+      volumeName: 'FRUS, 1961–1963, vol. V',
+      documentId: 'd134',
+    };
+    const graph = answer();
+    stubServer({
+      '/readyz': ready,
+      [anchor]: document,
+      [path]: answer({ nodes: [...graph.nodes, unheaded], referenceList: { ...graph.referenceList, inbound: [...graph.referenceList.inbound, unheaded.id] } }),
+    });
+    const user = userEvent.setup();
+    renderAt('/graph/frus1961-63v06/d1');
+    const volumeOf = (row: HTMLElement) => row.textContent?.match(/FRUS, 19[^×]*?vol\. [IVX]+/g);
+    expect(volumeOf(await screen.findByRole('button', { name: 'Inbound: Memorandum of Conversation' }))).toEqual(['FRUS, 1961–1963, vol. VI']);
+    // Its own title says it of one with no head, and of a page.
+    expect(volumeOf(screen.getByRole('button', { name: unheaded.label }))).toEqual(['FRUS, 1961–1963, vol. V']);
+    expect(volumeOf(screen.getByRole('button', { name: '2 hops: 1955–57, vol. XXIV, p. 12' }))).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Inbound: Memorandum of Conversation' }));
+    expect(within(await screen.findByRole('region', { name: '2. Memorandum of Conversation' })).getByText('FRUS, 1961–1963, vol. VI')).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: unheaded.label }));
+    const details = await screen.findByRole('region', { name: unheaded.rowTitle });
+    expect(details.textContent?.match(/vol\. V/g)).toHaveLength(1);
+    expect(screen.getByRole('main').textContent).not.toMatch(/frus19/);
   });
 
   it('lists the other lines at a document, whose notes only a press on the canvas showed, and opens one by keyboard', async () => {
