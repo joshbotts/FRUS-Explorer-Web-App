@@ -10,7 +10,7 @@ import type { Locator, Page } from '@playwright/test';
 import type { ConnectedPartner, ConnectedVolume, VolumeConnections } from '../src/api/volumeConnections';
 import { axeCheck } from './axe';
 import { expect, test, textIn } from './fixtures';
-import { backTabTo, tabTo } from './keyboard';
+import { backTabTo, said, tabTo } from './keyboard';
 
 const standalone = !!process.env.FRUS_E2E_GRAPH;
 const exchanges = 'Volume Connections (FRUS, 1961–1963, vol. VI)';
@@ -71,11 +71,14 @@ test('picks a volume from the Analytics menu by keyboard, and one of its documen
   await expect(textIn(page, 'This volume cites no other volume, and no volume this server has indexed cites it.')).toBeVisible();
   await axeCheck(page);
 
-  // Its documents, and a document's graph.
-  await tabTo(page, page.getByRole('navigation', { name: 'Graphs of this volume' }).getByRole('link', { name: 'Browse Documents' }));
+  // Its documents, whose link is on the page still and keeps the focus, the new heading being said; and a document's graph.
+  const toDocuments = page.getByRole('navigation', { name: 'Graphs of this volume' }).getByRole('link', { name: 'Browse Documents' });
+  await tabTo(page, toDocuments);
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(/\/graph\/frus1961-63v06\?show=documents$/);
-  await expect(heading(page, 'Browse Documents (FRUS, 1961–1963, vol. VI)')).toBeFocused();
+  await expect(heading(page, 'Browse Documents (FRUS, 1961–1963, vol. VI)')).toBeVisible();
+  await expect(said(page)).toHaveText('Browse Documents (FRUS, 1961–1963, vol. VI)');
+  await expect(toDocuments).toBeFocused();
   const documents = page.locator('.document-list').getByRole('link');
   await expect(documents).toHaveCount(2);
   await axeCheck(page);
