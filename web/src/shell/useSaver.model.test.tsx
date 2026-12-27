@@ -24,7 +24,7 @@ const sequences = 2400;
 const steps = 24;
 const pause = 500;
 
-beforeEach(() => void vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }));
+beforeEach(() => void vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] }));
 afterEach(() => vi.useRealTimers());
 
 /** Numbers from 0 to 1 in the same order each time for one seed (mulberry32). */
@@ -85,9 +85,12 @@ async function play(seed: number, kind: 'typed' | 'left'): Promise<string | null
 
   // The server's record, and the page's copy of it, which its own saves' answers and its own reading bring up to date.
   const server = { held: 'A', version: 1 };
-  /** How often the page has read the record, by which it knows one reading from another. */
-  let readings = 0;
-  let page = { ...server, readAt: readings };
+  /** The time, a moment later each time it is asked, so that no two things happen at once. */
+  const later = () => {
+    vi.setSystemTime(Date.now() + 1);
+    return Date.now();
+  };
+  let page = { ...server, readAt: later() };
   /** The versions whose words the reader has seen, in the field or in what a refusal said. */
   const seen = new Set([1]);
   const answers: ((how: How) => void)[] = [];
@@ -167,7 +170,7 @@ async function play(seed: number, kind: 'typed' | 'left'): Promise<string | null
               const record = { kind: 'visitPlan', id, version: { number: server.version, changedBy: null, changedAt: null, madeBy: null, madeAt: null } };
               // The refusal says who changed the record, and has it read again.
               seen.add(server.version);
-              page = { ...server, readAt: (readings += 1) };
+              page = { ...server, readAt: later() };
               waiting = typings;
               refusedAs(refuse, 'stale', new ApiError(409, { code: 'RECORD_CHANGED', detail: 'Changed.', record } as never), from);
               return;
@@ -181,7 +184,7 @@ async function play(seed: number, kind: 'typed' | 'left'): Promise<string | null
               refusedAs(refuse, how, new TypeError('No answer.'), from);
               return;
             }
-            page = { ...server, readAt: (readings += 1) };
+            page = { ...server, readAt: later() };
             cameOfIt = how;
             unclear = [];
             take({ version: server.version });
@@ -252,7 +255,7 @@ async function play(seed: number, kind: 'typed' | 'left'): Promise<string | null
     [3, () => {
       done.push('read again');
       const was = field().unsaved;
-      page = { ...server, readAt: (readings += 1) };
+      page = { ...server, readAt: later() };
       draw();
       if (was && !field().unsaved) met.settledByOthers += 1;
     }],
@@ -289,6 +292,7 @@ async function play(seed: number, kind: 'typed' | 'left'): Promise<string | null
   for (let step = 0; step < steps && wrong === null; step += 1) {
     let pick = below(weight);
     const [, thing] = things.find(([each]) => (pick -= each) < 0)!;
+    later();
     await thing();
     check();
   }
@@ -341,7 +345,7 @@ async function play(seed: number, kind: 'typed' | 'left'): Promise<string | null
       await act(async () => answer('taken'));
       await settle();
     }
-    page = { ...server, readAt: (readings += 1) };
+    page = { ...server, readAt: later() };
     draw();
     check();
   }

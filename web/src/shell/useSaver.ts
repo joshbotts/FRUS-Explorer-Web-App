@@ -37,7 +37,7 @@ interface SavedTo<T> {
   version?: number;
   /** What the record holds, by which a change of one with no version is seen. */
   record?: string;
-  /** When the page last read the record, by which a name left empty is put back after a save that got no answer. */
+  /** When the page last read the record, as React Query's `dataUpdatedAt`: a name left empty is put back once it has since a save with no answer. */
   readAt?: number;
   /** Whether the field shows what the record holds, so that what is typed next is a change of this version. */
   shown?: boolean;
@@ -78,11 +78,8 @@ function savingOf<T extends Typed>(save: Save<T>, to: SavedTo<T>) {
   let answered: Promise<void> = Promise.resolve();
   /** What the last save left the record with, until the page is drawn with the record as it is since. */
   let left: { value: T } | null = null;
-  /**
-   * The saves since the last one taken that failed with no word of whether the record has them, the version each named, and when
-   * the page had last read the record.
-   */
-  let perhaps: { value: T; from: number | undefined; readAt: number | undefined }[] = [];
+  /** The saves since the last one taken that failed with no word of whether the record has them, the version each named, and when. */
+  let perhaps: { value: T; from: number | undefined; at: number }[] = [];
   /** The version the next save names. */
   let read = to.version;
   /** The version that a refusal said the record is at, until the page has it. */
@@ -132,7 +129,7 @@ function savingOf<T extends Typed>(save: Save<T>, to: SavedTo<T>) {
   const isCertain = (): boolean =>
     left === null &&
     !isBehind() &&
-    perhaps.every((each) => isPast(each.from) || each.readAt !== to.readAt || (to.holds?.(each.value) ?? false));
+    perhaps.every((each) => isPast(each.from) || (to.readAt ?? 0) > each.at || (to.holds?.(each.value) ?? false));
 
   /** What was typed needs no save, and nothing refused before is wanted of the field. */
   function settle(): void {
@@ -176,7 +173,7 @@ function savingOf<T extends Typed>(save: Save<T>, to: SavedTo<T>) {
         toldOf = read = record.version.number;
         left = null;
       }
-      if (mayBeTaken(error)) perhaps.push({ value: sent.value, from: versionNamed(error) ?? read, readAt: to.readAt });
+      if (mayBeTaken(error)) perhaps.push({ value: sent.value, from: versionNamed(error) ?? read, at: Date.now() });
       const said = errorMessage(error);
       // What the field said of these words before it went isn't said again.
       if (!onPage && (refusal?.of !== sent || refusal.said !== said)) announce(said);

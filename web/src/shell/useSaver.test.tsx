@@ -2,7 +2,7 @@
 // its words are still to be saved, and what it sends once it is left; each in the order that a field of its own once got wrong.
 // Every other order is in useSaver.model.test.tsx, and what the pause, a refusal and a version are is in recordChanged.test.tsx.
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../api/client';
 import { noteNamed } from '../api/recordVersions';
 import { hearing } from '../test/access';
@@ -11,10 +11,17 @@ import { unfinishedHere } from './leaving';
 import { forgetWords, wordsLeft } from './unsaved';
 import { sameTrimmed, useSavedText } from './useSaver';
 
+// The time stands still but for a moment before and after each reading of the record, which a save is so before or after.
+beforeEach(() => void vi.useFakeTimers({ toFake: ['Date'] }));
 afterEach(() => {
   cleanup();
   forgetWords();
+  vi.useRealTimers();
 });
+const later = () => {
+  vi.setSystemTime(Date.now() + 1);
+  return Date.now();
+};
 
 const at = (number: number) => ({ number, madeBy: null, madeAt: null, changedBy: { id: 'frank', name: 'Frank' }, changedAt: '2026-12-20T15:04:00.000Z' });
 const changed = (number: number) => new ApiError(409, { code: 'RECORD_CHANGED', detail: 'Changed.', record: { kind: 'visitPlan', id: 'P1', version: at(number) } } as never);
@@ -25,7 +32,7 @@ const blank = (name: string) => name.trim() === '';
 /** A name of a record that reads `held` at version 1, or at none it tells, saved once it is left, and what the server is sent. */
 function name(held: string, pause: number | null = null, { version }: { version: number | undefined } = { version: 1 }) {
   const save = vi.fn<(value: string, version: number | undefined) => Promise<unknown>>().mockResolvedValue({});
-  let props: { held: string; version: number | undefined; readAt: number; focused?: boolean } = { held, version, readAt: 1 };
+  let props: { held: string; version: number | undefined; readAt: number; focused?: boolean } = { held, version, readAt: later() };
   const hook = renderHook((now) => useSavedText({ ...now, save, same: sameTrimmed, needless: blank, pause }), { initialProps: props });
   const now = () => hook.result.current;
   return {
@@ -37,7 +44,11 @@ function name(held: string, pause: number | null = null, { version }: { version:
     type: (text: string) => act(() => now().type(text)),
     leave: () => act(async () => now().leave()),
     saved: (anyway?: boolean) => act(() => now().saved(anyway)),
-    recordReads: (text: string, version: number | undefined) => hook.rerender((props = { ...props, held: text, version, readAt: props.readAt + 1 })),
+    recordReads: (text: string, version: number | undefined) => {
+      hook.rerender((props = { ...props, held: text, version, readAt: later() }));
+      later();
+    },
+    isDrawnWith: (text: string, version: number | undefined, readAt: number) => hook.rerender((props = { ...props, held: text, version, readAt })),
     focus: (focused: boolean) => hook.rerender((props = { ...props, focused })),
     unmount: () => hook.unmount(),
   };
@@ -501,6 +512,26 @@ describe('a field of plain text that saves itself', () => {
     await field.leave();
     field.recordReads('A', 1);
     expect([field.shows(), field.failure(), field.sent()]).toEqual([['A', false], null, [['B', 1]]]);
+  });
+
+  it('stays empty over a reading that came before the save that got no answer, though the page is drawn with it only after', async () => {
+    const field = name('A');
+    const answer = gate();
+    field.save.mockImplementationOnce(async () => {
+      await answer.opened;
+      throw noAnswer();
+    });
+    field.type('B');
+    await field.leave();
+    const readBefore = later();
+    later();
+    await act(async () => answer.open());
+    field.type('');
+    await field.leave();
+    field.isDrawnWith('A', 1, readBefore);
+    expect([field.shows(), field.failure()]).toEqual([['', true], 'No answer.']);
+    field.recordReads('A', 1);
+    expect(field.shows()).toEqual(['A', false]);
   });
 
   it('shows the record’s name once it is left empty, though the last save got no answer, where that was to give it the name it has', async () => {
