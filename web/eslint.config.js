@@ -1,6 +1,7 @@
-// Lint for the browser app: TypeScript's recommended rules, React's hook rules, and two of its own: no
-// HTML strings into the page, since TEI text and snippets reach the DOM as text nodes only; and no request
-// made past api/base.ts, which says the space each is made in (PLAN's S39a).
+// Lint for the browser app: TypeScript's recommended rules, React's hook rules, and three of its own: no
+// HTML strings into the page, since TEI text and snippets reach the DOM as text nodes only; no request
+// made past api/base.ts, which says the space each is made in (PLAN's S39a); and no field whose words the
+// browser would keep to offer again, to whoever is next at it (S39a's follow-up).
 import js from '@eslint/js';
 import reactHooks from 'eslint-plugin-react-hooks';
 import globals from 'globals';
@@ -20,6 +21,12 @@ const noBareFetch = {
   selector: "CallExpression:matches([callee.name='fetch'], [callee.property.name='fetch'][callee.object.name=/^(window|globalThis|self)$/])",
   message: 'Ask the server through request of api/base.ts, which says the space the page stands in.',
 };
+// A browser keeps what is typed in a field under its name or its id, unless the field says otherwise.
+const noKeptWords = {
+  selector:
+    "JSXOpeningElement[name.name='input']:has(JSXAttribute[name.name=/^(id|name)$/]):not(:has(JSXAttribute[name.name='autoComplete'])):not(:has(JSXAttribute[name.name='type'] Literal[value=/^(checkbox|color|date|file|number|radio|range)$/]))",
+  message: 'Say what the browser may keep of what is typed here, to offer to whoever is next at it: autoComplete="off" for nothing.',
+};
 
 export default tseslint.config(
   { ignores: ['dist', 'playwright-report', 'test-results', 'node_modules'] },
@@ -31,7 +38,7 @@ export default tseslint.config(
     plugins: { 'react-hooks': reactHooks },
     rules: {
       ...reactHooks.configs.recommended.rules,
-      'no-restricted-syntax': ['error', ...noHTML, noBareFetch],
+      'no-restricted-syntax': ['error', ...noHTML, noBareFetch, noKeptWords],
     },
   },
   {

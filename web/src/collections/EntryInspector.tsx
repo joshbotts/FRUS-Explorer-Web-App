@@ -38,6 +38,7 @@ import { closeAtOnce, Modal } from '../shell/Modal';
 import { useActiveProjectId } from '../shell/ProjectPicker';
 import { handBack, restoreFocus } from '../shell/focus';
 import { whose } from '../shell/space';
+import { doneWith } from '../shell/whoseWords';
 import { ChosenCheckbox, ChosenSelect } from './chosen';
 import { bodyDepthChoices, isBlank } from './collectionRules';
 import { SavedText } from './CollectionSettings';
@@ -214,7 +215,7 @@ export function EntryInspector({
         <h2 id={headingId} tabIndex={-1}>
           {title}
         </h2>
-        <button ref={done} type="button" className="primary" onClick={onClose}>
+        <button ref={done} type="button" className="primary" onClick={() => doneWith(onClose)}>
           {words.done}
         </button>
       </div>

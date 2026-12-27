@@ -20,10 +20,12 @@ import { summaryLabel } from '../research/SummarySection';
 import { checklistStore } from '../search/checklist';
 import { heldList, holdList } from '../search/heldLists';
 import { hearing, said } from '../test/access';
+import { ownClock, passes, theirClock } from '../test/clock';
 import { gate } from '../test/held';
 import { asEditor, exportContents, me, renderWithClient } from '../test/notes';
 import { preferences } from '../test/research';
 import { coverage, ProblemAnswer, ready, renderAt, stubServer } from '../test/renderRoute';
+import { countedElsewhere, nextPage, pageGone, readerNamed, sharedBrowser, vida } from '../test/sharedBrowser';
 import { announce } from './announce';
 import { browser } from './leaving';
 import { useEditorClient, useManagerClient, useRole } from './role';
@@ -87,6 +89,7 @@ const cameBack = (after = 61_000) => {
 
 beforeEach(() => {
   vi.spyOn(browser, 'open').mockImplementation(() => {});
+  vi.spyOn(browser, 'reload').mockImplementation(() => {});
 });
 
 afterEach(() => {
@@ -186,7 +189,8 @@ describe('a page of a team’s', () => {
     renderAt('/lookup', { askSession: true });
     fireEvent.change(await screen.findByRole('textbox', { name: copy.lookup.pasteHeader }), { target: { value: 'FRUS, 1961–1963, vol. VI, doc. 1' } });
     await settle();
-    const keys = Object.keys(window.sessionStorage);
+    // Beside whose they all are.
+    const keys = Object.keys(window.sessionStorage).filter((key) => key !== 'frus.reader');
     expect(keys.length).toBeGreaterThan(0);
     for (const key of keys) expect(key.endsWith(`.${cuba}`), key).toBe(true);
   });
@@ -318,6 +322,17 @@ describe('a team lost while its page is open', () => {
     const { router } = renderAt('/settings/data', { askSession: true });
     await userEvent.click(await screen.findByRole('button', { name: 'Export as JSON' }));
     await waitFor(() => expect(asked(fetch).some(({ path }) => path === `${space}/export`)).toBe(true));
+    // And one the browser saves by itself, once it is known that its reader is there.
+    const there = gate();
+    const answered = globalThis.fetch;
+    let asks = 0;
+    vi.stubGlobal('fetch', async (input: string, init?: RequestInit) => {
+      if (input === '/api/v1/auth/session' && (asks += 1) === 1) await there.opened;
+      return answered(input, init);
+    });
+    const follows = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    fireEvent.click(screen.getByRole('link', { name: copy.dataSettings.exportMarkdown(2) }));
+    await waitFor(() => expect(asks).toBe(1));
     await act(() => router.navigate({ to: '/projects/$projectId', params: { projectId } }));
     const field = await screen.findByRole('textbox', { name: 'Research question' });
     lost = true;
@@ -329,8 +344,12 @@ describe('a team lost while its page is open', () => {
     expect(kept()).toEqual([['Your text', 'Who proposed it, and when?', true]]);
     const heard = hearing();
     act(() => announce('12 results'));
-    await act(async () => file.open());
+    await act(async () => {
+      file.open();
+      there.open();
+    });
     await settle(900);
+    expect(follows).not.toHaveBeenCalled();
     expect(asked(fetch).filter(({ method }) => method === 'PATCH')).toEqual([]);
     // Nor is a public route asked in the team's name; and what is the reader's own is asked for as ever.
     const before = fetch.mock.calls.length;
@@ -402,9 +421,9 @@ describe('a team lost while its page is open', () => {
 
     await userEvent.click(button);
     await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: copy.app.signOut }));
-    expect(await screen.findByLabelText(copy.signIn.name)).toBeTruthy();
+    await waitFor(() => expect(browser.reload).toHaveBeenCalledTimes(1));
     expect(signsOut()).toBe(1);
-    cleanup();
+    pageGone();
 
     [lost, signedIn] = [false, true];
     renderAt(`/projects/${projectId}`, { askSession: true });
@@ -414,7 +433,7 @@ describe('a team lost while its page is open', () => {
     await screen.findByRole('heading', { level: 1, name: title }, { timeout: 3000 });
     await userEvent.click(screen.getByRole('button', { name: 'Copy: Your text' }));
     await userEvent.click(screen.getByRole('button', { name: copy.app.signOut }));
-    expect(await screen.findByLabelText(copy.signIn.name)).toBeTruthy();
+    await waitFor(() => expect(browser.reload).toHaveBeenCalledTimes(2));
     expect(signsOut()).toBe(2);
   });
 
@@ -546,6 +565,11 @@ describe('a team lost while its page is open', () => {
       lost = true;
       const lists = () => asked(fetch).filter(({ path }) => path === '/api/v1/me/spaces').length;
       expect(lists()).toBe(1);
+      // Nor does one ask while its tab is hidden.
+      const seen = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+      await act(() => vi.advanceTimersByTimeAsync(180_000));
+      expect(lists()).toBe(1);
+      seen.mockRestore();
       await act(() => vi.advanceTimersByTimeAsync(60_000));
       expect(lists()).toBe(2);
       expect(await screen.findByRole('heading', { level: 1, name: title })).toBeTruthy();
@@ -561,8 +585,9 @@ describe('a team lost while its page is open', () => {
     let lost = false;
     const fetch = stubServer({ ...answers, '/api/v1/me/spaces': () => ({ spaces: lost ? [] : [desk] }), [`${space}/tags`]: () => (lost ? gone : answers[`${space}/tags`]) });
     renderAt('/settings/tags', { askSession: true });
-    await screen.findByRole('button', { name: /^Missiles/ });
+    const tag = await screen.findByRole('button', { name: /^Missiles/ });
     const page = (type: 'pagehide' | 'pageshow') => act(async () => void window.dispatchEvent(Object.assign(new Event(type), { persisted: true })));
+    act(() => tag.focus());
     await page('pagehide');
     expect(document.documentElement.classList.contains('undrawn')).toBe(true);
     lost = true;
@@ -575,9 +600,13 @@ describe('a team lost while its page is open', () => {
     await page('pageshow');
     await waitFor(() => expect(document.documentElement.classList.contains('undrawn')).toBe(false));
     watch.disconnect();
+    // Whose teams they are is said, since someone else may have signed in just then.
+    const lists = fetch.mock.calls.slice(before).filter(([url]) => String(url) === '/api/v1/me/spaces');
+    expect(new Set(lists.map(([, init]) => readerNamed(init)))).toEqual(new Set(['eli']));
     expect(drawnWith).toHaveLength(1);
     expect(drawnWith[0]).toContain(title);
     expect(drawnWith[0]).not.toContain('Missiles');
+    expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1 }));
     // What it showed was asked for again at once, and of the team nothing since.
     const ofTheTeam = () => asked(fetch).slice(before).filter(({ path, space: named }) => named !== null || path.startsWith('/api/v1/spaces'));
     expect(ofTheTeam().map(({ path }) => path)).toEqual([`${space}/projects`, `${space}/tags`]);
@@ -643,9 +672,12 @@ describe('a team lost while its page is open', () => {
         return who;
       },
     });
-    renderAt('/settings/tags', { askSession: true });
+    const page = await nextPage();
+    page.renderAt('/settings/tags', { askSession: true });
     await screen.findByRole('button', { name: /^Missiles/ });
     fireEvent.click(screen.getByRole('button', { name: copy.app.signOut }));
+    await waitFor(() => expect(page.reload).toHaveBeenCalledTimes(1));
+    (await nextPage()).renderAt('/settings/tags', { askSession: true });
     fireEvent.change(await screen.findByLabelText(copy.signIn.name), { target: { value: 'nell' } });
     expect(document.querySelector('.space-switcher')).toBeNull();
     fireEvent.change(screen.getByLabelText(copy.signIn.password), { target: { value: 'a made-up password' } });
@@ -658,41 +690,150 @@ describe('a team lost while its page is open', () => {
   });
 });
 
+describe.each([
+  ['with an account', { auth: 'local' }],
+  ['through a proxy', { auth: 'header' }],
+  ['through a proxy that passes on nothing of whose page asks', { auth: 'header', unheard: true }],
+] as const)('a team’s page while someone else, who isn’t in the team, is at the browser, where people sign in %s', (_how, how) => {
+  const line = () => screen.queryByText(copy.whosePage.changed('Eli'));
+  /** Eli's page of the team's, with the server's answers for whoever is there, who is in the team or not. */
+  async function opened(more: Parameters<typeof stubServer>[0] = {}) {
+    const theirs = new Set(['eli']);
+    const inTeam = () => theirs.has(server.at.who?.userId ?? '');
+    const ofTeam = Object.fromEntries(Object.entries({ ...answers, ...more }).filter(([key]) => key.includes(space)).map(([key, answer]) => [key, () => (inTeam() ? answer : gone)]));
+    const server = sharedBrowser({ '/api/v1/me/preferences': preferences, ...ofTeam, '/api/v1/me/spaces': () => ({ spaces: inTeam() ? [desk] : [] }) }, how);
+    const page = renderAt(`/projects/${projectId}`, { askSession: true });
+    const field = await screen.findByRole<HTMLTextAreaElement>('textbox', { name: 'Research question' });
+    const lists = () => asked(server.fetch).filter(({ path }) => path === '/api/v1/me/spaces').length;
+    return { ...server, ...page, theirs, field, lists };
+  }
+
+  it('is their reader’s still, for all that is asked again by itself, and shows the team’s once they are back', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const { at, field, lists } = await opened();
+      expect(lists()).toBe(1);
+      at.who = vida;
+      await act(() => vi.advanceTimersByTimeAsync(60_000));
+      await waitFor(() => expect(line()).not.toBeNull());
+      const before = lists();
+      await act(() => vi.advanceTimersByTimeAsync(180_000));
+      // With an account the first asking says so, refused; and behind a proxy the page asks who is there first.
+      expect([before, lists()]).toEqual(how.auth === 'local' ? [2, 2] : [1, 1]);
+      expect(field.isConnected).toBe(true);
+      expect(screen.queryByRole('heading', { level: 1, name: copy.spaces.goneTitle('Cuba Desk') })).toBeNull();
+      at.who = eli;
+      act(() => void window.dispatchEvent(new Event('focus')));
+      await waitFor(() => expect(line()).toBeNull());
+      expect(field.isConnected).toBe(true);
+      expect(lists()).toBe(before + 1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('is so though a change on it is refused for the team, and says so of the team once its reader, taken out of it meanwhile, is back', async () => {
+    const { at, theirs, field } = await opened({ [`PATCH ${space}/projects/${projectId}`]: project });
+    at.who = vida;
+    fireEvent.change(field, { target: { value: 'Who proposed it, and when?' } });
+    await waitFor(() => expect(line()).not.toBeNull(), { timeout: 3000 });
+    await settle(200);
+    expect(field.isConnected && field.value).toBe('Who proposed it, and when?');
+    expect(screen.queryByRole('heading', { level: 1, name: copy.spaces.goneTitle('Cuba Desk') })).toBeNull();
+    at.who = eli;
+    theirs.clear();
+    act(() => void window.dispatchEvent(new Event('focus')));
+    expect(await screen.findByRole('heading', { level: 1, name: copy.spaces.goneTitle('Cuba Desk') })).toBeTruthy();
+    expect(line()).toBeNull();
+  });
+});
+
 describe('words still to be saved', () => {
-  it('are never offered to whoever signs in next', async () => {
-    let session = { auth: 'local', signedIn: true };
-    let [who, role] = [eli, 'editor'];
+  it('are held no more once no one is signed in, for whoever signs in next', async () => {
+    let signedIn = true;
     stubServer({
       ...answers,
-      '/api/v1/auth/session': () => session,
-      '/api/v1/me': () => who,
-      '/api/v1/me/spaces': () => ({ spaces: [{ ...desk, role }] }),
+      '/api/v1/auth/session': () => ({ auth: 'local', signedIn }),
       [`PATCH ${space}/projects/${projectId}`]: new ProblemAnswer(503, 'USER_STORE_BUSY', 'The server is busy.'),
-      'POST /api/v1/auth/sign-out': () => {
-        session = { auth: 'local', signedIn: false };
-        return null;
-      },
-      'POST /api/v1/auth/sign-in': () => {
-        who = { ...eli, userId: 'nell', displayName: 'Nell' };
-        session = { auth: 'local', signedIn: true };
-        return who;
-      },
     });
     const { router } = renderAt(`/projects/${projectId}`, { askSession: true });
     fireEvent.change(await screen.findByRole('textbox', { name: 'Research question' }), { target: { value: 'Who proposed it, and when?' } });
     await act(() => router.navigate({ to: '/settings/tags' }));
     await settle();
     expect(wordsLeft()).toEqual(['Who proposed it, and when?']);
-    fireEvent.click(screen.getByRole('button', { name: copy.app.signOut }));
-    fireEvent.change(await screen.findByLabelText(copy.signIn.name), { target: { value: 'nell' } });
-    fireEvent.change(screen.getByLabelText(copy.signIn.password), { target: { value: 'a made-up password' } });
-    fireEvent.click(screen.getByRole('button', { name: copy.signIn.submit }));
-    await screen.findByRole('button', { name: /^Missiles/ });
-    role = 'viewer';
+    // Signed out in another tab, which the page finds as it is come back to: a sign-out on it has it loaded anew.
+    signedIn = false;
     cameBack();
-    expect(await screen.findByText(copy.spaces.roleNow.viewer('Cuba Desk'))).toBeTruthy();
-    expect(screen.queryByText(copy.spaces.roleWords)).toBeNull();
+    expect(await screen.findByLabelText(copy.signIn.name)).toBeTruthy();
     expect(wordsLeft()).toEqual([]);
+  });
+
+  describe.each(['local', 'header'] as const)('where people sign in, auth %s', (auth) => {
+    const typedThere = 'Who proposed it, and when?';
+    beforeEach(ownClock);
+    afterEach(() => {
+      pageGone();
+      theirClock();
+    });
+    /** Eli's page of the team's, and a way for him to go to another window, and to come back a moment later or once its lists are out of date. */
+    async function opened(more: Parameters<typeof stubServer>[0] = {}) {
+      const team = { role: 'editor' };
+      const server = sharedBrowser({ ...answers, '/api/v1/auth/session': { auth, signedIn: true }, '/api/v1/me': () => ({ ...server.at.who!, auth }), '/api/v1/me/spaces': () => ({ spaces: [{ ...desk, role: team.role }] }), ...more }, { auth });
+      const { router } = renderAt(`/projects/${projectId}`, { askSession: true });
+      const field = await screen.findByRole<HTMLTextAreaElement>('textbox', { name: 'Research question' });
+      await passes(100);
+      const types = async () => {
+        act(() => field.focus());
+        fireEvent.change(field, { target: { value: typedThere } });
+        await passes(700);
+      };
+      const leaves = async () => {
+        const focused = vi.spyOn(document, 'hasFocus').mockReturnValue(false);
+        act(() => void window.dispatchEvent(new Event('blur')));
+        await passes(100);
+        focused.mockRestore();
+      };
+      const comesBack = async (after = 0) => {
+        await passes(after);
+        act(() => void window.dispatchEvent(new Event('focus')));
+        await passes(300);
+      };
+      return { ...server, team, router, types, leaves, comesBack };
+    }
+    const offered = () => screen.queryAllByRole<HTMLTextAreaElement>('textbox', { name: 'Your text' }).map(({ value }) => value);
+
+    it('are offered to no one, typed by someone else while the server was out of reach, in a field that has gone since', async () => {
+      const { team, router, types, leaves, comesBack, fetch } = await opened();
+      await leaves();
+      vi.stubGlobal('fetch', () => Promise.reject(new TypeError('Failed to fetch')));
+      await comesBack();
+      await types();
+      await act(() => router.navigate({ to: '/settings/tags' }));
+      await passes(200);
+      expect(wordsLeft()).toEqual([typedThere]);
+      await leaves();
+      // Its reader is back, and is an editor no longer.
+      if (auth === 'local') countedElsewhere();
+      vi.stubGlobal('fetch', fetch);
+      team.role = 'viewer';
+      await comesBack(61_000);
+      expect(await screen.findByText(copy.spaces.roleNow.viewer('Cuba Desk'))).toBeTruthy();
+      expect([offered(), wordsLeft()]).toEqual([[], []]);
+    });
+
+    it('are their reader’s to copy, refused for their role in the team, though they went to another window before they left the field', async () => {
+      const { team, router, types, leaves, comesBack } = await opened({ [`PATCH ${space}/projects/${projectId}`]: () => (team.role === 'editor' ? project : new ProblemAnswer(403, 'ROLE_REQUIRED', 'You are a viewer.', { teamRole: { held: 'viewer', needed: 'editor' } })) });
+      team.role = 'viewer';
+      await types();
+      expect(await screen.findByText(copy.spaces.viewersOnly('Cuba Desk'))).toBeTruthy();
+      await leaves();
+      await comesBack();
+      await act(() => router.navigate({ to: '/settings/tags' }));
+      await passes(200);
+      expect(await screen.findByText(copy.spaces.roleNow.viewer('Cuba Desk'))).toBeTruthy();
+      expect(offered()).toEqual([typedThere]);
+      expect(said()).not.toContain(copy.whosePage.goneTyped);
+    });
   });
 });
 

@@ -1,7 +1,8 @@
 // What a page has under way (PLAN's S39a): the changes it has made, sent or waiting their turn, and the files it is having made,
 // is making or is sending. Another space is another page, and this one would take with it what it had not heard back, so the
-// way there (shell/leaving.ts) waits for each to be answered, and reads whether the server refused one. And whether this page
-// is going, when what it sends has to outlive it.
+// way there (shell/leaving.ts) waits for each to be answered, and reads whether the server refused one. What waits its turn is sent
+// only for whoever made it (S39a's follow-up). And whether this page is going, when what it sends has to outlive it.
+import { readersTurns } from './reader';
 
 let unanswered = 0;
 let begun = 0;
@@ -57,6 +58,31 @@ export function counted<T>(work: () => Promise<T>, said = true): Promise<T> {
       throw error;
     }
   });
+}
+
+/** What is said of something that was `NeverSent`, which `shell/ReaderChanged.tsx` gives. */
+let neverSentLine = '';
+
+export function sayNeverSentWith(line: string): void {
+  neverSentLine = line;
+}
+
+/** Why what was made on the page wasn't sent when it was to be: someone else may have been at the page since, and have made it. */
+export class NeverSent extends Error {
+  constructor() {
+    super(neverSentLine);
+    this.name = 'NeverSent';
+  }
+}
+
+/**
+ * `send`, for what is made on the page now and sent later, as in its turn behind a change that is still to be answered, or after one
+ * that was refused. It is sent only if no one else may have come to the page in between (`readersTurns`), and is refused here if
+ * someone may, though the page's reader is back: they may not be who made it, and it would be taken as theirs.
+ */
+export function ifStillTheirs<A extends unknown[], T>(send: (...given: A) => Promise<T>): (...given: A) => Promise<T> {
+  const made = readersTurns();
+  return (...given) => (made === readersTurns() ? send(...given) : counted(() => Promise.reject<T>(new NeverSent())));
 }
 
 /** Whether nothing the page has begun waits for an answer. */

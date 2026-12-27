@@ -7,7 +7,7 @@
 // (S14e): the frame's scripts and figures come with no cookie that is SameSite=Lax.
 //   GET  /api/v1/auth/session    whether this browser is signed in, in every mode
 //   POST /api/v1/auth/sign-in    {"name", "password"}: the session's cookie, and GET /api/v1/me's answer
-//   POST /api/v1/auth/sign-out   ends the session the cookie names
+//   POST /api/v1/auth/sign-out   ends the session the cookie names, unless X-FRUS-Reader names someone else than its user
 
 import FRUSLightCore
 import Foundation
@@ -566,6 +566,9 @@ enum AuthRoutes {
 
         auth.post("sign-out") { request, _ -> Response in
             try FormQuery(request.uri.query).refuseUnknown([])
+            // A page's Sign Out waits for what is being saved there, and so says who pressed it: whoever has signed in at the
+            // browser since, in another tab, stays signed in (S39a's follow-up).
+            if let user = try await accounts.signedInUser(request) { try PageReaderResolver.hold(request, to: user) }
             try await accounts.signOut(request)
             return Response(status: .noContent, headers: [.cacheControl: "no-store", .setCookie: accounts.cookie.clearing])
         }

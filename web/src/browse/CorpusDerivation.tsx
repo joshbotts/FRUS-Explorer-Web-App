@@ -239,7 +239,7 @@ function SaveDerivedDialog({
           }}
         >
           <label htmlFor={fieldId}>{words.deriveName}</label>
-          <input ref={field} id={fieldId} type="text" value={name} onChange={(event) => setName(event.target.value)} />
+          <input ref={field} id={fieldId} type="text" autoComplete="off" value={name} onChange={(event) => setName(event.target.value)} />
         </form>
         {failure && (
           <p className="error" role="alert">

@@ -578,6 +578,106 @@ Phase 6's fifth row of the chain, in wave 5 beside S40a and S42a, on the owner's
 
 **Next:** The fix of what a sign-out leaves behind at a shared browser is under way. Then wave 6, on the owner's word: S39b, with S40c and S42b beside it.
 
+## Session 39a, follow-up: a page is one person's
+
+26 and 27 December 2026 · branch `claude/shared-browser-fix-bb8f02` · [#243](https://github.com/joshbotts/FRUS-Explorer-Web-App/pull/243) · upstream `4313ab3a` as it was cut, `c43039b7` with `main`'s #239
+
+S39a's cold review left two faults, both older than the row, that let one person's research reach the next at a browser they share, on a server where people sign in. The owner gave them a place of their own beside wave 5. There was no upstream pull request, no pin move, no migration and no new route. The branch was cut from `main` at `dac9f428`, #238's merge, and merged with `main` once, when it was done, with S40a's #240, S42a's #241 and S39c's #242. Everyone in it was made up, on servers of its own.
+
+**The faults,** each shown on throwaway servers with the app as it was, one with accounts and one behind a proxy that signs people in:
+- **What a page held outlived a sign-out in the same tab.** Eli typed a citation in Citation Lookup and signed out, and Otis signed in on the page Eli left. Eli's words were in the field. Behind the proxy they were too, from what the tab keeps.
+- **A tab left open sent its change again as whoever had signed in since.** Eli's page stayed open as Otis signed in, in another tab. Eli's page then made a tag. It was refused for its old token, so the page asked who was signed in, took Otis's token and sent the tag again, and the tag was Otis's. Once come back to, Eli's page listed Otis's tags and said "Signed in as otis". Behind the proxy it was the same.
+
+**The design: a page is one person's for as long as it lives,** as S39a made it one space's. Where people sign in, its reader is the first person `GET /api/v1/me` names on it (`web/src/api/reader.ts`), and another person's is another page, which the browser loads. So nothing has to be cleared by name. SPEC's Local accounts has each rule.
+- **After a sign-out,** and once anyone but its reader signs in on it, the page is loaded anew (`loadAnew` in `shell/leaving.ts`), with nothing kept in the tab: the sign-in page, at the same address, with its heading focused, as before.
+- **Every request the app makes says whose page it comes from,** in `X-FRUS-Reader`, from the one place requests are made (`request()` in `api/base.ts`). The server refuses one that names anyone but the person signed in, `READER_CHANGED` (403), in the step that finds its user (`PageReaderResolver` in `UserData.swift`), before a token is looked at and before anything is read or written.
+- **The page's own check** stands beside it, for a proxy that passes on none of the header: `meQuery` takes no one's answer but its reader's, so `withToken` finds no new token for someone else and sends nothing again.
+- **A page left open while someone else signs in** says so over the screen: "Someone else has signed in at this browser since Eli opened this page. Nothing on this page can be saved now. What was written here is still here, so copy what you want to keep before you reload it." Its lists stay as they were read, and its fields take no typing. **Reload Page** loads it for whoever is there, and so does any way to another page. If its reader signs in again, in any tab, the page goes on.
+- **With no sign-in** no page names a reader, is held back or is loaded anew, and the server passes the header over.
+
+**Beyond the two faults.** Seven cold readings and a model of two people at one browser found other ways for one person's work to reach the next, or for this change to lose someone's. This is what it does about each, and how likely each is at a shared browser:
+
+| What it does | What it prevents | How likely |
+| --- | --- | --- |
+| The server refuses what comes from someone else's page, beside the page's own check (41 lines of Swift) | a change or a read sent in the moment between that check and a sign-in in another tab | rare, but it covers every request |
+| Sign Out waits for what is being saved, ten seconds at most, and ends only the session of whoever pressed it | words cut off as the page is loaded anew, which this brought; and the next person signed out by a slow server | the first common, the second rare |
+| A sign-out reaches the person's other tabs at once (`api/otherTabs.ts`) | their records left on the screen in a second tab | common |
+| The address the last reader chose is no search or visit of the next one's (`api/addresses.ts`) | one person's search or document in another's history | common: each time someone signs in where another left off |
+| What the tab keeps says whose it is, and where it kept something the next page draws nothing until it knows who is reading | Citation Lookup's words and Search's trail shown to the next person behind a proxy, whose sign-out the app isn't told of | common there |
+| What was typed, and a change that waits, isn't sent by itself once the reader has been gone, or may have (`readersTurns` in `reader.ts`, `ifStillTheirs` in `changes.ts`, S39c's `useSaver`) | one person's words saved as another's | uncommon: the second has to type on the first one's page, and the first come back to it |
+| A file the browser saves from a link, a collection's preview and Export as JSON ask first who is there (`stillTheReader`, `OwnFile`) | the next person's notes or query log saved from the last one's page | rare |
+| A page that Back brings back whole is shown only once its reader is known to be there, if anyone has signed in or out since (`frus.signings`, a count in the browser's storage that names no one) | the last person's page shown with the network off | rare |
+| A page left before the server had said whose it is is no one's, and `/me` is asked again where the server fails | the same, after a failed start | rare |
+| Behind a proxy, a refusal, a failure or a page to sign in on leaves in doubt who was there (`noteAsked`) | words of someone who sat down after a session ended with nothing said of it, saved as the last reader's | rare |
+| The list of a reader's teams, which S39c has a team's page read each minute, is read only for them | someone else's list telling a page that its reader is out of the team | rare |
+| No field offers what was typed in it before (`autoComplete="off"` on 13 fields that lacked it, and a lint rule) | the browser's own list showing one person's searches and names to the next | common, but neither fault |
+
+**What changes for someone at a shared browser:**
+- **With accounts,** Sign Out leaves nothing of theirs on the page or in its tab, and whoever signs in next starts on a page of their own. Their pages in other tabs ask for a sign-in at once. One that has something unfinished, as a note's editor open, stays until it is done with, and once someone else has signed in it saves nothing as them and shows nothing of theirs.
+- **Behind a proxy,** the same, but for the sign-out, which is the proxy's. The app isn't told of it, so a page left open stays as it was until it is loaded again.
+- **For the same person signing in again,** nothing is lost that was kept before: the page goes on with what it held, and a note refused as the session ended is still in its editor. One thing is new. A sign-out in another tab now reaches a page at once, so what they had typed there in a form with a button of its own, as their name in Settings ▸ Account, goes.
+
+**The choices,** each for the owner to change:
+- **The address stays after a sign-out,** as before, so whoever signs in next on that page opens what the last reader had open, a search's words and a scope's name included. **This one may want the owner's decision:** the first page instead, or the address less what it says, as the space switcher does.
+- **Reload Page asks nothing first,** though a note may be half written: the line over it says to copy what is wanted.
+- **A page with something unfinished stays** after a sign-out in another tab, and can be read there. Hiding it would lose a note half written if its reader only signed out to sign in again.
+- **A page under the line stays readable** until it is loaded anew, since the person there may be its reader, come back.
+- **Words in doubt wait, though they may be the reader's own.** Someone who types, signs out and in elsewhere, and comes back has to type again in the field, which says so.
+
+**The tests:**
+- **In a browser,** `web/e2e/sharedBrowser.ts`, run by `spaces.spec.ts` with accounts and by `sign-in.spec.ts` behind the proxy, and one more in `spaces.spec.ts` for a sign-out in another tab. On the app as it was, each fails, both ways of signing in. The first failed once in ten at a slow pace, for a reason of its own: between one person's session and the next no one is signed in, and a page that asks just then is told so and loads itself anew. It now has the page ask once the next person is there; with that moment drawn out, it fails each time without this and passes with it.
+- **Unit tests,** 654 of them, and five of the server's. What these pages wait for, from a pause in the typing to ten seconds of a sign-out, goes by a clock that the tests move themselves (`web/src/test/clock.ts`), so that a busy machine changes nothing.
+- **Every route:** `PageReaderTests` asks each of the census's routes that act for someone, or read their words, from the last reader's page, and none acts for whoever has signed in since.
+- **A model.** What goes wrong here turns on the order of things, so `ReaderChanged.model.test.tsx` plays two people at one browser in random orders. They sign in and out, on the page and in another tab, leave it and come back, go on and Back, search, open documents, make tags and type, while the server's answers come late, in any order or not at all. It holds the page to an account of its own of whose records may be seen and whose words may be saved. It runs 150 orders in each of three ways: with accounts, behind a proxy, and behind one that passes on none of the header. Run over many more, 21,000 on the merged code at the last, it found faults that no test and no reader had. The worst: a save that waited for the one before it, typed by Vida on Eli's page, was sent as his once he was back. The one order it met twice and that is left is the first of those behind a proxy, below. S39c's model of a field that saves itself plays someone else at the page too, and a sheet closed by Done, and ran clean over 40,000 orders of each kind of field.
+- **Each rule broken in turn:** 544 breaks of the browser app's and 11 of the server's, each noticed by a test. Those in files that the merge changed were tried on the merged code.
+
+**Seven cold readings,** each by a fresh subagent that looked above all for one person's words, records or changes reaching another's page or space. The first found that once a page knows whose it is, none did but by the address. The seventh read only where this meets S39c. What they found, all mended but the limits below, was of these kinds:
+- **The address:** the last reader's search or document was put in the next one's history, by a sign-in at it, then by Back, by Forward and after a reload; and the next one's, opened on the last one's page, in his.
+- **Words typed before the page was told of anyone** were saved as the last reader's once he was back, in each field that saves by itself, by a change that waited in line, or behind a proxy by an answer that came once the window had been left. And where S39c offers a reader the words of a field that has gone, as their role changes or their team goes, someone else's were offered.
+- **A page that no one had been named on,** `/me` having failed, became the next person's with what was on it.
+- **Sign Out** cut off an upload, wasn't sent if the page was closed as it waited, ended the next person's session where the server was slow, and said nothing where it got no answer.
+- **Back** showed the last reader's page after a sign-out with the network off. And one brought back in a tab that had been another's went on writing in what the tab kept for them, or made that its own reader's.
+- **A person's other tabs** stayed readable after a sign-out in one.
+- **A proxy that drops the header** had a stale list read again, and Export as JSON save the next person's research, from the last one's page.
+- **The focus** was dropped by Try Again, and a preview was taken from under the keyboard.
+- **One person alone** behind a proxy had their own words held back, since a file that came as it should was taken for the proxy's own answer, and a refusal for their role in the team for one to someone else.
+- **Escape** couldn't close a packet's sheet whose topic was in doubt after the plan had changed.
+
+The fifth found the tests' stand-in for the server too strict: it refused every request from another's page, where the server refuses only what is someone's and gives the volumes to anyone. Held to the server's own list, it has these tests see what the page does with an answer that says nothing of who is there. Two things only a browser showed. The reader's Next and Previous put the next document's address in the place of the last one's, which a unit test had taken for the app's own doing. And a page brought back by Back kept hold of the focus as S40a's notes of a team its reader had lost went from it, so the focus was lost; it now lets go as soon as its reader is known to be there.
+
+**The checks,** on the merged code:
+- **Swift:** all 21 targets with PostgreSQL, 7,417 tests, where S39c had 7,412: FRUSCoreKitTests 4,311, FRUSLightServerTests 686 in 94 suites, FRUSParityTests 543 in 102, SourceNoteKitTests 480, FRUSLightCoreTests 376 in 56 and FTS5StoreTests 223 among them.
+- **The browser app:** typecheck, lint, tests and build, clean: 2,380 tests in 158 files, where S39c had 1,726 in 148. Thirteen are left out, each of one way of signing in where it can't happen in the other.
+- **With no sign-in,** S39c's build and this one were opened at 73 routes each. They ask the server for the same and keep the same, and their pages differ in nothing but `autocomplete`.
+- **By hand, by script:** 60 sign-outs in Firefox and 60 in Chromium each showed the sign-in page, the slowest after a third of a second. Chromium still keeps the app's pages whole for Back.
+- **The image:** every stage of `scripts/compose-smoke --e2e` on `frus-teams:signout`, with check 8 from `frus-teams:signout-parity`, passing in one run on the branch's last commit of code: the browser suite at the root, 273 passed and 19 skipped, and under the path through nginx, 153 passed and 139 skipped; the teams' specs, 113 passed under the path and 194 at the root, where S39c had 110 and 191; and the accounts, check 14 and the sign-in through the proxy. The run before it stopped at two of `states.spec.ts`'s tests, lost to a fault that `main` has too (below).
+
+**For the rows that follow:**
+- **A new request** goes through `request()` and needs nothing. A link to a file of the reader's own takes `OwnFile`, and anything else the browser asks for itself asks `stillTheReader()` first.
+- **A new route** that finds its user with the resolver is held to the page's reader by it.
+- **What a module or the tab keeps** needs no clearing: the page goes. What is kept in the tab has a name that begins `frus.`, which is how the next page knows there is something of someone's.
+- **What the page records of the reader by itself,** as the history does, goes through `noteForReader` with the address it is of (`useAddressOf`), since that may be the last reader's.
+- **A field that saves by itself** is `useSaver` or `useSavedText` (S39c), which see to whose its words are. Enter, or a button that saves them, calls `submit`, and a sheet's Done that closes over such fields is `doneWith(close)` (`shell/whoseWords.ts`).
+- **A change that waits,** for the one before it, for a pause or for anything else, is wrapped in `ifStillTheirs` as it is made. `api/changes.test.ts` and `shell/neverSent.test.tsx` have one of each kind.
+- **A test in which one person signs in over another** has the first one's page ask nothing in between, as `signsInOver` in `web/e2e/sharedBrowser.ts` does.
+
+**Left as it is:**
+- **A page's first requests,** sent in the milliseconds before the server has said who is reading, name no one. Two people would have to change places in that time.
+- **Behind a proxy,** someone who sits down at a page whose reader's session has just ended, with nothing said of it, may have a change of their own sent as the reader's if it waits behind one of the reader's that is still unanswered. To count every page left with something unanswered would hold back the words of anyone who types and turns to another window. And one person alone who makes two changes to one record and leaves the window before the page is told who is there has the second refused, which says so.
+- **A proxy that passes on none of the header** leaves the page its own checks alone. They see to what is sent and to what is read again, and not to a list opened for the first time or a job's progress. The guide says to pass it on.
+- **The first address someone types into a tab that was another's** isn't put in their history: the page can't tell it from one the last reader left. Nor is the address that someone left, if they sign out there and in again. What someone else typed in a form such as Citation Lookup's, at a page whose reader's session had ended with nothing said of it, stays there for the reader to find. And a link opened in a new tab, on whose sign-in page someone else signs in, is theirs.
+- **The first link pressed under the line,** before the page has learned of the other person, may draw one more screen of what it holds.
+- **An import still being sent** is cut off if someone else signs in on the very page it is sent from.
+- **A sign-out's answer that comes late,** within ten seconds, clears the browser's cookie, so whoever has signed in meanwhile in another tab is asked to sign in again. It was so before.
+
+**Found in `main` too, and left:**
+- **A press as a dialog closes is lost.** The browser gives the focus back to what opened a dialog a moment before it tells the page that the dialog has closed. An Enter in that moment asks for a dialog that counts as open already, and the late word then takes it away (`shell/Modal.tsx`). It is a millisecond as a rule, and was 80 in the first run of the smoke test, on a busy machine, which failed two of `states.spec.ts`'s tests by it. S39c's build and this one lose as many: 46 and 41 of 120 Enters pressed straight after Escape. A session of its own has begun to mend it.
+- **Try Again,** where the list of the reader's teams couldn't be read, lets the focus go to the page's body while the list is asked for again (`TeamsUnread` in `shell/TeamPages.tsx`).
+
+SPEC's Local accounts, The spaces in the browser and The user have what is so by now, and INSTALL's API section, Upgrading, Signing in through the proxy and Accounts what an admin and a reader need of it.
+
+**Next:** S39c's follow-up, on the words of a field that is refused as its page goes; the dialogs' fault, above; and phase 6's wave 6: S39b, copies and the inbox, begun on this branch.
+
 ## Session 39a: the space switcher
 
 26 December 2026 · branch `claude/s39a-space-switcher-5b515a` · [#238](https://github.com/joshbotts/FRUS-Explorer-Web-App/pull/238) · upstream `4313ab3a`, S38a's, unchanged

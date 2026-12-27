@@ -6,12 +6,12 @@
 // app prepares it to share or to mail, so its two buttons are one link; and a line says once the verdicts are deleted.
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useId, useRef, useState } from 'react';
-import { servedPath } from '../api/base';
 import { errorMessage } from '../api/client';
 import { clearSemanticFeedback, semanticFeedbackFilePath, semanticFeedbackQuery } from '../api/semanticFeedback';
 import { copy } from '../copy';
 import { handBack } from '../shell/focus';
 import { closeAtOnce, Modal } from '../shell/Modal';
+import { OwnFile } from './OwnFile';
 
 const words = copy.semanticFeedback;
 
@@ -65,9 +65,9 @@ export function SemanticFeedbackSection() {
       <div className="actions">
         {total > 0 ? (
           // The server names the file as the app names it, and the browser saves it.
-          <a className="button" href={servedPath(semanticFeedbackFilePath)} download={summary.data?.fileName}>
+          <OwnFile path={semanticFeedbackFilePath} name={summary.data?.fileName}>
             {words.download}
-          </a>
+          </OwnFile>
         ) : (
           <button type="button" disabled>
             {words.download}

@@ -1,13 +1,18 @@
 // The app's own routes at an address, with the server's answers stubbed by path, so a test sees a
 // screen as the router, its queries and the shell give it.
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { createMemoryHistory, createRouter, RouterProvider } from '@tanstack/react-router';
+import { createBrowserHistory, createMemoryHistory, createRouter, RouterProvider } from '@tanstack/react-router';
 import { render } from '@testing-library/react';
 import { vi } from 'vitest';
+import { followAddresses } from '../api/addresses';
 import { sessionQuery } from '../api/auth';
 import { pageSpace, spacePath } from '../api/base';
 import type { Choice, Coverage, Readiness } from '../api/types';
-import { parseSearch, routeTree, stringifySearch } from '../router';
+import { parseSearch, router as app, routeTree, stringifySearch } from '../router';
+import { queryDefaults } from '../shell/leaving';
+
+// The app's own router, in whose place each test has one of its own, hears no more of where the tab goes.
+app.history.destroy();
 
 /** A server with an index served. */
 export const ready: Readiness = { ready: true, step: 'ready', detail: '' };
@@ -88,13 +93,17 @@ export function stubServer(answers: Record<string, Answer>) {
  * Renders the app at `href`, with nothing cached but the session as a server with no sign-in gives it,
  * so that a screen opens as soon as it did before the shell asked (S20b), unless `askSession` has the
  * shell ask the stubbed server; the router says where the app has gone since. A test file whose page stands in a team's
- * space, as its address says before its imports read it (S39a), has the app there, with `href` under the team's path.
+ * space, as its address says before its imports read it (S39a), has the app there, with `href` under the team's path. With no
+ * `href` it is at the window's own address, in the tab's own history, which outlives the page, as a page the browser loads is.
  */
-export function renderAt(href: string, { askSession = false }: { askSession?: boolean } = {}) {
+export function renderAt(href: string | null, { askSession = false }: { askSession?: boolean } = {}) {
   const basepath = spacePath(pageSpace);
-  const history = createMemoryHistory({ initialEntries: [basepath + href.replace(/^\//, '')] });
+  const history = href === null ? createBrowserHistory() : createMemoryHistory({ initialEntries: [basepath + href.replace(/^\//, '')] });
+  // Which goes as the page does, and the tab's own history stays.
+  if (href === null) window.addEventListener('pagehide', () => history.destroy(), { once: true });
   const router = createRouter({ routeTree, basepath, parseSearch, stringifySearch, history });
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  followAddresses(history);
+  const client = new QueryClient({ defaultOptions: { queries: { ...queryDefaults, retry: false } } });
   if (!askSession) client.setQueryData(sessionQuery.queryKey, signedInWithoutAccounts);
   const rendered = render(
     <QueryClientProvider client={client}>

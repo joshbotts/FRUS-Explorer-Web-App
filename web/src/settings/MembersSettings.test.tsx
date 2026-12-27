@@ -6,6 +6,7 @@ import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ResearchHoldings } from '../api/admin';
+import { forgetTheReader } from '../api/reader';
 import { type SpaceRole, spacesQuery } from '../api/spaces';
 import { type Team, type TeamMember, teamQuery } from '../api/team';
 import type { Me } from '../api/types';
@@ -489,13 +490,14 @@ describe('Settings ▸ Data in a team’s space', () => {
     expect(await screen.findByRole('button', { name: 'Export as JSON' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Import' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Erase Research…' })).toBeTruthy();
-    cleanup();
     for (const reader of [eli!, vida!]) {
+      // Another's page.
+      cleanup();
+      forgetTheReader();
       serving(reader, [maren!, reader], data);
       renderAt('/settings/data', { askSession: true });
       expect(await screen.findByText(copy.spaces.managersData)).toBeTruthy();
       expect(within(screen.getByRole('main')).queryAllByRole('button')).toEqual([]);
-      cleanup();
     }
   });
 

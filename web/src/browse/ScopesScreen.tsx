@@ -8,6 +8,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { getRouteApi, Link, Navigate, useNavigate } from '@tanstack/react-router';
 import { useId, useRef, useState } from 'react';
+import { ifStillTheirs } from '../api/changes';
 import { ApiError, errorMessage } from '../api/client';
 import { volumesQuery } from '../api/endpoints';
 import type { EditorClient } from '../api/roles';
@@ -237,7 +238,9 @@ function ScopeEditor({ editor, scopeId }: { editor: EditorClient; scopeId: strin
   async function edit(fields: { name?: string; volumeIds?: string[] }, version: number | undefined): Promise<void> {
     if (!scope) return;
     const id = scope.id;
-    const edited = sending.current.then(async () => void (await editScope(editor, id, fields, version)));
+    // One that waited its turn is sent only if no one else may have been at the page since it was made.
+    const sends = ifStillTheirs(() => editScope(editor, id, fields, version));
+    const edited = sending.current.then(async () => void (await sends()));
     sending.current = edited.catch(() => {});
     await edited;
   }
@@ -293,7 +296,7 @@ function ScopeEditor({ editor, scopeId }: { editor: EditorClient; scopeId: strin
               onChange={(event) => name.type(event.target.value)}
               onBlur={name.leave}
               onKeyDown={(event) => {
-                if (event.key === 'Enter') name.leave();
+                if (event.key === 'Enter') name.submit();
               }}
             />
             {name.text !== '' && (

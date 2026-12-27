@@ -1,11 +1,15 @@
 // The editor's preview and the keyboard (PLAN's S36c): a page built again takes nothing from a reader whose keyboard is in
-// it, and is built once they leave it; and one built again is said, unless the reader is typing or a sheet stands over it.
+// it, and is built once they leave it; and one built again is said, unless the reader is typing or a sheet stands over it. And
+// it is built for its reader alone, where people sign in (S39a's follow-up).
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CollectionDetail } from '../api/collections';
+import { noteReader, noteWhoIsThere } from '../api/reader';
 import { copy } from '../copy';
 import { said } from '../test/access';
+import { gate } from '../test/held';
+import { eli, sharedBrowser, vida } from '../test/sharedBrowser';
 import { CollectionPreview } from './CollectionPreview';
 import { previewSettleMilliseconds } from './exportRules';
 
@@ -15,6 +19,8 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
+  vi.unstubAllGlobals();
+  window.sessionStorage.clear();
 });
 
 const detail = (name: string): CollectionDetail =>
@@ -80,5 +86,65 @@ describe('the preview built again', () => {
     loaded();
     await pass(20);
     expect(said()).toBe('');
+  });
+});
+
+describe('the preview where people sign in', () => {
+  it('is not built for someone who has signed in since, whose collection it would be, and is once its reader is back', async () => {
+    const { at, fetch } = sharedBrowser({});
+    noteReader('eli');
+    at.who = vida;
+    const { replace, show } = previewed();
+    await pass(10);
+    expect(replace).not.toHaveBeenCalled();
+    expect(screen.getByText(copy.whosePage.refused)).toBeTruthy();
+    // Nor is the server asked again who is there, as the reader goes on typing.
+    const asked = fetch.mock.calls.length;
+    show('Berlin, 1961');
+    await pass(previewSettleMilliseconds * 3);
+    expect(replace).not.toHaveBeenCalled();
+    expect(fetch.mock.calls).toHaveLength(asked);
+    at.who = eli;
+    act(() => noteWhoIsThere('eli'));
+    await pass(previewSettleMilliseconds + 10);
+    expect(replace).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText(copy.whosePage.refused)).toBeNull();
+  });
+
+  it('isn’t taken from a reader whose keyboard goes into its page while the server is asked, and is built once they leave it', async () => {
+    const answers: (() => unknown)[] = [];
+    sharedBrowser({ '/api/v1/me': () => answers.shift()?.() ?? eli });
+    noteReader('eli');
+    const { frame, replace, show, loaded } = previewed();
+    await pass(10);
+    expect(replace).toHaveBeenCalledTimes(1);
+    loaded();
+    const asked = gate();
+    answers.push(() => asked.opened.then(() => eli));
+    show('Berlin, 1961');
+    await pass(previewSettleMilliseconds + 10);
+    expect(answers, 'the server has been asked').toHaveLength(0);
+    act(() => frame.focus());
+    asked.open();
+    await pass(10);
+    expect(replace, 'the page the keyboard is in stays').toHaveBeenCalledTimes(1);
+    act(() => screen.getByRole('button', { name: 'Elsewhere' }).focus());
+    await pass(10);
+    expect(replace).toHaveBeenCalledTimes(2);
+  });
+
+  it('is built once for the last change, however late the server says who is reading for the one before', async () => {
+    const late = gate();
+    const answers = [late.opened.then(() => eli), Promise.resolve(eli)];
+    sharedBrowser({ '/api/v1/me': () => answers.shift() });
+    noteReader('eli');
+    const { replace, show } = previewed();
+    await pass(10);
+    show('Berlin, 1961');
+    await pass(previewSettleMilliseconds + 10);
+    expect(replace).toHaveBeenCalledTimes(1);
+    late.open();
+    await pass(10);
+    expect(replace).toHaveBeenCalledTimes(1);
   });
 });

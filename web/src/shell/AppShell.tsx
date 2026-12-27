@@ -4,28 +4,46 @@
 // screen, and the footer. Behind a proxy that signs people in (PLAN's S14e), or signed in with an
 // account of the server's own (S20b), the header names the user and the footer says that the
 // instance's operator can read what it keeps for them, as SPEC's Privacy asks; with an account, the
-// header has Sign Out, and until someone signs in the screen is the sign-in page, whatever the address.
+// header has Sign Out, after which the browser loads the page anew, and until someone signs in the screen
+// is the sign-in page, whatever the address. A page is its reader's alone (ReaderChanged.tsx).
 // The header's links are grouped by area, under a line each, in the order of the app's tabs (PLAN's
 // S20a): a new link goes beside its area's kin, never at the end.
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useRouter } from '@tanstack/react-router';
 import { createContext, type MouseEvent, useContext, useEffect, useRef, useState } from 'react';
-import { isSignedOut, sessionQuery, signedOut, signOut } from '../api/auth';
+import {
+  forgetTheTab,
+  isAnothersPage,
+  isSignedOut,
+  noteSignedOut,
+  sessionQuery,
+  signedOutHere,
+  signings,
+  signOut,
+  signOutAsItGoes,
+} from '../api/auth';
+import { nothingUnderWay } from '../api/changes';
 import { corpusQueryKeys, readinessQuery } from '../api/endpoints';
+import { signingsInTheBrowser } from '../api/otherTabs';
+import { lastSaidToBeThere, noteLeft, openedAnew } from '../api/reader';
 import { meQuery } from '../api/userData';
 import { copy } from '../copy';
 import { type Appearance, useAppearance, useResolvedScheme } from '../settings/preferences';
 import { mayLeave } from './closed';
 import { caretBeforeFocus } from './focus';
 import { requestHeadingFocus } from './headingFocus';
-import { watchThePageGo } from './leaving';
+import { everythingSaved, loadAnew, onceFinished, watchThePageGo } from './leaving';
 import { MenuButton } from './MenuButton';
 import { ProjectPicker, WorkingOn } from './ProjectPicker';
+import { ReaderUnread, SomeoneElse, useHeldBack, useKeptToItsReader, useNoOnesOnceLeft, useSomeoneElse } from './ReaderChanged';
 import { SignInScreen } from './SignInScreen';
 import { SpaceSwitcher } from './SpaceSwitcher';
 import { useStanding } from './standing';
 import { StandingScreen } from './TeamPages';
 import { watchTyping } from './unsaved';
+
+/** How long Sign Out waits for what is under way before the header says that it does, in milliseconds, as a switch of spaces does. */
+const slow = 500;
 
 const SchemeContext = createContext<'light' | 'dark'>('light');
 
@@ -54,44 +72,136 @@ export function AppShell() {
   const { standing, teams } = useStanding(entered);
   const team = standing.kind === 'team' ? standing.team : null;
   const inSpace = entered && (standing.kind === 'own' || team !== null);
-  const [signOutFailed, setSignOutFailed] = useState(false);
-  // Signing in or out shows another screen, so focus moves to its heading once it has rendered, as the
+  // Whose page it is, where people sign in.
+  const heldBack = useHeldBack(session, me);
+  const someoneElse = useSomeoneElse();
+  useKeptToItsReader();
+  useNoOnesOnceLeft(!signingIn && !me.data && session.data?.auth !== 'none');
+  const [signingOut, setSigningOut] = useState<'no' | 'asked' | 'saving' | 'failed'>('no');
+  /** The sign-out that waits for its answer, with how many had signed in and out at the browser by then. */
+  const leaving = useRef<{ after: string | null } | null>(null);
+  // Signing in shows another screen, so focus moves to its heading once it has rendered, as the
   // router's arrivals move it; the field or button that had it is gone by then. A page just loaded
-  // starts at its top, the sign-in page too.
-  const shown = signingIn ? 'signIn' : entered && standing.kind !== 'waiting' ? 'app' : 'waiting';
-  const lastShown = useRef<'signIn' | 'app' | null>(null);
+  // starts at its top, the sign-in page too, but for one loaded anew, whose reader has signed out or
+  // given way to another by a button that went with the last one.
+  const shown = signingIn
+    ? 'signIn'
+    : !entered || heldBack === 'waiting' || (heldBack === 'no' && standing.kind === 'waiting')
+      ? 'waiting'
+      : heldBack === 'unread'
+        ? 'unread'
+        : 'app';
+  const lastShown = useRef<'signIn' | 'unread' | 'app' | null>(null);
   useEffect(() => {
     if (shown === 'waiting') return;
-    if (lastShown.current !== null && lastShown.current !== shown) requestHeadingFocus();
+    const last = lastShown.current;
+    if (last === null ? openedAnew : last !== shown) requestHeadingFocus();
+    // Whoever signs in there may not be who was at the page it takes the place of, if no one was named on it.
+    if (shown === 'signIn' && last === 'app') noteLeft();
     lastShown.current = shown;
   }, [shown]);
 
   // A session that ends while a page is open, expired or ended by an admin, is refused at the next
-  // request, and the shell asks again whether it is signed in, which shows the sign-in page.
-  useEffect(
-    () =>
-      queryClient.getQueryCache().subscribe((event) => {
-        if (event.type === 'updated' && event.action.type === 'error' && isSignedOut(event.action.error)) {
-          void queryClient.invalidateQueries({ queryKey: sessionQuery.queryKey });
-        }
-      }),
-    [queryClient],
-  );
+  // request, and the shell asks again whether it is signed in, which shows the sign-in page: but not in place of what the
+  // reader is in the middle of, as a note in its dialog, which says so itself once they save it, until that is done with (S39a's
+  // follow-up).
+  useEffect(() => {
+    let waits = () => {};
+    const unsubscribe = queryClient.getQueryCache().subscribe((event) => {
+      if (event.type !== 'updated' || event.action.type !== 'error' || !isSignedOut(event.action.error)) return;
+      waits();
+      waits = onceFinished(() => void queryClient.invalidateQueries({ queryKey: sessionQuery.queryKey }));
+    });
+    return () => {
+      waits();
+      unsubscribe();
+    };
+  }, [queryClient]);
 
   /**
-   * Ends the session, once the reader has been asked where the page holds words of theirs that nothing keeps (S39c); the page
-   * stays as it is if the server could not be told, since its cookie would.
+   * Ends the session, once what the reader changed here is saved, as the way to another space waits for it, since it is saved
+   * while they are signed in; then the browser loads the page anew. A file that is still on its way by then, a long import's,
+   * goes on under the sign-in page, and the page is loaded anew as someone else signs in on it, or, if they do in another tab, once
+   * the file is answered. It stays as it is if the server could not be told, since its cookie would. A page closed while it waits
+   * ends the session as it goes, since whoever is next at the browser would have it. But it ends no session of anyone's who has
+   * signed in in another tab while it waited, unless they press it too: the page is only loaded anew for them. Where the page holds
+   * words that nothing keeps, whoever pressed it is asked first (S39c).
    */
   async function leave() {
     if (!(await mayLeave())) return;
-    setSignOutFailed(false);
-    try {
-      await signOut();
-    } catch {
-      setSignOutFailed(true);
+    // Asked once, however often it is pressed; but again by whoever has signed in since, whose then takes the place of the last.
+    if (leaving.current?.after === signingsInTheBrowser()) return;
+    const mine = (leaving.current = { after: signingsInTheBrowser() });
+    let signed = signings();
+    const stands = () => leaving.current === mine && signed === signings();
+    const says = (how: typeof signingOut) => {
+      if (leaving.current === mine) setSigningOut(how);
+    };
+    const done = (how: 'no' | 'failed') => {
+      says(how);
+      if (leaving.current === mine) leaving.current = null;
+    };
+    says('asked');
+    const [inTheBrowser, whose] = [signingsInTheBrowser(), lastSaidToBeThere()];
+    /**
+     * Ends the browser's session, which is theirs who pressed it, whosever page this is; or, once someone has signed in or out in
+     * another tab since, that of the person the server had named, if it hasn't ended with that.
+     */
+    const ends = <T,>(how: (whose?: string, stands?: () => boolean) => T): T | undefined => {
+      if (signingsInTheBrowser() === inTheBrowser) return how(undefined, stands);
+      return whose == null ? undefined : how(whose, stands);
+    };
+    const saying = setTimeout(() => says('saving'), slow);
+    // The sign-in page has come meanwhile, as after a sign-out in another tab, or someone has signed in on it, or the page has gone,
+    // and asks who is there if the browser brings it back.
+    let gone = false;
+    const over = () => gone || !stands() || signedOutHere(queryClient);
+    const goes = () => {
+      if (!over()) {
+        // Answered once the browser has brought the page back, it has it loaded anew then, whatever that is told of who was there before.
+        void ends(signOutAsItGoes)?.then((ended) => {
+          if (ended) loadAnew({ back: true });
+        });
+        forgetTheTab();
+      }
+      gone = true;
+    };
+    window.addEventListener('pagehide', goes);
+    await everythingSaved();
+    clearTimeout(saying);
+    window.removeEventListener('pagehide', goes);
+    if (over()) {
+      done('no');
       return;
     }
-    signedOut(queryClient);
+    let failed = false;
+    // Nor does the tab keep anything for them if the page goes before it is answered.
+    const forgets = () => {
+      if (stands()) forgetTheTab();
+    };
+    window.addEventListener('pagehide', forgets);
+    try {
+      const asked = ends(signOut);
+      // The browser has counted this one too.
+      mine.after = signingsInTheBrowser();
+      if (await asked) signed += 1;
+    } catch (error) {
+      // Whoever has signed in since stays signed in.
+      failed = !isAnothersPage(error);
+    }
+    window.removeEventListener('pagehide', forgets);
+    // It is the page of whoever has signed in on it meanwhile, and stays for whoever has pressed it since.
+    if (failed || !stands()) {
+      done(signed === signings() ? 'failed' : 'no');
+      return;
+    }
+    if (nothingUnderWay()) {
+      loadAnew();
+      return;
+    }
+    done('no');
+    forgetTheTab();
+    noteSignedOut(queryClient);
   }
 
   // A new screen takes focus at its heading, so a screen reader announces where it arrived. The
@@ -203,13 +313,18 @@ export function AppShell() {
             <option value="dark">{copy.appearance.dark}</option>
           </select>
         </label>
-        {signedIn && <p className="signed-in">{copy.app.signedInAs(signedIn.displayName)}</p>}
+        {/* Nor does the page know the name of someone who has signed in since; Sign Out ends the browser's session, whosever. */}
+        {signedIn && !someoneElse && <p className="signed-in">{copy.app.signedInAs(signedIn.displayName)}</p>}
         {signedIn?.auth === 'local' && (
-          <button type="button" className="sign-out" onClick={() => void leave()}>
-            {copy.app.signOut}
-          </button>
+          <div className="signing-out">
+            <button type="button" className="sign-out" onClick={() => void leave()}>
+              {copy.app.signOut}
+            </button>
+            {/* In the page from the first, so that what it comes to say is heard. */}
+            <span role="status">{signingOut === 'saving' && copy.spaces.saving}</span>
+          </div>
         )}
-        {signOutFailed && (
+        {signingOut === 'failed' && (
           <p className="error" role="alert">
             {copy.app.signOutFailed}
           </p>
@@ -219,7 +334,17 @@ export function AppShell() {
       </header>
       <ReadinessBanner />
       <main id="main" tabIndex={-1}>
-        {signingIn ? <SignInScreen /> : entered ? <StandingScreen standing={standing} /> : null}
+        {signingIn ? (
+          <SignInScreen />
+        ) : !entered || heldBack === 'waiting' ? null : heldBack === 'unread' ? (
+          <ReaderUnread me={me} />
+        ) : (
+          <>
+            {/* The screen keeps its place under it, and what is written on it. */}
+            {someoneElse && <SomeoneElse name={me.data?.displayName ?? ''} />}
+            <StandingScreen standing={standing} />
+          </>
+        )}
       </main>
       <footer className="app-footer" aria-label={copy.app.footerLabel}>
         <p>{copy.app.footer}</p>

@@ -5,9 +5,11 @@
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiError, errorMessage } from '../api/client';
+import { forgetTheReader, noteReader, noteSomeoneElse, noteWhoIsThere } from '../api/reader';
 import type { ChangedRecord, RecordStamp } from '../api/types';
-import { saveDelay, useSaver } from './useSaver';
+import { copy } from '../copy';
 import { gate } from '../test/held';
+import { saveDelay, useSaver } from './useSaver';
 import { changedLine, changedRecordOf, rememberSignedIn, useVersionRead } from './recordChanged';
 import { forgetWords, wordsLeft } from './unsaved';
 
@@ -126,6 +128,39 @@ describe('a field that saves as it is typed', () => {
     act(() => result.current.flush());
     await waitFor(() => expect(save).toHaveBeenCalledTimes(2));
     expect(save.mock.calls[1]).toEqual(['A title', undefined]);
+  });
+
+  it('keeps what was refused because someone else had signed in at the browser, whose it may be, until the next keystroke (S39a’s follow-up)', async () => {
+    const another = new ApiError(403, { type: 'about:blank', title: 'Forbidden', status: 403, detail: 'The server’s own words.', instance: '/', code: 'READER_CHANGED' });
+    /** Refused, which every request that is notes, as it comes to the page (`ApiError.from`). */
+    const refused = () => {
+      noteSomeoneElse();
+      return Promise.reject(another);
+    };
+    noteReader('eli');
+    const save = vi.fn<(value: string) => Promise<unknown>>().mockImplementationOnce(refused).mockResolvedValue({});
+    const { result, unmount } = renderHook(() => useSaver(save));
+    act(() => result.current.change('Vida’s title'));
+    await waitFor(() => expect(result.current.failure).toBe(`${errorMessage(another)} ${copy.whosePage.keptTyped}`), { timeout: saveDelay * 4 });
+    // Nothing else is there now, to be shown beside it.
+    expect([result.current.stale, result.current.pending]).toEqual([false, true]);
+    noteWhoIsThere('eli');
+    act(() => result.current.flush());
+    await new Promise((resolve) => setTimeout(resolve, saveDelay * 2));
+    expect(save).toHaveBeenCalledTimes(1);
+    act(() => result.current.change('Eli’s title'));
+    await waitFor(() => expect(result.current.pending).toBe(false), { timeout: saveDelay * 4 });
+    expect(save.mock.calls.slice(1)).toEqual([['Eli’s title', undefined]]);
+    expect(result.current.failure).toBeNull();
+
+    save.mockImplementationOnce(refused);
+    act(() => result.current.change('Vida’s second'));
+    await waitFor(() => expect(result.current.failure).not.toBeNull(), { timeout: saveDelay * 4 });
+    noteWhoIsThere('eli');
+    unmount();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(save).toHaveBeenCalledTimes(3);
+    forgetTheReader();
   });
 
   it('needs no save for a text put back to what the record holds, and lets go of what the record refused (S39c)', async () => {

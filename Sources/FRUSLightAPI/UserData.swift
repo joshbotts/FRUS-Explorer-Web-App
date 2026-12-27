@@ -44,6 +44,39 @@ extension UserResolver {
     func forget(_ userID: String) {}
 }
 
+/// Where people sign in, the user a request acts for, held to the person its page is read by (S39a's follow-up; SPEC, Local
+/// accounts). A browser has one session, which each of its tabs sends, so someone can sign in, in one tab, while another
+/// person's page is still open in the next, and that page's requests would then act for the newcomer: its lists read again
+/// would show their records, and what was written on it would be saved as theirs. So the browser app says whose page a request
+/// comes from, in `X-FRUS-Reader`, and one that names anyone but the person signed in is refused, `READER_CHANGED`, in the step
+/// that resolves its user, before any route reads or writes. A request that names no one, as an API client's, acts for whoever
+/// is signed in, as it always did.
+struct PageReaderResolver: UserResolver {
+    let resolver: any UserResolver
+
+    /// The page's reader, by the id `GET /api/v1/me` gives, percent-encoded as `encodeURIComponent` writes it, since a header
+    /// is ASCII and a name behind a proxy may be any UTF-8.
+    static let header = HTTPFields.Element.Name("X-FRUS-Reader")!
+
+    func user(for request: Request, context: APIRequestContext) async throws -> RequestUser {
+        let user = try await resolver.user(for: request, context: context)
+        try Self.hold(request, to: user)
+        return user
+    }
+
+    /// Refuses `request` where it names anyone but `user`, the person signed in.
+    static func hold(_ request: Request, to user: RequestUser) throws {
+        guard let named = request.headers[header] else { return }
+        // By its bytes, as the store tells ids apart: Swift holds an accented letter equal to the letter and its accent.
+        guard let reader = named.removingPercentEncoding, reader.utf8.elementsEqual(user.id.utf8) else {
+            throw APIProblem(.forbidden, code: "READER_CHANGED",
+                             detail: "Someone else has signed in at this browser since the page this request comes from was opened: \(header) names its reader, who is not the person signed in now.")
+        }
+    }
+
+    func forget(_ userID: String) { resolver.forget(userID) }
+}
+
 /// `FRUS_AUTH=none`: every request acts for the store's single user, who holds all three roles
 /// (SPEC, Tenancy and roles).
 struct SingleUserResolver: UserResolver {
@@ -309,17 +342,18 @@ struct UserDataServices: Sendable {
             let proxies = TrustedProxies(configuration.trustedProxies)
             self.proxies = proxies
             accounts = nil
-            self.resolver = resolver ?? ProxyHeaderResolver(
+            self.resolver = PageReaderResolver(resolver: resolver ?? ProxyHeaderResolver(
                 store: store, header: HTTPFields.Element.Name(configuration.authHeader) ?? HTTPFields.Element.Name("X-Forwarded-User")!,
-                proxies: proxies, admins: configuration.adminUsers, now: now)
+                proxies: proxies, admins: configuration.adminUsers, now: now))
         case .local:
             proxies = nil
             let accounts = LocalAccounts(store: store, configuration: configuration, hasher: passwords, now: now)
             self.accounts = accounts
-            self.resolver = resolver ?? LocalSessionResolver(accounts: accounts)
+            self.resolver = PageReaderResolver(resolver: resolver ?? LocalSessionResolver(accounts: accounts))
         case .none:
             proxies = nil
             accounts = nil
+            // One reader, whom no one takes the place of.
             self.resolver = resolver ?? SingleUserResolver(store: store)
         }
         backupsDirectory = configuration.userStore == .sqlite

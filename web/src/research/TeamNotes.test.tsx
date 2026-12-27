@@ -5,7 +5,7 @@
 // for exactly what they did before.
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { signedIn } from '../api/auth';
+import { signedIn, signIn } from '../api/auth';
 import { counted } from '../api/changes';
 import type { DocumentTeamNotes, NotesOfTeam, TeamNote } from '../api/teamNotes';
 import type { Me } from '../api/types';
@@ -18,6 +18,7 @@ import { gate } from '../test/held';
 import { me, noteSummary } from '../test/notes';
 import { preferences } from '../test/research';
 import { coverage, ProblemAnswer, ready, renderAt, stubServer } from '../test/renderRoute';
+import { countedElsewhere, eli as eliHere, sharedBrowser, vida as vidaHere } from '../test/sharedBrowser';
 
 const volume = 'frus1961-63v06';
 const cuba = { id: 'team-6f1d2c3b-4a59-4687-9a0b-1c2d3e4f5061', name: 'Cuba Desk', kind: 'team', role: 'editor' };
@@ -46,6 +47,7 @@ const teamNotes = own('d1', 'team-notes');
 const answers = {
   '/readyz': ready,
   '/api/v1/auth/session': { auth: 'local', signedIn: true },
+  'POST /api/v1/auth/sign-in': eli,
   '/api/v1/me': eli,
   '/api/v1/me/spaces': { spaces: [berlin, cuba] },
   '/api/v1/me/projects': { total: 0, items: [] },
@@ -496,6 +498,26 @@ describe('what the rail shows of a team', () => {
     await waitFor(() => expect(reads).toBe(3));
   });
 
+  it('is read again with the rest of the page once its reader is the one signed in again, where someone else had been', async () => {
+    let given = answer(berlins, cubas);
+    const { at, fetch } = sharedBrowser({ ...answers, '/api/v1/me': () => at.who, [teamNotes]: () => given });
+    renderAt(`/doc/${volume}/d1?rail=research`, { askSession: true });
+    await section('Cuba Desk');
+    const reads = () => asked(fetch).filter((line) => line.endsWith('/team-notes')).length;
+    const isBack = () => act(() => void window.dispatchEvent(new Event('focus')));
+    at.who = vidaHere;
+    isBack();
+    await screen.findByText(copy.whosePage.changed('Eli'));
+    // He is taken out of Cuba Desk meanwhile.
+    given = answer(berlins);
+    expect([screen.queryByText('The blockade.') !== null, reads()]).toEqual([true, 1]);
+    at.who = eliHere;
+    isBack();
+    await waitFor(() => expect(screen.queryByText('The blockade.')).toBeNull());
+    expect(screen.getByText('The wall.')).toBeTruthy();
+    expect(reads()).toBe(2);
+  });
+
   it('gives way to why at the first reading that fails, and comes back with one that doesn’t', async () => {
     let given: unknown = answer(cubas);
     let spaces = [berlin, cuba];
@@ -614,6 +636,16 @@ describe('on a page the browser kept whole and brings back, what the reader’s 
     expect(gone()).toBe(false);
   });
 
+  it('has the focus go on from a note of a team they were taken out of meanwhile, which the page had it on', async () => {
+    await open();
+    within(rows(await section('Cuba Desk'))[0]!).getByRole('link').focus();
+    await page('pagehide');
+    [spaces, given] = [() => ({ spaces: [berlin] }), () => answer(berlins)];
+    await page('pageshow');
+    await waitFor(() => expect(drawn()).toBe(true));
+    expect(document.activeElement).toBe(await section('Berlin Desk'));
+  });
+
   it.each([
     ['', true],
     [', though the browser says there is no network, which the list of their teams waits for', false],
@@ -651,7 +683,7 @@ describe('on a page the browser kept whole and brings back, what the reader’s 
     ['won’t say', () => new ProblemAnswer(403, 'HOST_NOT_ALLOWED', 'This server is at http://localhost:8080.'), 0],
   ])('has gone from a page drawn because the server %s who is reading, until it is read again', async (_how, unsaid, after) => {
     await open();
-    await section('Cuba Desk');
+    within(rows(await section('Cuba Desk'))[0]!).getByRole('link').focus();
     await page('pagehide');
     who = unsaid;
     given = () => new ProblemAnswer(503, 'USER_DATA_UNAVAILABLE', 'Busy.');
@@ -664,7 +696,11 @@ describe('on a page the browser kept whole and brings back, what the reader’s 
     await wait(200);
     expect(drawn()).toBe(true);
     expect(screen.queryByText('The wall.')).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Notes' }));
+    // Nor is it asked for whoever is there, before the server has said that it is its reader.
+    expect(reads()).toBe(1);
     given = () => answer(berlins);
+    who = () => eli;
     comeBack();
     await wait(100);
     expect(screen.queryByText('The wall.')).toBeTruthy();
@@ -674,6 +710,75 @@ describe('on a page the browser kept whole and brings back, what the reader’s 
     expect(screen.queryByText('The wall.')).toBeTruthy();
     expect(reads()).toBe(read);
     expect(gone()).toBe(false);
+  });
+
+  it('is waited for though the page has been told who is reading meanwhile, by what it asks as its window is come back to', async () => {
+    await open();
+    await section('Cuba Desk');
+    await page('pagehide');
+    const [told, again] = [gate(), gate()];
+    who = () => told.opened.then(() => eli);
+    given = () => again.opened.then(() => answer(berlins));
+    const gone = watchFor('The blockade.');
+    await page('pageshow');
+    who = () => eli;
+    comeBack();
+    await settle(150);
+    expect([drawn(), reads()]).toEqual([false, 1]);
+    await act(async () => told.open());
+    await settle();
+    expect([drawn(), reads()]).toEqual([false, 2]);
+    await act(async () => again.open());
+    await waitFor(() => expect(drawn()).toBe(true));
+    expect(await section('Berlin Desk')).toBeTruthy();
+    expect(gone()).toBe(false);
+    await settle(150);
+    expect(reads()).toBe(2);
+  });
+
+  it('has gone from it where its window was left before it was known who is reading, until its reader is back, and nothing is asked for before that', async () => {
+    await open();
+    await section('Cuba Desk');
+    await page('pagehide');
+    const told = gate();
+    who = () => told.opened.then(() => eli);
+    given = () => answer(berlins);
+    const gone = watchFor('The blockade.');
+    await page('pageshow');
+    const focused = vi.spyOn(document, 'hasFocus').mockReturnValue(false);
+    act(() => void window.dispatchEvent(new Event('blur')));
+    await settle();
+    focused.mockRestore();
+    const before = asked(fetch).length;
+    await act(async () => told.open());
+    await waitFor(() => expect(drawn()).toBe(true));
+    await settle();
+    expect([screen.queryByText('The wall.'), asked(fetch).slice(before)]).toEqual([null, []]);
+    act(() => void window.dispatchEvent(new Event('focus')));
+    expect(await section('Berlin Desk')).toBeTruthy();
+    expect([gone(), reads()]).toEqual([false, 2]);
+  });
+
+  it('has gone from it, and no more than that, where it is slow to come once its reader is known to be there, someone having signed in or out at the browser since', async () => {
+    const reload = vi.spyOn(browser, 'reload').mockImplementation(() => {});
+    await open();
+    await section('Cuba Desk');
+    await page('pagehide');
+    countedElsewhere();
+    const again = gate();
+    given = () => again.opened.then(() => answer(berlins));
+    const gone = watchFor('The blockade.');
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    await page('pageshow');
+    await act(() => vi.advanceTimersByTimeAsync(4_900));
+    expect(drawn()).toBe(false);
+    await act(() => vi.advanceTimersByTimeAsync(200));
+    expect(drawn()).toBe(true);
+    vi.useRealTimers();
+    await act(async () => again.open());
+    expect(await section('Berlin Desk')).toBeTruthy();
+    expect(gone()).toBe(false);
+    expect(reload).not.toHaveBeenCalled();
   });
 
   it('is not what a question from before the page was left is answered with', async () => {
@@ -746,18 +851,18 @@ describe('on a page the browser kept whole and brings back, what the reader’s 
     await page('pageshow');
     await waitFor(() => expect(client.getQueryData(meQuery.queryKey)?.displayName).toBe('Eli Marsh'));
     await waitFor(() => expect([drawn(), reads()]).toEqual([true, 2]));
-    // Signed out on another page, which the server says late, after Vida has signed in on this one.
+    // Signed out on another page, which the server says late, after he has signed in again on this one.
     await page('pagehide');
     const late = gate();
     who = () => late.opened.then(() => new ProblemAnswer(403, 'NOT_SIGNED_IN', 'Sign in first.'));
     await page('pageshow');
     await settle();
-    act(() => signedIn(client, { ...eli, userId: vida.id, displayName: vida.name }));
+    await act(async () => signedIn(client, await signIn('eli', 'a made-up password')));
     await act(async () => late.open());
     await waitFor(() => expect(drawn()).toBe(true));
     await settle();
     expect(reload).not.toHaveBeenCalled();
-    expect(client.getQueryData(meQuery.queryKey)?.userId).toBe(vida.id);
+    expect(client.getQueryData(meQuery.queryKey)?.displayName).toBe('Eli');
   });
 
   it('doesn’t have the page drawn by the five seconds in which someone else is known to be reading, for whom it is loaded anew', async () => {

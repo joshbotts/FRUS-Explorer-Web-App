@@ -12,6 +12,7 @@ import type { ExportContents, ResearchType } from '../api/types';
 import { fetchExport, projectsQuery } from '../api/userData';
 import { copy } from '../copy';
 import { HeldButton } from '../shell/HeldButton';
+import { stillTheReader } from '../shell/leaving';
 import { saveFile } from '../shell/saveFile';
 import { useSpace } from '../shell/space';
 
@@ -69,6 +70,11 @@ export function ExportSection({ contents }: { contents: UseQueryResult<ExportCon
     setPreparing(true);
     setProblem(null);
     try {
+      // Whoever has signed in since, whose research it would be, may be at a proxy that passes on nothing of whose page asks.
+      if (!(await stillTheReader())) {
+        setProblem(copy.whosePage.refused);
+        return;
+      }
       // Under the project the user works in (S17f), which the file's header names.
       const file = await fetchExport(includeSummaries, projects.data?.activeProjectId);
       saveFile(file.blob, file.name);

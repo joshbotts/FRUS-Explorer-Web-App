@@ -3,7 +3,8 @@
 // working as it does in one's own, with axe, and each of its requests to the space the page stands in. A record whose id is
 // in two spaces, as an import leaves it, shows each space its own words, however the reader goes from one to the other, with
 // the browser's own cache on, which a test that intercepts a request would turn off; and whoever signs in next at the same
-// browser is shown none of them, by Back to a page read again or to one the browser kept whole. Two members change one note
+// browser is shown none of them, by Back to a page read again or to one the browser kept whole, or on the page that was left
+// open in another tab, whether or not its reader has signed out since, or in the tab they signed out in. Two members change one note
 // at once, and neither loses a word. The header's switcher opens the same page of another space, by keyboard; what was typed
 // just before is saved, by the switcher and by the browser's own Back; and a checklist, which a reload ends, is as its reader
 // left it as they come back from another space. A link a teammate sends opens its page once its reader has signed in. Someone
@@ -18,6 +19,7 @@ import { backTabTo, tabTo } from './keyboard';
 import { type Kept, kept, lists, removeNew } from './leftovers';
 import { getJSON, send, settle } from './notes';
 import { type Made, makeResearch, settled, teamRoutes, volume } from './routes';
+import { comeBack, keepsAPageToItsReader, keepsNothingInTheTab, type Person } from './sharedBrowser';
 
 test.skip(!password, 'needs FRUS_E2E_PASSWORD, as scripts/compose-smoke gives it');
 
@@ -292,6 +294,122 @@ test.describe('records of one id in a person’s own space and in a team’s, wi
       await browser.close();
     }
   });
+});
+
+// ─── Two people, one browser ────────────────────────────────────────────────
+
+/** One of the cast, who signs in on whatever page `tab` is at once whoever is signed in there has signed out. */
+const person = (name: string): Person => ({
+  name,
+  signIn: async (tab) => {
+    if (tab.url() === 'about:blank') await tab.goto('settings/account');
+    const signIn = tab.getByRole('heading', { level: 1, name: 'Sign In' });
+    const button = tab.getByRole('button', { name: 'Sign Out' });
+    await expect(signIn.or(button)).toBeVisible();
+    if (await button.isVisible()) {
+      await button.click();
+      // The page the browser loads for it says where it is to a screen reader.
+      await expect(signIn).toBeFocused();
+    }
+    await tab.getByLabel('Name', { exact: true }).fill(name);
+    await tab.getByLabel('Password').fill(password);
+    await tab.getByLabel('Password').press('Enter');
+    await expect(textIn(tab.getByRole('banner'), `Signed in as ${name}`)).toBeVisible();
+  },
+  signInOver: async (tab) => {
+    const answer = await tab.request.post('api/v1/auth/sign-in', { data: { name, password }, headers: { Origin: new URL(tab.url()).origin } });
+    expect(answer.status()).toBe(200);
+    await tab.reload();
+    await expect(textIn(tab.getByRole('banner'), `Signed in as ${name}`)).toBeVisible();
+  },
+});
+
+test('a page left open is its reader’s alone, whoever signs in in another tab', async ({ browser, baseURL }) => {
+  test.setTimeout(90_000);
+  const eli = await visitor(browser, baseURL, 'eli', /status of 403/);
+  try {
+    await keepsAPageToItsReader(eli.page, person('eli'), person('otis'));
+    expect(eli.problems).toEqual([]);
+  } finally {
+    await eli.context.close();
+  }
+});
+
+test('a page left open asks for a sign-in once its reader has signed out in another tab, but for a note half written on it', async ({ browser, baseURL }) => {
+  const eli = await visitor(browser, baseURL, 'eli', /status of 403/);
+  const { page } = eli;
+  const other = await eli.context.newPage();
+  const name = `Kept by eli, ${crypto.randomUUID().slice(0, 8)}`;
+  const tag = (await send(page, 'POST', 'api/v1/me/tags', { name })) as { id: string };
+  const signInPage = page.getByRole('heading', { level: 1, name: 'Sign In' });
+  const signsOutElsewhere = async () => {
+    await other.goto('settings/account');
+    await signOut(other);
+  };
+  let written: { id: string } | undefined;
+  try {
+    // What he was writing stays, and is saved once he has signed in again.
+    await page.goto('doc/frus1961-63v06/d1?rail=research');
+    await page.getByRole('button', { name: 'Add Note', exact: true }).click();
+    const editor = page.getByRole('dialog');
+    const body = editor.getByRole('textbox', { name: 'Research note body' });
+    await body.click();
+    await settle(page);
+    await page.keyboard.type(`Written by eli, ${name}`);
+    await signsOutElsewhere();
+    await comeBack(page);
+    await editor.getByRole('button', { name: 'Save' }).click();
+    await expect(editor.getByRole('alert')).toBeVisible();
+    await expect(signInPage).toHaveCount(0);
+    await expect(body).toHaveText(`Written by eli, ${name}`);
+    await signIn(other, 'eli');
+    await editor.getByRole('button', { name: 'Save' }).click();
+    await expect(editor).toHaveCount(0);
+    written = (await getJSON<{ items: { id: string; bodyText: string }[] }>(page, 'api/v1/me/notes')).items.find((note) => note.bodyText.includes(name));
+    expect(written).toBeDefined();
+
+    // The rest of what the page shows gives way to the sign-in page before anyone comes back to it, the other tab having told it,
+    // and is his again as he signs in on it.
+    await page.goto('settings/tags');
+    await expect(textIn(page.locator('main'), name)).toBeVisible();
+    await page.evaluate(() => Object.assign(window, { stillThere: true }));
+    await signsOutElsewhere();
+    await expect(signInPage).toBeFocused();
+    await expect(textIn(page.locator('body'), name)).toHaveCount(0);
+    await person('eli').signIn(page);
+    await expect(textIn(page.locator('main'), name)).toBeVisible();
+    expect(await page.evaluate(() => 'stillThere' in window)).toBe(true);
+
+    // For anyone else it is another page, whichever tab they sign in on.
+    const loadedAnew = async () => {
+      await expect(page.getByRole('heading', { level: 1, name: 'Tags' })).toBeFocused();
+      expect(await page.evaluate(() => 'stillThere' in window)).toBe(false);
+      await page.evaluate(() => Object.assign(window, { stillThere: true }));
+    };
+    await signsOutElsewhere();
+    await expect(signInPage).toBeFocused();
+    await person('otis').signIn(page);
+    await loadedAnew();
+    await expect(textIn(page.locator('body'), name)).toHaveCount(0);
+    await signsOutElsewhere();
+    await expect(signInPage).toBeFocused();
+    await person('eli').signIn(other);
+    await expect(textIn(page.getByRole('banner'), 'Signed in as eli')).toBeVisible();
+    await loadedAnew();
+    await expect(textIn(page.locator('main'), name)).toBeVisible();
+    expect(eli.problems).toEqual([]);
+  } finally {
+    await person('eli').signIn(other);
+    await send(other, 'DELETE', `api/v1/me/tags/${tag.id}`);
+    if (written) await send(other, 'DELETE', `api/v1/me/notes/${written.id}`);
+    await eli.context.close();
+  }
+});
+
+test('whoever signs in next in the same tab finds nothing of what the last reader’s page held', async ({ page }) => {
+  await signIn(page, 'eli');
+  await keepsNothingInTheTab(page, person('eli'), person('otis'));
+  await signOut(page);
 });
 
 // ─── Two members, one note ──────────────────────────────────────────────────

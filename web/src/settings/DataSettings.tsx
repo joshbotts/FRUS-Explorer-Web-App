@@ -13,7 +13,6 @@
 // reader's, and a link leads to them in their own space.
 import { useQuery } from '@tanstack/react-query';
 import { errorMessage } from '../api/client';
-import { servedPath } from '../api/base';
 import { appendixPath } from '../api/research';
 import { exportContentsQuery, meQuery, notesExportPath, notesQuery } from '../api/userData';
 import { copy } from '../copy';
@@ -24,6 +23,7 @@ import { useDocumentTitle } from '../shell/useDocumentTitle';
 import { EraseTeamSection } from './EraseTeamSection';
 import { ExportSection } from './ExportSection';
 import { ImportSection } from './ImportSection';
+import { OwnFile } from './OwnFile';
 import { SemanticFeedbackSection } from './SemanticFeedbackSection';
 import { SettingsPanes } from './SettingsPanes';
 
@@ -63,9 +63,7 @@ export function DataSettingsScreen() {
         ) : (
           <p>
             {/* The server names the file, FRUSResearchNotes.zip, and the browser saves it. */}
-            <a className="button" href={servedPath(notesExportPath)} download>
-              {copy.dataSettings.exportMarkdown(total)}
-            </a>
+            <OwnFile path={notesExportPath}>{copy.dataSettings.exportMarkdown(total)}</OwnFile>
           </p>
         )}
         <p className="note">{copy.dataSettings.footer}</p>
@@ -110,14 +108,14 @@ function MethodAppendix({ searches }: { searches: number | undefined }) {
           <p>{copy.dataSettings.appendixAction}</p>
           <ul className="downloads">
             <li>
-              <a className="button" href={servedPath(appendixPath('markdown'))} download="frus-query-log.md">
+              <OwnFile path={appendixPath('markdown')} name="frus-query-log.md">
                 {copy.dataSettings.appendixMarkdown}
-              </a>
+              </OwnFile>
             </li>
             <li>
-              <a className="button" href={servedPath(appendixPath('csv'))} download="frus-query-log.csv">
+              <OwnFile path={appendixPath('csv')} name="frus-query-log.csv">
                 {copy.dataSettings.appendixCSV}
-              </a>
+              </OwnFile>
             </li>
           </ul>
         </>

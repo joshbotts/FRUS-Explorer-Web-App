@@ -4,6 +4,7 @@
 // answered was made from the version they moved the record from, and is sent naming the version they moved it to.
 // A version another window or another member made is never noted here, so a change made from before theirs is refused.
 import type { QueryClient, QueryKey } from '@tanstack/react-query';
+import { ifStillTheirs } from './changes';
 
 /** The versions each record's own changes moved it from and to, as their answers gave them, by kind and id. */
 const ownVersions = new Map<string, Map<number, number>>();
@@ -88,7 +89,8 @@ const queues = new Map<string, Promise<unknown>>();
 export function inTurnOf<T>(kind: string, id: string, send: () => Promise<T>): Promise<T> {
   const key = keyOf(kind, id);
   const before = queues.get(key) ?? Promise.resolve();
-  const next = before.then(send, send);
+  const sends = ifStillTheirs(send);
+  const next = before.then(sends, sends);
   const settled = next.then(
     () => undefined,
     () => undefined,

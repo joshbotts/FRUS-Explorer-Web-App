@@ -1000,7 +1000,7 @@ function FocusPicker({
       <label htmlFor={fieldId} className="visually-hidden">
         {answer?.prompt ?? words.pickerPrompt}
       </label>
-      <input ref={field} id={fieldId} type="search" value={text} placeholder={answer?.prompt ?? words.pickerPrompt}
+      <input ref={field} id={fieldId} type="search" autoComplete="off" value={text} placeholder={answer?.prompt ?? words.pickerPrompt}
              onChange={(event) => setText(event.target.value)} />
       <ul className="archival-candidates">
         {(answer?.candidates ?? []).map((candidate) => (

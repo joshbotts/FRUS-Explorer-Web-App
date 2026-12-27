@@ -11,6 +11,7 @@
 import type { QueryClient } from '@tanstack/react-query';
 import { spaceKey } from '../api/base';
 import { formEncode } from '../api/form';
+import { keepInTheTab } from '../api/reader';
 import { recordSearch, type SearchAnchor } from '../api/research';
 import { heldList, keepAnchor } from './heldLists';
 import { filterFields, type SearchState } from './searchState';
@@ -36,11 +37,7 @@ let queue: Promise<void> = Promise.resolve();
 
 function keep(next: Kept): void {
   kept = next;
-  try {
-    window.sessionStorage.setItem(storageKey, JSON.stringify(next));
-  } catch {
-    // Storage that refuses keeps them for this page alone.
-  }
+  keepInTheTab(storageKey, next);
 }
 
 /** The fields a run is of: the search's and its order, never its page. */
@@ -56,18 +53,20 @@ function runKey(state: SearchState, engine: 'keywords' | 'meaning', within?: str
 }
 
 /**
- * Records the run of `state` the screen has just shown, through `engine`, unless it was the run recorded last; with
- * `within`, a layer inside the list it names (S27e).
+ * Records the run of `state` the screen has just shown at `address`, through `engine`, unless it was the run recorded last;
+ * with `within`, a layer inside the list it names (S27e). One at an address the tab's last reader chose is no one's now.
  */
-export function recordSearchRun(client: QueryClient, state: SearchState, engine: 'keywords' | 'meaning' = 'keywords', within?: string): void {
+export function recordSearchRun(client: QueryClient, address: string, state: SearchState, engine: 'keywords' | 'meaning' = 'keywords', within?: string): void {
   const search = runQuery(state);
   const run = runKey(state, engine, within);
   if (run === kept.lastRecorded) return;
   keep({ ...kept, lastRecorded: run });
   queue = queue.then(async () => {
     try {
-      const recorded = await recordSearch(client, search, kept.anchor, engine, within);
-      if (recorded.anchor) keep({ ...kept, anchor: recorded.anchor });
+      const recorded = await recordSearch(client, address, search, kept.anchor, engine, within);
+      if (recorded?.anchor) keep({ ...kept, anchor: recorded.anchor });
+      // The same words may yet be run by whoever has the tab now.
+      else if (recorded === null && kept.lastRecorded === run) keep({ ...kept, lastRecorded: undefined });
     } catch {
       // The trail's loss alone, for now: the search itself stands, and showing it again tries again.
       if (kept.lastRecorded === run) keep({ ...kept, lastRecorded: undefined });
@@ -104,15 +103,15 @@ export function dropAnchor(): void {
 }
 
 /**
- * Records a swap's new list as a search of its own, with no anchor, and keeps the anchor it left with the list `within`
- * names, which the list gives back when it is left.
+ * Records a swap's new list, of the search at `address`, as a search of its own, with no anchor, and keeps the anchor it left with
+ * the list `within` names, which the list gives back when it is left.
  */
-export function recordListRun(client: QueryClient, state: SearchState, engine: 'keywords' | 'meaning', within: string): void {
+export function recordListRun(client: QueryClient, address: string, state: SearchState, engine: 'keywords' | 'meaning', within: string): void {
   const search = runQuery(state);
   keep({ ...kept, lastRecorded: runKey(state, engine) });
   queue = queue.then(async () => {
     try {
-      keepAnchor(within, (await recordSearch(client, search, undefined, engine)).anchor);
+      keepAnchor(within, (await recordSearch(client, address, search, undefined, engine))?.anchor);
     } catch {
       // The trail's loss alone, as for any record.
     }

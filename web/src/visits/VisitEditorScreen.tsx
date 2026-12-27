@@ -411,7 +411,7 @@ function NameField({ editor, plan, readAt }: { editor: EditorClient; plan: Visit
       className="visit-name-field"
       onSubmit={(event) => {
         event.preventDefault();
-        name.leave();
+        name.submit();
       }}
     >
       <input

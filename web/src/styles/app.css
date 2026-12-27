@@ -223,6 +223,11 @@ textarea {
   overflow-wrap: anywhere;
 }
 
+/* Beside Sign Out, that it waits, once it does. */
+.signing-out > span:not(:empty) {
+  margin-left: 0.75rem;
+}
+
 /* The sign-in page of a server with accounts of its own (PLAN's S20b). */
 
 .sign-in-form {
@@ -6953,6 +6958,24 @@ html:has(.corpus-selection) {
 .space-name {
   font-weight: 600;
   overflow-wrap: anywhere;
+}
+
+/* Over a screen that stays as it was, the page of a reader who isn't the one signed in now. */
+.reader-changed {
+  margin: 0 0 1rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--error);
+  border-radius: 8px;
+  background: var(--surface);
+}
+
+.reader-changed p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.reader-changed p + p {
+  margin-top: 0.5rem;
 }
 
 /* What a viewer of the team is, beside its name (S39c). */

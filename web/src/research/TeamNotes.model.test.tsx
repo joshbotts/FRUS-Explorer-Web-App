@@ -10,9 +10,10 @@ import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { sessionQuery } from '../api/auth';
+import { forgetTheReader } from '../api/reader';
 import { spacesQuery } from '../api/spaces';
 import { meQuery } from '../api/userData';
-import { browser, watchThePageGo } from '../shell/leaving';
+import { browser, watchThePageGo, watchTheReader } from '../shell/leaving';
 import { me } from '../test/notes';
 import { numbers } from '../test/random';
 import { TeamNotes } from './TeamNotes';
@@ -42,6 +43,7 @@ function Page() {
   useEffect(() => {
     setRail = (next) => flushSync(() => setOpen(next));
   }, []);
+  useEffect(() => watchTheReader(client), [client]);
   useEffect(() => watchThePageGo(client), [client]);
   useQuery(sessionQuery);
   useQuery(meQuery);
@@ -151,7 +153,7 @@ async function play(seed: number, seen: { out: number; early: number }): Promise
     done.push('BACK');
     backs += 1;
     [kept, back, isOut] = [false, Date.now(), !teams.includes(cuba!)];
-    window.dispatchEvent(new Event('visibilitychange'));
+    document.dispatchEvent(new Event('visibilitychange', { bubbles: true }));
     window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true }));
   };
   const network = () => {
@@ -171,7 +173,7 @@ async function play(seed: number, seen: { out: number; early: number }): Promise
     }],
     [5, () => {
       done.push('the window');
-      window.dispatchEvent(new Event('visibilitychange'));
+      document.dispatchEvent(new Event('visibilitychange', { bubbles: true }));
     }],
     [5, network],
     [3, () => {
@@ -225,6 +227,10 @@ async function play(seed: number, seen: { out: number; early: number }): Promise
   watch.disconnect();
   if (!online) network();
   root.unmount();
+  // It goes, with what it has the tab keep, and the next is another page.
+  window.dispatchEvent(new Event('pagehide'));
+  window.sessionStorage.clear();
+  forgetTheReader();
   place.remove();
   client.clear();
   document.documentElement.classList.remove('undrawn');

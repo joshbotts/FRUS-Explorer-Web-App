@@ -4,19 +4,23 @@ import { QueryClient } from '@tanstack/react-query';
 import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { forgetTheTab } from '../api/auth';
+import { nothingUnderWay } from '../api/changes';
 import type { HistoryPage, ProjectHome } from '../api/research';
 import type { EditorClient } from '../api/roles';
 import type { ProjectList } from '../api/types';
 import { createNote, createTag } from '../api/userData';
-import { resetSearchHistory } from '../search/searchHistory';
+import { recordSearchRun, resetSearchHistory } from '../search/searchHistory';
 import type { SearchState } from '../search/searchState';
 import { said } from '../test/access';
+import { gate } from '../test/held';
 import { me, sent } from '../test/notes';
 import { preferences } from '../test/research';
 import { coverage, ProblemAnswer, ready, renderAt, sortChoices, stubServer } from '../test/renderRoute';
 
 afterEach(() => {
   cleanup();
+  window.sessionStorage.clear();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
@@ -585,6 +589,22 @@ describe('the trail’s recording', () => {
     expect(bodies[1]).toEqual({ search: 'keywords=wheat&documentType=documentsOnly', anchor: { entryId: 'R1', queryText: 'wheat' } });
   });
 
+  it('has the tab keep neither once its reader has signed out there, though the server takes the run only then', async () => {
+    const taken = gate();
+    const fetch = stubServer({
+      '/api/v1/me': { ...me, auth: 'local' },
+      'POST /api/v1/me/history/searches': () => taken.opened.then(() => ({ outcome: 'inserted', anchor: { entryId: 'R1', queryText: 'wheat' } })),
+    });
+    recordSearchRun(new QueryClient(), '', { keywords: 'wheat' } as SearchState);
+    await waitFor(() => expect(fetch.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(true));
+    expect(window.sessionStorage.getItem('frus.search.trail')).toContain('wheat');
+    forgetTheTab();
+    taken.open();
+    await waitFor(() => expect(nothingUnderWay()).toBe(true));
+    await new Promise((done) => setTimeout(done, 20));
+    expect(window.sessionStorage.getItem('frus.search.trail')).toBeNull();
+  });
+
   it('keeps the anchor and the run recorded last for the tab’s session, so a reload records nothing again', async () => {
     const bodies: unknown[] = [];
     stubServer({
@@ -595,14 +615,14 @@ describe('the trail’s recording', () => {
       },
     });
     const first = await import('../search/searchHistory');
-    first.recordSearchRun(new QueryClient(), { keywords: 'wheat' } as SearchState);
+    first.recordSearchRun(new QueryClient(), '', { keywords: 'wheat' } as SearchState);
     await waitFor(() => expect(bodies).toHaveLength(1));
     await waitFor(() => expect(window.sessionStorage.getItem('frus.search.trail')).toContain('R1'));
     // The page loaded again: the module afresh, the tab's storage as it was.
     vi.resetModules();
     const reloaded = await import('../search/searchHistory');
-    reloaded.recordSearchRun(new QueryClient(), { keywords: 'wheat' } as SearchState);
-    reloaded.recordSearchRun(new QueryClient(), { keywords: 'wheat', documentType: 'documentsOnly' } as SearchState);
+    reloaded.recordSearchRun(new QueryClient(), '', { keywords: 'wheat' } as SearchState);
+    reloaded.recordSearchRun(new QueryClient(), '', { keywords: 'wheat', documentType: 'documentsOnly' } as SearchState);
     await waitFor(() => expect(bodies).toHaveLength(2));
     expect(bodies[1]).toEqual({ search: 'keywords=wheat&documentType=documentsOnly', anchor: { entryId: 'R1', queryText: 'wheat' } });
   });

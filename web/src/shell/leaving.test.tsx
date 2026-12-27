@@ -4,9 +4,9 @@
 // nothing until it has asked who is reading, but not for ever either, reads itself again for the same person, and is loaded
 // anew for anyone else.
 import { QueryClient } from '@tanstack/react-query';
-import { act, cleanup, fireEvent, renderHook, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, renderHook, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { sessionQuery, signedIn, signedOut } from '../api/auth';
+import { sessionQuery, signedIn, signIn } from '../api/auth';
 import { counted, everythingAnswered, onTaken, refusals, underWay } from '../api/changes';
 import { getFile } from '../api/client';
 import { exportCollection, importCollectionFile, renameTemplate, updateCollection } from '../api/collections';
@@ -16,11 +16,14 @@ import type { EditorClient, ManagerClient } from '../api/roles';
 import type { Me } from '../api/types';
 import { meQuery, startImport } from '../api/userData';
 import { copy } from '../copy';
+import { lookupState, resetLookupState } from '../lookup/lookupState';
+import { ownClock, passes, theirClock } from '../test/clock';
 import { gate } from '../test/held';
 import { me } from '../test/notes';
 import { preferences } from '../test/research';
 import { ProblemAnswer, ready, renderAt, stubServer } from '../test/renderRoute';
-import { browser, leaveFor, useSentOnLeaving } from './leaving';
+import { handedOver, pageGone } from '../test/sharedBrowser';
+import { browser, leaveFor, loadAnew, stillTheReader, useSentOnLeaving } from './leaving';
 import { keptOverASwitch } from './tabMemory';
 
 const eli: Me = { ...me, userId: 'eli', displayName: 'Eli', auth: 'local', roles: ['reader'] };
@@ -71,10 +74,8 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  cleanup();
+  pageGone();
   vi.unstubAllGlobals();
-  document.documentElement.classList.remove('undrawn');
-  window.sessionStorage.clear();
 });
 
 describe('a page the browser takes away', () => {
@@ -154,6 +155,13 @@ describe('a page the browser takes away', () => {
 });
 
 describe('a page the browser kept, and brings back', () => {
+  beforeEach(ownClock);
+  afterEach(() => {
+    pageGone();
+    theirClock();
+  });
+  const settle = (time = 50) => passes(time);
+
   it('reads what it shows again for the same person, with what they were writing as it was', async () => {
     let asked = home;
     const fetch = stubServer({ ...answers, [`/api/v1/me/projects/${projectId}/home`]: () => asked, [`PATCH /api/v1/me/projects/${projectId}`]: new ProblemAnswer(503, 'USER_DATA_UNAVAILABLE', 'The disk is full.') });
@@ -195,10 +203,10 @@ describe('a page the browser kept, and brings back', () => {
       await settle();
       // Not for a moment, from when it was left.
       expect(drawn()).toBe(false);
-      expect(window.sessionStorage).toHaveLength(0);
+      expect(Object.entries(window.sessionStorage)).toEqual([['frus.chosen', '[]']]);
       expect(fetch.mock.calls.slice(before).filter(([url]) => /\/me\/(tags|projects)/.test(String(url)))).toEqual([]);
       vi.mocked(browser.reload).mockClear();
-      cleanup();
+      pageGone();
     }
   });
 
@@ -216,7 +224,7 @@ describe('a page the browser kept, and brings back', () => {
       stubServer({
         ...answers,
         '/api/v1/auth/session': (url: URL, init?: RequestInit) => (signedOut && all ? proxy(url, init) : { auth: 'header', signedIn: true }),
-        '/api/v1/me': (url: URL, init?: RequestInit) => (signedOut ? proxy(url, init) : eli),
+        '/api/v1/me': (url: URL, init?: RequestInit) => (signedOut ? proxy(url, init) : { ...eli, auth: 'header' }),
       });
       await question();
       await page('pagehide', true);
@@ -225,7 +233,7 @@ describe('a page the browser kept, and brings back', () => {
       await waitFor(() => expect(browser.reload).toHaveBeenCalledTimes(1));
       expect(drawn()).toBe(false);
       vi.mocked(browser.reload).mockClear();
-      cleanup();
+      pageGone();
     }
   });
 
@@ -238,21 +246,303 @@ describe('a page the browser kept, and brings back', () => {
     await page('pagehide', true);
     who = () => asked.opened.then(() => ({ ...eli, userId: 'vida', displayName: 'Vida' }));
     const before = fetch.mock.calls.length;
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-    try {
-      await page('pageshow', true);
-      await act(() => vi.advanceTimersByTimeAsync(4_900));
-      expect(drawn()).toBe(false);
-      await act(() => vi.advanceTimersByTimeAsync(200));
-      expect(field.isConnected && drawn()).toBe(true);
-    } finally {
-      vi.useRealTimers();
-    }
+    const takesKeys = () => !document.body.hasAttribute('inert');
+    await page('pageshow', true);
+    await settle(4_900);
+    expect([drawn(), takesKeys()]).toEqual([false, false]);
+    await settle(200);
+    expect([field.isConnected, drawn(), takesKeys()]).toEqual([true, true, true]);
     expect(browser.reload).not.toHaveBeenCalled();
     expect(fetch.mock.calls.slice(before).map(([url]) => String(url))).toEqual(['/api/v1/auth/session', '/api/v1/me']);
     await act(async () => asked.open());
     await waitFor(() => expect(browser.reload).toHaveBeenCalledTimes(1));
     expect(drawn()).toBe(false);
+  });
+
+  it('goes by nothing that it had asked before the browser took it away', async () => {
+    const [asked, askedSince] = [gate(), gate()];
+    const his = { ...eli, auth: 'header' };
+    let who: () => unknown = () => his;
+    const fetch = stubServer({ ...answers, '/api/v1/auth/session': { auth: 'header', signedIn: true }, '/api/v1/me': () => who() });
+    await question();
+    await settle();
+    // Someone with no session comes back to its window, and goes on to another page.
+    who = () => asked.opened.then(() => new ProblemAnswer(403, 'NOT_SIGNED_IN', 'The proxy names no one.'));
+    window.dispatchEvent(new Event('focus'));
+    await settle(100);
+    await page('pagehide', true);
+    who = () => askedSince.opened.then(() => his);
+    await page('pageshow', true);
+    await settle();
+    const before = fetch.mock.calls.length;
+    await act(async () => asked.open());
+    await settle();
+    expect(fetch.mock.calls.slice(before).map(([url]) => String(url))).toEqual([]);
+    expect(drawn()).toBe(false);
+    await act(async () => askedSince.open());
+    await settle();
+    expect(drawn()).toBe(true);
+    expect(fetch.mock.calls.length).toBeGreaterThan(before);
+    expect(browser.reload).not.toHaveBeenCalled();
+  });
+
+  it('keeps what is on it, though what it had asked by then is answered that no one is signed in, as no one was', async () => {
+    const [asked, askedSince] = [gate(), gate()];
+    let session: () => unknown = () => answers['/api/v1/auth/session'];
+    stubServer({ ...answers, '/api/v1/auth/session': () => session() });
+    const field = await question();
+    await settle();
+    session = () => asked.opened.then(() => ({ auth: 'local', signedIn: false }));
+    window.dispatchEvent(new Event('focus'));
+    await settle(100);
+    await page('pagehide', true);
+    session = () => askedSince.opened.then(() => answers['/api/v1/auth/session']);
+    await page('pageshow', true);
+    await act(async () => asked.open());
+    await settle();
+    await act(async () => askedSince.open());
+    await settle();
+    expect([drawn(), field.isConnected]).toEqual([true, true]);
+    expect(browser.reload).not.toHaveBeenCalled();
+  });
+
+  it('stays undrawn once Sign Out has it loaded anew, though it is told of its reader only then', async () => {
+    const asked = gate();
+    let who: () => unknown = () => eli;
+    const fetch = stubServer({ ...answers, '/api/v1/me': () => who(), 'POST /api/v1/auth/sign-out': null });
+    await question();
+    await settle();
+    await page('pagehide', true);
+    who = () => asked.opened.then(() => eli);
+    await page('pageshow', true);
+    await settle(5_100);
+    expect(drawn()).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: copy.app.signOut }));
+    await settle();
+    expect(browser.reload).toHaveBeenCalledTimes(1);
+    expect(drawn()).toBe(false);
+    const before = fetch.mock.calls.length;
+    await act(async () => asked.open());
+    await settle();
+    expect([drawn(), document.body.hasAttribute('inert')]).toEqual([false, true]);
+    expect(fetch.mock.calls.slice(before)).toEqual([]);
+  });
+
+  describe('since when someone has signed in or out at the browser', () => {
+    const unreachable = () => {
+      throw new TypeError('Failed to fetch');
+    };
+    /** What the tab keeps by now, its next page having been another space's, where Eli signed out and Vida in. */
+    const hers = { 'frus.reader': 'vida', 'frus.chosen': '["K1"]', 'frus.citationLookup': '{"text":"Hers"}', 'frus.search.heldLists': '{"reader":"vida","held":{}}' };
+    /** Or where she has used its next page with no one named, as a proxy lets anyone, he having left nothing in it. */
+    const unnamed = { 'frus.lastReader': 'eli', 'frus.citationLookup': '{"text":"Hers"}' };
+    /** Eli's page, kept whole, and that someone has since, as the browser says; or the tab, by what it keeps, which is `whose` by now. */
+    async function keptSince(session: () => unknown, whose?: Record<string, string>, who: Me = eli) {
+      let answer: () => unknown = () => answers['/api/v1/auth/session'];
+      let reads = eli;
+      const fetch = stubServer({ ...answers, '/api/v1/auth/session': () => answer(), '/api/v1/me': () => reads });
+      const field = await question();
+      await settle();
+      await page('pagehide', true);
+      expect(drawn()).toBe(false);
+      if (whose === undefined) window.localStorage.setItem('frus.signings', '41');
+      else {
+        window.sessionStorage.clear();
+        for (const [name, value] of Object.entries(whose)) window.sessionStorage.setItem(name, value);
+      }
+      [answer, reads] = [session, who];
+      return { field, fetch };
+    }
+    const kept = () => Object.fromEntries(Object.entries(window.sessionStorage));
+    const loadings = () => vi.mocked(browser.reload).mock.calls.length;
+    const saysHeIsThere = () => answers['/api/v1/auth/session'];
+
+    it.each([
+      ['in another tab, as the browser has kept count', undefined],
+      ['in this tab, which is another’s by now', hers],
+      ['in this tab, or no one, which keeps what it says of no one’s', unnamed],
+    ])('%s, is shown to no one where the server can’t say that its reader is there, and is loaded anew, once', async (_where, whose) => {
+      const cases: [string, (later: Promise<void>) => unknown, number][] = [
+        ['no network', unreachable, 100],
+        ['not ready', () => new ProblemAnswer(503, 'NOT_READY', 'Starting.'), 100],
+        ['the proxy’s own page', () => new Response('<h1>502 Bad Gateway</h1>', { status: 502, headers: { 'content-type': 'text/html' } }), 100],
+        ['an address that isn’t its own', () => new ProblemAnswer(403, 'HOST_NOT_ALLOWED', 'This server is at http://localhost:8080.'), 100],
+        ['silence, and then that he is', (later) => later.then(saysHeIsThere), 5_100],
+      ];
+      for (const [what, session, within] of cases) {
+        const later = gate();
+        await keptSince(() => session(later.opened), whose);
+        const before = kept();
+        const shown = vi.spyOn(document.documentElement.classList, 'toggle');
+        await page('pageshow', true);
+        if (within > 5_000) {
+          await settle(4_800);
+          expect([what, loadings(), drawn()]).toEqual([what, 0, false]);
+        }
+        await settle(within);
+        expect([what, loadings(), drawn()]).toEqual([what, 1, false]);
+        // What is said after that is of no use to it.
+        await act(async () => later.open());
+        await settle(4_000);
+        expect([what, loadings(), drawn()]).toEqual([what, 1, false]);
+        // It has not been drawn for a moment; and what the tab keeps is as it was, for whose it says it is.
+        expect(shown.mock.calls.filter(([name, on]) => name === 'undrawn' && !on)).toEqual([]);
+        expect(document.body.hasAttribute('inert')).toBe(true);
+        expect(kept()).toEqual(before);
+        shown.mockRestore();
+        vi.mocked(browser.reload).mockClear();
+        pageGone();
+        window.localStorage.removeItem('frus.signings');
+        vi.unstubAllGlobals();
+      }
+    });
+
+    it('in this tab, adds nothing to what the tab keeps for whoever has it by now, though something it had asked is answered only then', async () => {
+      const read = gate();
+      let answer: () => unknown = () => answers['/api/v1/auth/session'];
+      stubServer({
+        ...answers,
+        '/api/v1/auth/session': () => answer(),
+        'POST /api/v1/citation-lookup/fields': () => read.opened.then(() => ({ subseries: '1961–1963', volumeNumber: 'VI', partNumber: '', documentNumber: '1', pageNumber: '', canLookUp: true })),
+      });
+      renderAt('/lookup', { askSession: true });
+      fireEvent.change(await screen.findByRole('textbox', { name: copy.lookup.pasteHeader }), { target: { value: 'FRUS, 1961–1963, vol. VI, doc. 1' } });
+      await settle(1_000);
+      expect(kept()['frus.citationLookup']).toContain('doc. 1');
+      await page('pagehide', true);
+      window.sessionStorage.clear();
+      for (const [name, value] of Object.entries(hers)) window.sessionStorage.setItem(name, value);
+      answer = unreachable;
+      await page('pageshow', true);
+      await act(async () => read.open());
+      await settle();
+      expect(lookupState().derived.documentNumber).toBe('1');
+      expect(loadings()).toBe(1);
+      expect(kept()).toEqual(hers);
+      resetLookupState();
+    });
+
+    it('in this tab, is as it was once the server says that its reader is there, and the tab is theirs again, with nothing of whoever’s it has been', async () => {
+      // Vida's, or no one's yet, Eli having signed out in it and in again in another; or his still by name, and not what is in it.
+      for (const whose of [hers, { 'frus.chosen': '[]' }, unnamed] as Record<string, string>[]) {
+        const asked = gate();
+        const { field } = await keptSince(() => asked.opened.then(saysHeIsThere), whose);
+        await page('pageshow', true);
+        await settle();
+        expect([drawn(), kept()]).toEqual([false, whose]);
+        await act(async () => asked.open());
+        await settle();
+        expect([field.isConnected, drawn(), loadings()]).toEqual([true, true, 0]);
+        expect(kept()).toEqual({ 'frus.reader': 'eli', 'frus.chosen': '[]' });
+        pageGone();
+      }
+    });
+
+    it('in this tab, is loaded anew for whoever else is there, with what the tab keeps where that is theirs, and for no one, with nothing', async () => {
+      const otis: Me = { ...vida, userId: 'otis', displayName: 'Otis' };
+      const noOne = () => ({ auth: 'local', signedIn: false });
+      for (const [session, who, keeps] of [
+        [saysHeIsThere, vida, hers],
+        [saysHeIsThere, otis, { 'frus.chosen': '[]' }],
+        [noOne, eli, { 'frus.chosen': '[]' }],
+      ] as const) {
+        await keptSince(session, hers, who);
+        await page('pageshow', true);
+        await settle();
+        expect([loadings(), drawn(), kept()]).toEqual([1, false, keeps]);
+        vi.mocked(browser.reload).mockClear();
+        pageGone();
+      }
+    });
+
+    it('in this tab, is loaded anew for no one, where no one was ever named on it, and is as it was where the tab is no one’s still', async () => {
+      for (const [whose, loaded] of [[hers, true], [{}, false]] as [Record<string, string>, boolean][]) {
+        // Behind a proxy that lets anyone read.
+        stubServer({ ...answers, '/api/v1/auth/session': { auth: 'header', signedIn: true }, '/api/v1/me': new ProblemAnswer(403, 'NOT_SIGNED_IN', 'This request carries no session that is current.') });
+        renderAt('/lookup', { askSession: true });
+        const form = await screen.findByRole('textbox', { name: copy.lookup.pasteHeader });
+        await settle();
+        await page('pagehide', true);
+        for (const [name, value] of Object.entries(whose)) window.sessionStorage.setItem(name, value);
+        await page('pageshow', true);
+        await settle();
+        expect([loadings(), drawn(), form.isConnected]).toEqual([loaded ? 1 : 0, !loaded, true]);
+        if (loaded) expect(kept()).toEqual({ 'frus.chosen': '[]' });
+        vi.mocked(browser.reload).mockClear();
+        pageGone();
+      }
+    });
+
+    it('is as it was in a tab that is its reader’s still, though the page after it had yet to be told who was there', async () => {
+      const handed = { 'frus.search.heldLists': '{"reader":"eli","held":{}}' };
+      for (const [whose, more] of [[{ 'frus.lastReader': 'eli' }, {}], [{ 'frus.reader': 'eli' }, handed]] as const) {
+        const { field } = await keptSince(unreachable, { ...whose, ...more });
+        await page('pageshow', true);
+        await settle();
+        expect(field.isConnected && drawn()).toBe(true);
+        expect(browser.reload).not.toHaveBeenCalled();
+        // What the way to another space had the tab keep, the page has itself.
+        expect(kept()).toEqual(whose);
+        pageGone();
+      }
+    });
+
+    it('is as it was once the server says that its reader is there, taking no key until then, nor a dialog on it, with the focus where it was', async () => {
+      const asked = gate();
+      const { field } = await keptSince(() => asked.opened.then(saysHeIsThere));
+      window.sessionStorage.setItem('frus.citationLookup', '{"text":"His"}');
+      const before = kept();
+      const dialog = document.body.appendChild(document.createElement('dialog'));
+      dialog.setAttribute('open', '');
+      const inside = dialog.appendChild(document.createElement('button'));
+      const holds = () => [document.body, dialog].map((each) => each.hasAttribute('inert'));
+      try {
+        for (const had of [field, inside]) {
+          act(() => had.focus());
+          await page('pageshow', true);
+          await settle();
+          expect([drawn(), ...holds()]).toEqual([false, true, true]);
+          // As a browser does to what is held so, which jsdom does not.
+          act(() => had.blur());
+          if (had === field) {
+            await page('pagehide', true);
+            expect([drawn(), ...holds()]).toEqual([false, false, false]);
+            expect(document.activeElement).toBe(field);
+            window.localStorage.setItem('frus.signings', '42');
+          }
+        }
+        await act(async () => asked.open());
+        await waitFor(() => expect(drawn()).toBe(true));
+        expect(holds()).toEqual([false, false]);
+        expect(document.activeElement).toBe(inside);
+        expect(browser.reload).not.toHaveBeenCalled();
+        expect(field.isConnected).toBe(true);
+        // The tab, which has been no one else's, keeps what it did.
+        expect(kept()).toEqual(before);
+      } finally {
+        dialog.remove();
+      }
+    });
+
+    it('is as it was where the browser keeps nothing, which can’t say so', async () => {
+      const keeps = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+        throw new DOMException('The operation is insecure.', 'SecurityError');
+      });
+      try {
+        stubServer({ ...answers, '/api/v1/auth/session': () => (gone ? unreachable() : answers['/api/v1/auth/session']) });
+        let gone = false;
+        const field = await question();
+        await settle();
+        await page('pagehide', true);
+        gone = true;
+        await page('pageshow', true);
+        await settle();
+        expect(field.isConnected && drawn()).toBe(true);
+        expect(browser.reload).not.toHaveBeenCalled();
+      } finally {
+        keeps.mockRestore();
+      }
+    });
   });
 
   it('goes on asking where the server can’t say, until it does', async () => {
@@ -264,23 +554,95 @@ describe('a page the browser kept, and brings back', () => {
     await page('pagehide', true);
     session = () => new ProblemAnswer(503, 'NOT_READY', 'Starting.');
     const asked = () => fetch.mock.calls.filter(([url]) => String(url) === '/api/v1/auth/session').length;
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-    try {
-      await page('pageshow', true);
-      await act(() => vi.advanceTimersByTimeAsync(100));
-      expect(field.isConnected && drawn()).toBe(true);
-      const before = asked();
-      await act(() => vi.advanceTimersByTimeAsync(4_800));
-      expect(asked()).toBe(before);
-      // Someone else has signed in since, and the server is back.
-      session = () => answers['/api/v1/auth/session'];
-      who = { ...eli, userId: 'vida', displayName: 'Vida' };
-      await act(() => vi.advanceTimersByTimeAsync(300));
-      expect(browser.reload).toHaveBeenCalledTimes(1);
-      expect(drawn()).toBe(false);
-    } finally {
-      vi.useRealTimers();
-    }
+    act(() => field.focus());
+    await page('pageshow', true);
+    await settle(100);
+    expect(field.isConnected && drawn()).toBe(true);
+    expect(document.activeElement).toBe(field);
+    const before = asked();
+    const next = screen.getAllByRole('link')[0]!;
+    act(() => next.focus());
+    await settle(5_000);
+    expect(asked()).toBe(before + 1);
+    // The focus is where they have taken it since.
+    expect(document.activeElement).toBe(next);
+    await settle(4_800);
+    // Someone else has signed in since, and the server is back.
+    session = () => answers['/api/v1/auth/session'];
+    who = { ...eli, userId: 'vida', displayName: 'Vida' };
+    await settle(300);
+    expect(browser.reload).toHaveBeenCalledTimes(1);
+    expect(drawn()).toBe(false);
+  });
+
+  it('leaves the focus where its reader has taken it meanwhile, once the server says that they are there', async () => {
+    let session: () => unknown = () => answers['/api/v1/auth/session'];
+    stubServer({ ...answers, '/api/v1/auth/session': () => session() });
+    const field = await question();
+    await settle();
+    await page('pagehide', true);
+    session = () => new ProblemAnswer(503, 'NOT_READY', 'Starting.');
+    act(() => field.focus());
+    await page('pageshow', true);
+    await settle(100);
+    expect(document.activeElement).toBe(field);
+    const next = screen.getAllByRole('link')[0]!;
+    act(() => next.focus());
+    session = () => answers['/api/v1/auth/session'];
+    await settle(5_300);
+    expect(browser.reload).not.toHaveBeenCalled();
+    expect(drawn()).toBe(true);
+    expect(document.activeElement).toBe(next);
+  });
+
+  it('asks no more for the time before, once it has been taken away again, nor is drawn by it as it is brought back again', async () => {
+    let session: () => unknown = () => answers['/api/v1/auth/session'];
+    const fetch = stubServer({ ...answers, '/api/v1/auth/session': () => session() });
+    await question();
+    await settle();
+    await page('pagehide', true);
+    session = () => new ProblemAnswer(503, 'NOT_READY', 'Starting.');
+    await page('pageshow', true);
+    await settle(100);
+    await page('pagehide', true);
+    const asked = () => fetch.mock.calls.filter(([url]) => String(url) === '/api/v1/auth/session').length;
+    const before = asked();
+    await settle(6_000);
+    expect(asked()).toBe(before);
+    // The server says nothing at all, for five seconds from each time.
+    session = () => new Promise(() => {});
+    await page('pageshow', true);
+    await settle(3_000);
+    await page('pagehide', true);
+    await page('pageshow', true);
+    await settle(4_800);
+    expect(drawn()).toBe(false);
+    await settle(300);
+    expect(drawn()).toBe(true);
+  });
+
+  it('reads nothing again until its reader is back, if they have gone to another window by the time that the server says they are there', async () => {
+    const asked = gate();
+    let session: () => unknown = () => answers['/api/v1/auth/session'];
+    const fetch = stubServer({ ...answers, '/api/v1/auth/session': () => session() });
+    await question();
+    await settle();
+    await page('pagehide', true);
+    session = () => asked.opened.then(() => answers['/api/v1/auth/session']);
+    await page('pageshow', true);
+    const focused = vi.spyOn(document, 'hasFocus').mockReturnValue(false);
+    act(() => void window.dispatchEvent(new Event('blur')));
+    await settle();
+    const homes = () => fetch.mock.calls.filter(([url]) => String(url).endsWith('/home')).length;
+    const before = homes();
+    await act(async () => asked.open());
+    await settle();
+    expect([drawn(), homes()]).toEqual([true, before]);
+    focused.mockRestore();
+    act(() => void window.dispatchEvent(new Event('focus')));
+    await settle(100);
+    expect(homes()).toBe(before + 1);
+    expect(browser.reload).not.toHaveBeenCalled();
   });
 
   it('is as it was, and asks no more, where the server won’t say, as at an address that isn’t its own', async () => {
@@ -292,48 +654,53 @@ describe('a page the browser kept, and brings back', () => {
     await page('pagehide', true);
     session.answer = new ProblemAnswer(403, 'HOST_NOT_ALLOWED', 'This server is at http://localhost:8080.');
     const before = fetch.mock.calls.length;
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-    try {
-      await page('pageshow', true);
-      await act(() => vi.advanceTimersByTimeAsync(11_000));
-    } finally {
-      vi.useRealTimers();
-    }
+    await page('pageshow', true);
+    await settle(11_000);
     expect(field.isConnected && drawn()).toBe(true);
     expect(browser.reload).not.toHaveBeenCalled();
     expect(window.sessionStorage.getItem('frus.citationLookup')).toBe('{}');
     expect(fetch.mock.calls.slice(before).map(([url]) => String(url))).toEqual(['/api/v1/auth/session']);
   });
 
-  it.each([
-    ['someone has signed in on it', (client: QueryClient) => signedIn(client, vida), vida],
-    ['they have signed out on it', signedOut, undefined],
-  ])('goes by nothing said of its last reader once %s', async (_what, sign, left) => {
+  it('goes by nothing said of who was reading before its reader signed in on it again', async () => {
     const asked = gate();
     let who: () => unknown = () => eli;
-    stubServer({ ...answers, '/api/v1/me': () => who() });
+    stubServer({ ...answers, '/api/v1/me': () => who(), 'POST /api/v1/auth/sign-in': { ...eli, csrfToken: 'token-of-now' } });
     const { client } = renderAt(`/projects/${projectId}`, { askSession: true });
     await screen.findByRole('textbox', { name: 'Research question' });
     await settle();
     await page('pagehide', true);
-    who = () => asked.opened.then(() => eli);
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-    try {
-      await page('pageshow', true);
-      await act(() => vi.advanceTimersByTimeAsync(5_100));
-    } finally {
-      vi.useRealTimers();
-    }
+    // Vida was, as the page was brought back, and has signed out since.
+    who = () => asked.opened.then(() => vida);
+    await page('pageshow', true);
+    await settle(5_100);
     expect(drawn()).toBe(true);
-    who = () => left ?? new ProblemAnswer(403, 'NOT_SIGNED_IN', 'Sign in first.');
-    act(() => sign(client));
+    who = () => eli;
+    await act(async () => signedIn(client, await signIn('eli', 'a made-up password')));
     await settle();
     await act(async () => asked.open());
     await settle();
-    expect(client.getQueryData(meQuery.queryKey)).toEqual(left);
-    expect(client.getQueryData(sessionQuery.queryKey)?.signedIn).toBe(left !== undefined);
+    expect(client.getQueryData(meQuery.queryKey)).toEqual({ ...eli, csrfToken: 'token-of-now' });
+    expect(client.getQueryData(sessionQuery.queryKey)?.signedIn).toBe(true);
     expect(browser.reload).not.toHaveBeenCalled();
     expect(drawn()).toBe(true);
+  });
+
+  it('says no more that someone else has signed in once its reader is the one signed in', async () => {
+    let who: unknown = eli;
+    stubServer({ ...answers, '/api/v1/me': () => who });
+    await question();
+    await settle();
+    who = vida;
+    await act(() => stillTheReader());
+    expect(screen.getByText(copy.whosePage.changed('Eli'))).toBeTruthy();
+    await page('pagehide', true);
+    who = eli;
+    await page('pageshow', true);
+    await settle();
+    expect(screen.queryByText(copy.whosePage.changed('Eli'))).toBeNull();
+    expect(drawn()).toBe(true);
+    expect(browser.reload).not.toHaveBeenCalled();
   });
 
   it('is drawn as it was at once where there is no network, which a query of the page’s would wait for', async () => {
@@ -383,11 +750,14 @@ describe('a page the browser kept, and brings back', () => {
     const before = fetch.mock.calls.length;
     await page('pagehide', true);
     expect(drawn()).toBe(true);
+    // As the way to another space has the tab keep what the page holds.
+    window.sessionStorage.setItem('frus.search.heldLists', '{}');
     await page('pageshow', true);
     await settle();
     expect(fetch.mock.calls).toHaveLength(before);
     expect(browser.reload).not.toHaveBeenCalled();
     expect(field.isConnected && drawn()).toBe(true);
+    expect(window.sessionStorage.getItem('frus.search.heldLists')).toBeNull();
   });
 
   it('is left as it was where the server can’t say who is reading; and one just loaded asks for nothing twice', async () => {
@@ -417,6 +787,117 @@ describe('a page the browser kept, and brings back', () => {
     }
     // And nothing of theirs is asked for.
     expect(new Set(fetch.mock.calls.slice(before).map(([url]) => String(url)))).toEqual(new Set(['/api/v1/auth/session']));
+  });
+});
+
+describe('a page loaded anew', () => {
+  it('leaves the next nothing in the tab, whatever is kept there as it goes, and asks nothing', async () => {
+    stubServer(answers);
+    await question();
+    window.sessionStorage.setItem('frus.citationLookup', '{}');
+    const keeps = () => window.sessionStorage.setItem('frus.search.trail', '{}');
+    window.addEventListener('pagehide', keeps);
+    try {
+      loadAnew();
+      expect(browser.reload).toHaveBeenCalledTimes(1);
+      // Nothing on it is drawn, and nothing takes a key or is read out, while the next is on its way.
+      expect(drawn()).toBe(false);
+      expect(document.body.hasAttribute('inert')).toBe(true);
+      handedOver();
+      await page('pagehide');
+      handedOver();
+    } finally {
+      window.removeEventListener('pagehide', keeps);
+    }
+  });
+});
+
+describe('a page that is to be loaded anew', () => {
+  it('asks for it again where the next is stopped on its way, each time after twice as long, until it goes', async () => {
+    stubServer(answers);
+    await question();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const times = () => vi.mocked(browser.reload).mock.calls.length;
+      loadAnew();
+      const asked = [times()];
+      for (const wait of [9_900, 200, 19_800, 200, 39_800, 200]) {
+        await vi.advanceTimersByTimeAsync(wait);
+        asked.push(times());
+      }
+      expect(asked).toEqual([1, 1, 2, 2, 3, 3, 4]);
+      await page('pagehide');
+      await vi.advanceTimersByTimeAsync(200_000);
+      expect(times()).toBe(4);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('hands on each address that whoever is next has gone to on it, however often it is asked for, and as it goes', async () => {
+    stubServer(answers);
+    await question();
+    const { router } = renderAt('/settings/tags', { askSession: true });
+    await settle();
+    const names: string[] = [];
+    for (const to of ['/browse', '/about']) {
+      act(() => router.history.push(to));
+      names.push(router.history.location.state.__TSR_key!);
+      loadAnew({ chosen: names.at(-1) });
+    }
+    loadAnew();
+    handedOver(...names);
+    // As a page tells it that keeps something as it goes.
+    window.sessionStorage.setItem('frus.chosen', '[]');
+    await page('pagehide');
+    handedOver(...names);
+    // The next page to go hands on none of them.
+    loadAnew();
+    handedOver();
+  });
+});
+
+describe('whether a page’s reader is still there, for what can’t say whose page it is from', () => {
+  it('is what the server says, or said last where it can’t; and where no one is signed in what is asked is refused by itself', async () => {
+    let [session, who]: unknown[] = [answers['/api/v1/auth/session'], eli];
+    stubServer({ ...answers, '/api/v1/auth/session': () => session, '/api/v1/me': () => who });
+    expect(await stillTheReader()).toBe(true);
+    await question();
+    await settle();
+    const down = new ProblemAnswer(503, 'NOT_READY', 'Starting.');
+    const nobody = { auth: 'local', signedIn: false };
+    const asked: [unknown, unknown, boolean][] = [
+      [session, eli, true],
+      [down, eli, true],
+      [session, vida, false],
+      // Vida was, when it was last known.
+      [down, vida, false],
+      [session, down, false],
+      [nobody, vida, true],
+      [session, eli, true],
+      [down, eli, true],
+    ];
+    for (const [index, [now, reads, still]] of asked.entries()) {
+      [session, who] = [now, reads];
+      expect(await act(() => stillTheReader()), `question ${index}`).toBe(still);
+    }
+  });
+
+  it('is what the server says though the window has been left before it does', async () => {
+    const asked = gate();
+    let who: () => unknown = () => eli;
+    stubServer({ ...answers, '/api/v1/me': () => who() });
+    await question();
+    await settle();
+    who = () => asked.opened.then(() => vida);
+    const still = stillTheReader();
+    await settle();
+    const focused = vi.spyOn(document, 'hasFocus').mockReturnValue(false);
+    act(() => void window.dispatchEvent(new Event('blur')));
+    await settle();
+    focused.mockRestore();
+    await act(async () => asked.open());
+    expect(await still).toBe(false);
   });
 });
 
