@@ -61,6 +61,12 @@ const switcher = (page: Page, name: string) => page.getByRole('banner').getByRol
 const inbox = (page: Page) => page.getByRole('banner').getByRole('button', { name: /^Inbox/ });
 const rail = (page: Page) => page.getByRole('complementary', { name: 'Research' });
 /** The dialog that copies or sends, wherever it was opened from. */
+/** The rail's highlights, in a section that begins folded. */
+const highlights = async (page: Page) => {
+  const section = rail(page).getByRole('button', { name: 'Highlights' });
+  if ((await section.getAttribute('aria-expanded')) !== 'true') await section.click();
+  return rail(page).locator('li.highlight-row');
+};
 const copying = (page: Page) => page.locator('dialog.copy-dialog');
 const command = async (page: Page, menu: Locator, name: 'Copy to…' | 'Send a Copy to…') => {
   await menu.click();
@@ -129,14 +135,21 @@ const kinds: Kind[] = [
       await expect(page.getByRole('dialog', { name: 'Saved Searches' }).getByRole('button', { name: 'Copy Never run again' })).toBeVisible();
     },
   },
-  { what: 'an Archives Visit', at: 'visits', menu: button('Actions for College Park'), says: [], then: /\/visits\/[^/]+$/, shows: headed('College Park') },
+  {
+    what: 'an Archives Visit',
+    at: 'visits',
+    menu: button('Actions for College Park'),
+    says: [],
+    then: /\/visits\/[^/]+$/,
+    shows: (page) => expect(page.getByLabel('Archives Visit name', { exact: true })).toHaveValue('College Park'),
+  },
   {
     what: 'a highlight',
     at: `doc/${volume}/d3?rail=research`,
-    menu: (page) => Promise.resolve(rail(page).locator('li.highlight-row').getByRole('button', { name: 'Copy' })),
+    menu: async (page) => (await highlights(page)).getByRole('button', { name: 'Copy' }),
     says: ['The note linked to the highlight isn’t in the copy. A copy of the note takes both.'],
     then: onD3,
-    shows: (page) => expect(rail(page).locator('li.highlight-row')).toContainText('3. Message From'),
+    shows: async (page) => expect(await highlights(page)).toContainText('3. Message From'),
   },
   {
     what: 'a summary',
@@ -162,7 +175,7 @@ const kinds: Kind[] = [
     then: onD3,
     shows: async (page) => {
       await expect(rail(page).locator('button.note-row[aria-current="true"]')).toHaveText(/^Planners on Zapata\./);
-      await expect(rail(page).locator('li.highlight-row')).toHaveCount(2);
+      await expect(await highlights(page)).toHaveCount(2);
     },
   },
   {
@@ -170,7 +183,10 @@ const kinds: Kind[] = [
     at: 'collections',
     menu: button('Copy Briefing book'),
     notes: true,
-    says: [],
+    says: [
+      'The copy took 1 summary with it.',
+      'The copy uses 1 research note, 1 highlight, 1 summary, and 1 prompt that your own space already had.',
+    ],
     then: /\/collections\/[^/]+$/,
     shows: headed('Briefing book'),
   },
@@ -202,7 +218,7 @@ test('a team’s viewer copies each kind of its records to their own space, whic
       if (notes) await dialog.getByRole('switch', { name: 'Include the team’s research notes' }).check();
       await dialog.getByRole('button', { name: 'Copy', exact: true }).click();
       await expect(dialog.getByRole('heading', { level: 2, name: `Copied to ${own}` })).toBeFocused();
-      if (notes === undefined) await expect(outcome(page)).toHaveText(says);
+      await expect(outcome(page)).toHaveText(says);
       await dialog.getByRole('link', { name: `Show in ${own}` }).click();
       await expect(switcher(page, own)).toBeVisible();
       await expect(page).toHaveURL(then);
@@ -239,9 +255,16 @@ test('the dialog says what a copy takes, refuses nothing it offers, and stays wi
   await menu.click();
   await expect(page.getByRole('menuitem')).toHaveText(['Copy to…', 'Send a Copy to…']);
   await axeCheck(page);
-  expect(await reflow(page)).toEqual([]);
   await page.keyboard.press('Escape');
   await expect(menu).toBeFocused();
+  // In a narrow window the menu is moved in as it opens, so that the page doesn't scroll sideways to it.
+  const wide = page.viewportSize()!;
+  await page.setViewportSize({ width: 320, height: 640 });
+  await menu.click();
+  await expect(page.getByRole('menuitem')).toHaveCount(2);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  await page.keyboard.press('Escape');
+  await page.setViewportSize(wide);
   await command(page, menu, 'Copy to…');
   // Only a viewer in Saigon Desk, so their own space is the one place there is, and it is chosen.
   const dialog = copying(page);
