@@ -602,4 +602,28 @@ describe('an Archives Visit’s editor', () => {
     await framesPass();
     expect(document.activeElement).toBe(done);
   });
+
+  it('gives the focus to the tier after one deleted, or to the one before where it was the last (S36c’s follow-up)', async () => {
+    const tiers = [1, 2, 3].map((place) => ({ id: `T${place}`, label: null, displayName: `Priority ${place}`, order: place - 1, members: 0 }));
+    server({
+      [`/api/v1/me/visits/${planId}`]: plan({ tiers }),
+      [`DELETE /api/v1/me/visits/${planId}/tiers/T2`]: plan({ tiers: [tiers[0]!, tiers[2]!] }),
+      [`DELETE /api/v1/me/visits/${planId}/tiers/T3`]: plan({ tiers: [tiers[0]!] }),
+    });
+    renderAt(`/visits/${planId}`);
+    await userEvent.click(await screen.findByRole('button', { name: 'More' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Priority Tiers…' }));
+    const sheet = within(await screen.findByRole('dialog', { name: 'Priority Tiers' }));
+    for (const [gone, next] of [
+      ['Priority 2', 'Priority 3'],
+      ['Priority 3', 'Priority 1'],
+    ]) {
+      await userEvent.click(sheet.getByRole('button', { name: `Actions for ${gone}` }));
+      await userEvent.click(sheet.getByRole('menuitem', { name: 'Delete' }));
+      const question = within(await screen.findByRole('alertdialog', { name: `Delete “${gone}”?` }));
+      await userEvent.click(question.getByRole('button', { name: 'Delete Tier' }));
+      await waitFor(() => expect(sheet.queryByText(gone!)).toBeNull());
+      await waitFor(() => expect(document.activeElement).toBe(sheet.getByRole('button', { name: `Actions for ${next}` })));
+    }
+  });
 });
