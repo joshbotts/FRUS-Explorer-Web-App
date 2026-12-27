@@ -2,8 +2,9 @@
 // the centre, and around it, where the people's network's rules settle them, those that cite it and those it cites, each
 // joined to it by a line for each direction, thicker and darker for more references. The colours of the two directions are a
 // document's graph's, blue for what cites the one at the centre and orange for what it cites, where the app's view has green
-// for the second: they mean the same on both pages, and every kind of colour vision tells them apart. A volume linked both
-// ways is half of each, where the app gives it an indigo close to its blue.
+// for the second: they mean the same on both pages, and each kind of colour blindness tells them apart. In grey they are one,
+// where the panel, the keyboard's list and the table say which is which. A volume linked both ways is half of each, where the
+// app gives it an indigo close to its blue.
 import type { NodeSingular, StylesheetJson } from 'cytoscape';
 import { useMemo } from 'react';
 import { type CanvasProps, type CanvasTheme, labelFont, SettledNetwork } from '../analytics/SettledNetwork';

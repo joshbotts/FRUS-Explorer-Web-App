@@ -102,17 +102,18 @@ test('opens a volume’s graph from its page in Browse, walks it by keyboard and
   const linked = (to: number, from: number, each: ConnectedVolume): ConnectedPartner => ({ volume: each, referencesTo: to, referencesFrom: from });
   const sixth = volume('frus1961-63v06', 'FRUS, 1961–1963, vol. VI', true, 'Kennedy-Khrushchev Exchanges');
   const seventh = volume('frus1961-63v07', 'FRUS, 1961–1963, vol. VII');
+  const fifth = volume('frus1961-63v05', 'FRUS, 1961–1963, vol. V', true);
   const answers: VolumeConnections[] = [
     {
       volume: sixth,
       partners: [
         linked(1_200, 0, volume('frus1969-76v01', 'FRUS, 1969–1976, vol. I', true)),
-        linked(4, 13, volume('frus1961-63v05', 'FRUS, 1961–1963, vol. V', true)),
+        linked(4, 13, fifth),
         linked(0, 7, seventh),
         linked(0, 1, { ...volume('frus1961-63v13-15mSupp', '1961-63 v13–15 fiche'), title: undefined }),
       ],
     },
-    { volume: seventh, partners: [linked(7, 0, sixth)] },
+    { volume: seventh, partners: [linked(7, 0, sixth), linked(2, 0, fifth)] },
   ];
   await page.route('**/api/v1/volumes/*/connections', (route) => {
     const asked = new URL(route.request().url()).pathname.split('/').at(-2);
@@ -171,19 +172,40 @@ test('opens a volume’s graph from its page in Browse, walks it by keyboard and
   expect(await rows(page)).toEqual([
     ['Volume', 'References to this volume'],
     ['FRUS, 1961–1963, vol. VI', '7'],
+    ['FRUS, 1961–1963, vol. V', '2'],
   ]);
   await axeCheck(page);
 
-  // The pointer on a disc shows its volume, and can go on to what the panel offers; off the canvas and the panel, it's gone.
-  const canvas = page.locator('.person-network-frame');
+  // With the pointer: the two volumes are on a line through the centre, where the layout starts two, vol. VI's disc to the
+  // left and vol. V's between it and the panel. Going along the line, a disc shows its volume as the pointer comes on it.
+  const canvas = page.locator('.network-cy');
   await canvas.scrollIntoViewIfNeeded();
   const { x, y, width, height } = (await canvas.boundingBox())!;
-  const shown = dock(page).getByRole('heading', { level: 2, name: 'FRUS, 1961–1963, vol. VI', exact: true });
-  // The one volume is beside the centre, on its line, where the layout starts it.
-  for (let along = width - 12; along > 0 && (await shown.count()) === 0; along -= 12) await page.mouse.move(x + along, y + height / 2);
-  await expect(shown).toBeVisible();
-  await dock(page).getByRole('link', { name: 'Explore connections' }).hover();
-  await expect(shown).toBeVisible();
+  const shown = dock(page).getByRole('heading', { level: 2 });
+  const explore = dock(page).getByRole('link', { name: 'Explore connections' });
+  const alongTo = async (name: string, from = 0): Promise<number> => {
+    for (let at = from; at < width; at += 12) {
+      await page.mouse.move(x + at, y + height / 2);
+      if ((await shown.allTextContents())[0] === name) return at;
+    }
+    throw new Error(`No disc of ${name} on the line`);
+  };
+  // The volume clicked stays the panel's, the other being shown only as it is crossed, and is the one that opens from there.
+  const disc = await alongTo('FRUS, 1961–1963, vol. VI');
+  await page.mouse.click(x + disc, y + height / 2);
+  await expect(said(page)).toHaveText('FRUS, 1961–1963, vol. VI. Kennedy-Khrushchev Exchanges. 7 references to FRUS, 1961–1963, vol. VII');
+  const crossed = await alongTo('FRUS, 1961–1963, vol. V', disc);
+  await explore.hover();
+  await expect(shown).toHaveText('FRUS, 1961–1963, vol. VI');
+  await expect(explore).toHaveAttribute('href', /\/graph\/frus1961-63v06\?/);
+  // A click beside the discs closes the panel. With none clicked, the last one pointed at can be followed to the panel, and
+  // is gone when the pointer is off both.
+  await page.mouse.click(x + 8, y + 8);
+  await expect(shown).toHaveCount(0);
+  await page.mouse.move(x + crossed, y + height / 2);
+  await expect(shown).toHaveText('FRUS, 1961–1963, vol. V');
+  await explore.hover();
+  await expect(shown).toHaveText('FRUS, 1961–1963, vol. V');
   await page.getByRole('heading', { level: 1 }).hover();
   await expect(shown).toHaveCount(0);
 

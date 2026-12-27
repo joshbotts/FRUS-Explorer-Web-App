@@ -7,7 +7,7 @@ import { getRouteApi, Link } from '@tanstack/react-router';
 import { useId } from 'react';
 import { Empty } from '../analytics/CorpusAnalyticsScreen';
 import { errorMessage } from '../api/client';
-import { volumesQuery } from '../api/endpoints';
+import { readinessQuery, volumesQuery } from '../api/endpoints';
 import type { Volume } from '../api/types';
 import { matchesFilter } from '../browse/CatalogueScreen';
 import { useFilterText } from '../browse/filterText';
@@ -32,6 +32,7 @@ export function GraphPicker() {
   const search = route.useSearch();
   const navigate = route.useNavigate();
   const volumes = useQuery(volumesQuery);
+  const readiness = useQuery(readinessQuery).data;
   useDocumentTitle(words.title);
   const heading = useId();
   const filter = useId();
@@ -41,10 +42,13 @@ export function GraphPicker() {
   return (
     <section className="screen">
       <h1 tabIndex={-1}>{words.title}</h1>
-      {volumes.error ? (
-        <Empty failed title={copy.graph.error} detail={errorMessage(volumes.error)} />
+      {volumes.error && !volumes.data ? (
+        <Empty failed title={words.volumesError} detail={errorMessage(volumes.error)} />
       ) : !volumes.data ? (
         <p role="status">{copy.browse.loading}</p>
+      ) : indexed.length === 0 && readiness?.ready === false ? (
+        // With no index served yet, the catalogue marks none of its volumes as indexed.
+        <Empty title={copy.app.indexNotReady} detail={readiness.detail} />
       ) : indexed.length === 0 ? (
         <Empty title={words.noVolumes} detail={words.noVolumesDetail} />
       ) : (
@@ -66,6 +70,7 @@ export function GraphPicker() {
                   <Link to="/graph/$volumeId" params={{ volumeId: volume.volumeId }}>
                     {volume.displayTitle}
                   </Link>
+                  <p className="meta">{volume.volumeId}</p>
                 </li>
               ))}
             </ul>

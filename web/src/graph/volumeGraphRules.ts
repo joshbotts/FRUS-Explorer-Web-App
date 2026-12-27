@@ -30,9 +30,9 @@ const mostPasses = 200;
 /**
  * The places with every disc clear of the others, the web's own (S42d). The app's layout pushes a network of more than about
  * forty into its canvas's corners, and two discs at one place no longer push each other away: of the 97 volumes 1907, pt. 2 is
- * linked to, 79 lay under another. Each two that overlap are moved apart, until none do or the canvas has no room for it, a
- * little aside of the line between them, so that a row along an edge gives way inward. A network in which none do keeps the
- * app's places.
+ * linked to, 79 lay under another. Each two closer than the gap are moved apart, until none are or the canvas has no room for
+ * it, as a phone's may not, a little aside of the line between them, so that a row along an edge gives way inward. A network
+ * whose discs all keep the gap keeps the app's places.
  */
 export function apart(places: ReadonlyMap<string, NetworkPoint>, centre: string, size: CanvasSize): Map<string, NetworkPoint> {
   const discs = [...places].map(([id, { x, y }]) => ({ x, y, id, pinned: id === centre, radius: id === centre ? centralRadius : partnerRadius }));

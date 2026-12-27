@@ -363,7 +363,8 @@ const volumeGraphRoute = createRoute({
   path: '/graph/$volumeId',
   validateSearch: (raw: Record<string, unknown>): VolumeGraphSearch => ({
     show: raw.show === 'documents' ? 'documents' : undefined,
-    trail: keyList(raw.trail, /^frus[\w-]+$/),
+    // Any volume's id, one side-loaded under a name of its own among them.
+    trail: keyList(raw.trail, /^[A-Za-z0-9][\w.-]*$/),
   }),
   component: VolumeGraphScreen,
 });

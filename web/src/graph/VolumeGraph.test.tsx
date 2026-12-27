@@ -10,10 +10,10 @@ import type { ConnectedPartner, ConnectedVolume, VolumeConnections } from '../ap
 import { coverage, ProblemAnswer, ready, renderAt, stubServer } from '../test/renderRoute';
 
 vi.mock('./VolumeCanvas', () => ({
-  VolumeCanvas: (props: { answer: VolumeConnections; shown?: string; active?: string; onPartner: (id: string) => void; onHover?: (id: string) => void }) => (
-    <div data-testid="canvas" data-shown={props.shown} data-active={props.active} data-hovers={props.onHover !== undefined}>
+  VolumeCanvas: (props: { answer: VolumeConnections; shown?: string; active?: string; onPartner: (id: string) => void; onHover?: (id?: string) => void; onEmpty?: () => void }) => (
+    <div data-testid="canvas" data-shown={props.shown} data-active={props.active} data-hovers={props.onHover !== undefined} onClick={(event) => event.target === event.currentTarget && props.onEmpty?.()}>
       {props.answer.partners.map(({ volume: { volumeId } }) => (
-        <i key={volumeId} data-testid={`disc ${volumeId}`} onClick={() => props.onPartner(volumeId)} onMouseOver={() => props.onHover?.(volumeId)} />
+        <i key={volumeId} data-testid={`disc ${volumeId}`} onClick={() => props.onPartner(volumeId)} onMouseOver={() => props.onHover?.(volumeId)} onMouseOut={() => props.onHover?.(undefined)} />
       ))}
     </div>
   ),
@@ -47,6 +47,10 @@ const dock = () => window.document.querySelector<HTMLElement>('.person-dock')!;
 const heading = () => screen.getByRole('heading', { level: 1 });
 const legend = () => within(screen.getByRole('list', { name: 'Graph legend' })).getAllByRole('listitem').map((item) => item.textContent?.trim());
 const unselected = 'Select a volume to see how often it and this one cite each other.';
+const disc = (volumeId: string) => screen.getByTestId(`disc ${volumeId}`);
+const shown = () => screen.getByTestId('canvas').getAttribute('data-shown');
+/** What a screen reader was last told without the focus moving. */
+const told = () => window.document.querySelector('.announcer')?.textContent;
 
 describe('a volume’s graph', () => {
   it('names the volume in its heading and its tab, and gives each connected volume with both counts in its table', async () => {
@@ -70,25 +74,27 @@ describe('a volume’s graph', () => {
     expect(screen.queryByRole('link', { name: 'Back' })).toBeNull();
   });
 
-  it('shows the volume the pointer is on, over the one chosen, until the pointer leaves the graph and its panel', async () => {
+  it('shows the volume the pointer is on, and then the one chosen again, or that one still where none is chosen', async () => {
     stubServer(answers);
     renderAt('/graph/frus1961-63v06');
-    const disc = (volumeId: string) => screen.getByTestId(`disc ${volumeId}`);
-    const shown = () => screen.getByTestId('canvas').getAttribute('data-shown');
-    fireEvent.click(await screen.findByTestId('disc frus1961-63v05'));
+    // None is chosen: it can be followed to the panel, to what the panel offers, until the pointer leaves both.
+    fireEvent.mouseOver(await screen.findByTestId('disc frus1961-63v07'));
+    fireEvent.mouseOut(disc('frus1961-63v07'));
+    expect(shown()).toBe('frus1961-63v07');
+    fireEvent.pointerLeave(dock().closest('.analytics-pane')!);
+    expect(shown()).toBeNull();
+    fireEvent.click(disc('frus1961-63v05'));
     expect(within(dock()).getByRole('heading', { level: 2, name: 'FRUS, 1961–1963, vol. V' })).toBeTruthy();
     expect(within(dock()).getByText('Soviet Union')).toBeTruthy();
     expect(within(dock()).getByText('1,070 references to FRUS, 1961–1963, vol. VI')).toBeTruthy();
     expect(within(dock()).getByText('13 references from FRUS, 1961–1963, vol. VI')).toBeTruthy();
+    // Another on the way to the panel is shown only while the pointer crosses it.
     fireEvent.mouseOver(disc('frus1961-63v07'));
     expect(shown()).toBe('frus1961-63v07');
     expect(within(dock()).getByRole('heading', { level: 2, name: 'FRUS, 1961–1963, vol. VII' })).toBeTruthy();
-    // Into the panel, to follow what it offers; then out of both.
-    const pane = dock().closest('.analytics-pane')!;
-    fireEvent.pointerMove(dock());
-    expect(shown()).toBe('frus1961-63v07');
-    fireEvent.pointerLeave(pane);
+    fireEvent.mouseOut(disc('frus1961-63v07'));
     expect(shown()).toBe('frus1961-63v05');
+    expect(within(dock()).getByRole('link', { name: 'Explore connections' }).getAttribute('href')).toBe('/graph/frus1961-63v05?trail=frus1961-63v06');
     // A second click on the one chosen puts it away at once, though the pointer is still on it.
     fireEvent.mouseOver(disc('frus1961-63v05'));
     fireEvent.click(disc('frus1961-63v05'));
@@ -96,11 +102,42 @@ describe('a volume’s graph', () => {
     expect(dock().textContent).toBe(unselected);
   });
 
-  it('has nothing to hover where the pointer can’t, as on a phone', async () => {
+  it('closes its panel at a click where no volume is, whether the volume was chosen or pointed at', async () => {
+    stubServer(answers);
+    renderAt('/graph/frus1961-63v06');
+    fireEvent.click(await screen.findByTestId('disc frus1961-63v05'));
+    fireEvent.click(screen.getByTestId('canvas'));
+    expect(dock().textContent).toBe(unselected);
+    fireEvent.mouseOver(disc('frus1961-63v07'));
+    fireEvent.mouseOut(disc('frus1961-63v07'));
+    fireEvent.click(screen.getByTestId('canvas'));
+    expect(dock().textContent).toBe(unselected);
+  });
+
+  it('tells a screen reader of the volume chosen and of its going, and not of each the pointer crosses', async () => {
+    stubServer(answers);
+    renderAt('/graph/frus1961-63v06');
+    fireEvent.mouseOver(await screen.findByTestId('disc frus1961-63v05'));
+    fireEvent.click(disc('frus1961-63v07'));
+    const seventh = 'FRUS, 1961–1963, vol. VII. Arms Control and Disarmament. 17 references from FRUS, 1961–1963, vol. VI. This server hasn’t indexed this volume, so any references it makes aren’t counted here.';
+    await waitFor(() => expect(told()).toBe(seventh));
+    fireEvent.mouseOut(disc('frus1961-63v07'));
+    fireEvent.mouseOver(disc('frus1961-63v05'));
+    expect(within(dock()).getByText('Soviet Union')).toBeTruthy();
+    // The panel, which changes with the pointer, is no live region.
+    expect([dock().closest('[aria-live]'), told()]).toEqual([null, seventh]);
+    fireEvent.click(screen.getByTestId('canvas'));
+    await waitFor(() => expect(told()).toBe(unselected));
+  });
+
+  it('has nothing to hover where the pointer can’t, as on a phone, where a tap beside the volumes does nothing', async () => {
     pointer(false);
     stubServer(answers);
     renderAt('/graph/frus1961-63v06');
     expect((await screen.findByTestId('canvas')).getAttribute('data-hovers')).toBe('false');
+    fireEvent.click(disc('frus1961-63v05'));
+    fireEvent.click(screen.getByTestId('canvas'));
+    expect(shown()).toBe('frus1961-63v05');
   });
 
   it('is walked by the keyboard in the table’s order, Enter showing the volume reached and Escape putting it away', async () => {
@@ -167,6 +204,9 @@ describe('a volume’s graph', () => {
     stubServer(answers);
     const { router } = renderAt('/graph/frus1961-63v06?trail=frus1961-63v05&trail=..%2Fsettings');
     expect((await screen.findByRole('link', { name: 'Back' })).getAttribute('href')).toBe('/graph/frus1961-63v05');
+    // One side-loaded under a name of its own is a volume too.
+    await act(() => router.navigate({ to: '/graph/$volumeId', params: { volumeId: 'frus1961-63v06' }, search: { trail: ['frus1961-63v05', 'My.volume_2'] } }));
+    await waitFor(() => expect(screen.getByRole('link', { name: 'Back' }).getAttribute('href')).toBe('/graph/My.volume_2?trail=frus1961-63v05'));
     const long = Array.from({ length: 50 }, (_, i) => `frus19${String(i).padStart(2, '0')}`);
     await act(() => router.navigate({ to: '/graph/$volumeId', params: { volumeId: 'frus1961-63v06' }, search: { trail: long } }));
     fireEvent.click(await screen.findByTestId('disc frus1961-63v05'));
@@ -225,9 +265,10 @@ describe('a volume’s graph', () => {
   it('says why there is no graph: no such volume, or an index that isn’t ready', async () => {
     const preparing = new ProblemAnswer(503, 'INDEX_NOT_READY', 'This server is indexing its volumes.', { preparing: true });
     stubServer({ '/readyz': ready, [path('frus1999v99')]: new ProblemAnswer(404, 'VOLUME_NOT_FOUND', 'No such volume.'), [path('frus1961-63v06')]: preparing });
-    renderAt('/graph/frus1999v99');
+    renderAt('/graph/frus1999v99?trail=frus1961-63v06');
     expect((await screen.findByRole('heading', { level: 2, name: 'The Graph Didn’t Load' })).nextElementSibling?.textContent).toBe('No such volume.');
     expect(heading().textContent).toBe('Volume Connections');
+    expect(screen.getByRole('link', { name: 'Back' }).getAttribute('href')).toBe('/graph/frus1961-63v06');
     const another = screen.getByRole('link', { name: /Choose another volume$/ });
     expect([another.getAttribute('href'), another.getAttribute('aria-current')]).toEqual(['/graph', null]);
     cleanup();
@@ -288,7 +329,7 @@ describe('the documents of a volume that have a graph', () => {
     cleanup();
     stubServer({ ...answers, [documents]: new ProblemAnswer(400, 'BAD', 'The list can’t be read.') });
     renderAt('/graph/frus1961-63v06?show=documents');
-    expect((await screen.findByRole('heading', { level: 2, name: 'The Graph Didn’t Load' })).nextElementSibling?.textContent).toBe('The list can’t be read.');
+    expect((await screen.findByRole('heading', { level: 2, name: 'The Documents Didn’t Load' })).nextElementSibling?.textContent).toBe('The list can’t be read.');
   });
 });
 
@@ -318,6 +359,8 @@ describe('the page a graph is picked from', () => {
     expect(window.document.title).toBe('Cross-Reference Graph – FRUS Explorer for Teams');
     await waitFor(() => expect(window.document.activeElement).toBe(heading()));
     expect(offered()).toEqual(['Documents on North Africa, 1973–1976', 'Kennedy-Khrushchev Exchanges', 'Cuba, 1961–1962', 'Nicaragua']);
+    // Each with its id, as in the app and in Browse: 1877's volume and its appendix have one title.
+    expect(screen.getByRole('link', { name: 'Nicaragua' }).closest('li')?.textContent).toBe('Nicaraguafrus1894Nicaragua');
     await user.click(screen.getByRole('link', { name: 'Kennedy-Khrushchev Exchanges' }));
     await screen.findByRole('heading', { level: 1, name: 'Volume Connections (FRUS, 1961–1963, vol. VI)' });
   });
@@ -347,7 +390,30 @@ describe('the page a graph is picked from', () => {
     cleanup();
     stubServer({ ...answers, '/api/v1/volumes': new ProblemAnswer(400, 'BAD', 'The catalog can’t be read.') });
     renderAt('/graph');
-    expect((await screen.findByRole('heading', { level: 2, name: 'The Graph Didn’t Load' })).nextElementSibling?.textContent).toBe('The catalog can’t be read.');
+    expect((await screen.findByRole('heading', { level: 2, name: 'The Volumes Didn’t Load' })).nextElementSibling?.textContent).toBe('The catalog can’t be read.');
+  });
+
+  it('says that the index isn’t ready while the server opens it, when the catalog marks no volume as indexed', async () => {
+    const opening = { ready: false, step: 'opening_index', detail: 'The server is opening its index.' };
+    stubServer({ ...catalogue(volumes.map((volume) => ({ ...volume, indexed: false }))), '/readyz': opening });
+    renderAt('/graph');
+    expect((await screen.findByRole('heading', { level: 2, name: 'The search index isn’t ready' })).nextElementSibling?.textContent).toBe('The server is opening its index.');
+    expect(screen.queryByText('No Indexed Volumes')).toBeNull();
+  });
+
+  it('keeps its list, and what is typed over it, when the volumes can’t be read again', async () => {
+    let reads = 0;
+    const given = catalogue(volumes)['/api/v1/volumes'];
+    stubServer({ ...answers, '/api/v1/volumes': () => ((reads += 1) === 1 ? given : new ProblemAnswer(400, 'BAD', 'The catalog can’t be read.')) });
+    const user = userEvent.setup();
+    const { client } = renderAt('/graph');
+    const box = await screen.findByRole('searchbox');
+    await user.type(box, 'Cuba');
+    await act(() => client.invalidateQueries({ queryKey: ['volumes'] }));
+    expect([reads, client.getQueryState(['volumes'])?.status]).toEqual([2, 'error']);
+    // The page is given time to draw the failure, were it to.
+    await act(() => new Promise((passed) => setTimeout(passed, 50)));
+    expect([offered(), window.document.activeElement]).toEqual([['Cuba, 1961–1962'], box]);
   });
 });
 

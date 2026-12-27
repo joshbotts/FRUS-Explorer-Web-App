@@ -227,18 +227,26 @@ import Testing
             (labels, "let dx = max(rect.minX - node.center.x, 0, node.center.x - rect.maxX) let dy = max(rect.minY - node.center.y, 0, node.center.y - rect.maxY)",
              placement, "const dx = Math.max(rect.x - node.center.x, 0, node.center.x - (rect.x + rect.width)); const dy = Math.max(rect.y - node.center.y, 0, node.center.y - (rect.y + rect.height));"),
             (labels, "return hypot(dx, dy) < node.radius + clearance", placement, "return Math.hypot(dx, dy) < node.radius + clearance;"),
-            // What the panel shows, what a click does, and what Explore connections and Back walk.
-            (view, "var displayedPartnerId: String? { hoveredPartnerId ?? selectedPartnerId }", screen, "partner.volume.volumeId === (hovered ?? chosen)"),
+            // What the panel shows, and what a click does on a disc and, with a pointer, beside them. The volume the pointer is on
+            // gives way to the one chosen as it leaves the disc; with none chosen the web's stays, to be followed to the panel.
+            (view, "var displayedPartnerId: String? { hoveredPartnerId ?? selectedPartnerId }", screen, "const shown = partnerOf(hovered ?? chosen);"),
+            (view, "} else if hoveredPartnerId == volumeId { hoveredPartnerId = nil }",
+             screen, "const hover = (id: string | undefined) => setHovered((last) => id ?? (chosen === undefined ? last : undefined));"),
             (view, "selectedPartnerId = (selectedPartnerId == volumeId) ? nil : volumeId hoveredPartnerId = nil",
-             screen, "setHovered(undefined); setChosen(id === chosen ? undefined : id);"),
+             screen, "const toggle = (id: string) => choose(id === chosen ? undefined : id);"),
+            (view, "func clearSelection() { selectedPartnerId = nil hoveredPartnerId = nil }", screen, "const clear = () => choose(undefined);"),
+            (view, "GraphEmptyCanvas() #if os(macOS) .onTapGesture { vm.clearSelection() } #endif", screen, "onEmpty={hovers ? clear : undefined}"),
+            // What Explore connections and Back walk.
             (view, "history.append(centralVolumeId)", screen, "[...trail, centre.volumeId]"),
-            (view, "guard let prev = history.popLast() else { return }", screen, "const previous = trail.at(-1);"),
-            // The page a volume is picked on: those indexed, the newest subseries first.
+            (view, "guard let prev = history.popLast() else { return }", screen, "const previous = trail?.at(-1);"),
+            // The page a volume is picked on: those indexed, the newest subseries first, each with its id under its title.
+            (window, "Text(vol.displayTitle) .font(.body) .foregroundStyle(.primary) .lineLimit(2) Text(vol.volumeId)",
+             picker, "{volume.displayTitle} </Link> <p className=\"meta\">{volume.volumeId}</p>"),
             (window, "allEntries.filter { appState.isVolumeIndexed($0.volumeId) }.sorted { let a = Int(String($0.subseries.prefix(4))) ?? 0 let b = Int(String($1.subseries.prefix(4))) ?? 0 return a > b",
              picker, "const year = (volume: Volume) => Number(volume.subseries.slice(0, 4)) || 0; return volumes.filter((volume) => volume.indexed).sort((a, b) => year(b) - year(a));"),
         ])
         // The two directions' colours are a document's graph's, where the app's view has green for the second and an indigo
-        // for both: told apart by every kind of colour vision, and the same on the two pages.
+        // for both: told apart by each kind of colour blindness, and the same on the two pages.
         for (line, own) in [("color: .blue, weight:", "{ selector: 'edge.inbound', style: { 'line-color': blue } },"),
                             ("color: .green, weight:", "{ selector: 'edge.outbound', style: { 'line-color': orange } },"),
                             ("nodeColor = .indigo", "'background-gradient-stop-colors': `${blue} ${blue} ${orange} ${orange}`,")] {

@@ -39,8 +39,10 @@ export interface CanvasProps<Id> {
   viewRef: RefObject<MoveView | null>;
   reducedMotion: boolean;
   onPartner: (id: Id) => void;
-  /** The partner the pointer has come over. When it stops being shown is the page's to say. */
-  onHover?: (id: Id) => void;
+  /** The partner the pointer has come over, or none as it leaves one. What is shown then is the page's to say. */
+  onHover?: (id: Id | undefined) => void;
+  /** A click on the canvas where no partner is. */
+  onEmpty?: () => void;
 }
 
 /** The theme's colours, read from the page's tokens as each theme sets them. */
@@ -112,6 +114,7 @@ export function SettledNetwork<Id extends string | number>({
   reducedMotion,
   onPartner,
   onHover,
+  onEmpty,
 }: CanvasProps<Id> & {
   network: DrawnNetwork<Id>;
   /** The network's own style, one function for the canvas's life. */
@@ -119,12 +122,12 @@ export function SettledNetwork<Id extends string | number>({
 }) {
   const container = useRef<HTMLDivElement>(null);
   const cy = useRef<Core | null>(null);
-  const handlers = useRef({ onPartner, onHover });
+  const handlers = useRef({ onPartner, onHover, onEmpty });
   const placed = useRef<Map<Id, NetworkPoint>>(new Map());
   const [size, setSize] = useState<CanvasSize | undefined>(undefined);
   useEffect(() => {
-    handlers.current = { onPartner, onHover };
-  }, [onPartner, onHover]);
+    handlers.current = { onPartner, onHover, onEmpty };
+  }, [onPartner, onHover, onEmpty]);
 
   // One instance for the page's life, restyled when the theme changes.
   useEffect(() => {
@@ -146,8 +149,13 @@ export function SettledNetwork<Id extends string | number>({
       autounselectify: true,
       boxSelectionEnabled: false,
     });
-    instance.on('tap', 'node.partner', (event) => handlers.current.onPartner(event.target.data('key') as Id));
+    instance.on('tap', (event) => {
+      if (event.target !== instance && event.target.is('.partner')) handlers.current.onPartner(event.target.data('key') as Id);
+      else handlers.current.onEmpty?.();
+    });
     instance.on('mouseover', 'node.partner', (event) => handlers.current.onHover?.(event.target.data('key') as Id));
+    // As it leaves a disc, a line or, too fast for the disc to have been told, the canvas.
+    instance.on('mouseout', () => handlers.current.onHover?.(undefined));
     cy.current = instance;
     viewRef.current = (move) => moveView(instance, move);
     const theme = new MutationObserver(() => instance.style(stylesheet(style)));
