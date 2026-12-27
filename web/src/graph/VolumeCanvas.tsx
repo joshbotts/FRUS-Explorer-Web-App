@@ -39,6 +39,8 @@ function style({ blue, orange, text, bg }: CanvasTheme): StylesheetJson {
     { selector: 'node.shown', style: { 'border-width': 2.5, 'border-color': text } },
     // Neither direction's colour, and its label on a plate.
     { selector: 'node.focus', style: { 'background-color': text, 'border-color': bg, 'font-size': centralLabelSize, 'text-background-padding': '3px' } },
+    // The two lines to a volume linked both ways bow apart, since one over the other reads as grey.
+    { selector: 'edge', style: { 'curve-style': 'bezier', 'control-point-step-size': 18 } },
     { selector: 'edge.inbound', style: { 'line-color': blue } },
     { selector: 'edge.outbound', style: { 'line-color': orange } },
   ] as StylesheetJson;

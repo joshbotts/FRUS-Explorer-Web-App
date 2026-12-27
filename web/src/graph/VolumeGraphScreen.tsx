@@ -43,9 +43,11 @@ const longestTrail = 50;
 
 export function VolumeGraphScreen() {
   const { volumeId } = route.useParams();
-  const { show, trail } = route.useSearch();
+  const { show: asked, trail } = route.useSearch();
   const connections = useQuery(volumeConnectionsQuery(volumeId));
   const answer = connections.data;
+  // The documents of a volume the index holds. An address that asks for another's shows its connections, which say so.
+  const show = answer?.volume.indexed === false ? undefined : asked;
   const page = show === 'documents' ? words.documents : words.connections;
   const heading = answer ? words.titleOf(page, answer.volume.name) : page;
   useDocumentTitle(heading);
@@ -68,8 +70,8 @@ export function VolumeGraphScreen() {
               {answer.volume.title}
             </Link>
           </p>
-          <Pages volumeId={volumeId} trail={trail} current={show ?? 'connections'} />
-          {show === 'documents' ? <Documents volume={answer.volume} /> : <Connections key={volumeId} answer={answer} trail={trail ?? []} />}
+          {answer.volume.indexed && <Pages volumeId={volumeId} trail={trail} current={show ?? 'connections'} />}
+          {show === 'documents' ? <Documents volumeId={volumeId} /> : <Connections key={volumeId} answer={answer} trail={trail ?? []} />}
         </>
       ) : connections.error ? (
         <Empty failed title={noIndexTitle(connections.error, words.preparing) ?? copy.graph.error} detail={errorMessage(connections.error)} />
@@ -277,9 +279,8 @@ function ConnectionsTable({ answer: { volume, partners } }: { answer: VolumeConn
 }
 
 /** The volume's documents the index holds, each of which opens its own graph (`documentPickerList`), in reading order. */
-function Documents({ volume: { volumeId, indexed } }: { volume: ConnectedVolume }) {
-  const documents = useQuery({ ...volumeDocumentsQuery(volumeId), enabled: indexed });
-  if (!indexed) return <Empty title={words.noDocuments} detail={words.documentsNotIndexed} />;
+function Documents({ volumeId }: { volumeId: string }) {
+  const documents = useQuery(volumeDocumentsQuery(volumeId));
   if (documents.error && !documents.data) return <Empty failed title={copy.graph.error} detail={errorMessage(documents.error)} />;
   if (!documents.data) {
     return (

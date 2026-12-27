@@ -1857,7 +1857,6 @@ export const copy = {
     emptyDetail: 'This volume cites no other volume, and no volume this server has indexed cites it.',
     emptyNotIndexed: 'This server hasn’t indexed this volume, and no volume it has indexed cites it.',
     notIndexed: 'This server hasn’t indexed this volume, so its graph shows only the volumes that cite it.',
-    documentsNotIndexed: 'This server hasn’t indexed this volume, so it can’t list its documents.',
     referencesTo: (count: number, volume: string) => `${count.toLocaleString('en-US')} ${count === 1 ? 'reference' : 'references'} to ${volume}`,
     referencesFrom: (count: number, volume: string) => `${count.toLocaleString('en-US')} ${count === 1 ? 'reference' : 'references'} from ${volume}`,
     /** The volume at the centre, where a row or the keyboard counts references to it and from it. */

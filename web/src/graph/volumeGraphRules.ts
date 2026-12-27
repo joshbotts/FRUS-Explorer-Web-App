@@ -1,8 +1,8 @@
 // How the app's `VolumeConnectionGraphView` draws a volume's connections (PLAN's S42d), mirrored for the browser's canvas and
 // held to its source by `VolumeConnectionParityTests`: which way each volume is linked, its disc and its lines, the places
 // its layout settles them in, and which labels are drawn. The names, the labels' lines and the order are the server's.
-import { settledLayout } from '../analytics/personReferenceRules';
-import type { DrawnNetwork } from '../analytics/SettledNetwork';
+import { type NetworkPoint, settledLayout } from '../analytics/personReferenceRules';
+import type { CanvasSize, DrawnNetwork } from '../analytics/SettledNetwork';
 import type { ConnectedPartner, VolumeConnections } from '../api/volumeConnections';
 import { copy } from '../copy';
 import { placeLabels } from './labelPlacement';
@@ -20,6 +20,46 @@ export type Direction = 'inbound' | 'outbound' | 'both';
 export function direction(partner: ConnectedPartner): Direction {
   if (partner.referencesTo > 0 && partner.referencesFrom > 0) return 'both';
   return partner.referencesTo > 0 ? 'inbound' : 'outbound';
+}
+
+/** The least gap between two discs, how far each keeps from the canvas's edges, as the layout does, and the most passes made. */
+const discGap = 2;
+const edgePad = 48;
+const mostPasses = 200;
+
+/**
+ * The places with every disc clear of the others, the web's own (S42d). The app's layout pushes a network of more than about
+ * forty into its canvas's corners, and two discs at one place no longer push each other away: of the 97 volumes 1907, pt. 2 is
+ * linked to, 79 lay under another. Each two that overlap are moved apart, until none do or the canvas has no room for it, a
+ * little aside of the line between them, so that a row along an edge gives way inward. A network in which none do keeps the
+ * app's places.
+ */
+export function apart(places: ReadonlyMap<string, NetworkPoint>, centre: string, size: CanvasSize): Map<string, NetworkPoint> {
+  const discs = [...places].map(([id, { x, y }]) => ({ x, y, id, pinned: id === centre, radius: id === centre ? centralRadius : partnerRadius }));
+  const within = (value: number, length: number) => Math.max(edgePad, Math.min(length - edgePad, value));
+  for (let pass = 0, moved = true; moved && pass < mostPasses; pass += 1) {
+    moved = false;
+    for (let i = 0; i < discs.length; i += 1) {
+      for (let j = i + 1; j < discs.length; j += 1) {
+        const a = discs[i]!;
+        const b = discs[j]!;
+        const distance = Math.hypot(a.x - b.x, a.y - b.y);
+        const overlap = a.radius + b.radius + discGap - distance;
+        if (overlap < 0.1) continue;
+        moved = true;
+        // A direction of the pair's own, alone for two at one place, and beside the line between two that aren't.
+        const own = (i * discs.length + j) * 2.4;
+        const angle = distance < 0.01 ? own : Math.atan2(a.y - b.y, a.x - b.x) + Math.sin(own) / 2;
+        const push = a.pinned || b.pinned ? overlap : overlap / 2;
+        for (const [disc, way] of [[a, push], [b, -push]] as const) {
+          if (disc.pinned) continue;
+          disc.x = within(disc.x + way * Math.cos(angle), size.width);
+          disc.y = within(disc.y + way * Math.sin(angle), size.height);
+        }
+      }
+    }
+  }
+  return new Map(discs.map(({ id, x, y }) => [id, { x, y }]));
 }
 
 /** The labels' sizes on the canvas, which only the browser that draws them can measure. */
@@ -46,7 +86,7 @@ export function volumeNetwork({ volume, partners }: VolumeConnections, measure: 
     }),
     // The starting circle takes the volumes by their ids, as the app's does.
     places: (size, reducedMotion) =>
-      settledLayout({ focus: centre, partners: partners.map((partner) => partner.volume.volumeId).sort(), edges }, size, reducedMotion),
+      apart(settledLayout({ focus: centre, partners: partners.map((partner) => partner.volume.volumeId).sort(), edges }, size, reducedMotion), centre, size),
     radius,
     // The order they are placed in (`labelPriority`): the centre, the one shown, then the keyboard's, the web's own, then most references first.
     labels: (places, size, shown, active) => {

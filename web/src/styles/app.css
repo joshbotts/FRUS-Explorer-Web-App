@@ -4511,6 +4511,14 @@ dialog.cross-volume {
   margin: 0.25rem 0;
 }
 
+.volume-graph .person-dock .button {
+  width: fit-content;
+}
+
+.volume-graph-table {
+  margin-top: 1rem;
+}
+
 .volume-graph-table .caption {
   display: block;
   color: var(--text-secondary);
