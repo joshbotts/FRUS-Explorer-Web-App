@@ -577,6 +577,27 @@ describe('Series Maps', () => {
     expect(screen.queryByRole('region', { name: 'January 21, 1961' })).toBeNull();
   });
 
+  it('holds nothing of the last link’s for the graph once the next link’s page has no point (S42b)', async () => {
+    const server = serve({
+      '/api/v1/semantic/map/request': (url: URL) =>
+        url.searchParams.get('document') === 'frus1961-63v06/d1'
+          ? linked('1961-01-21')
+          : { lens: 'cluster', reveal: { key: 'frus1961-63v06/ch1', revealed: false, detail: 'Chapter openings have none.' } },
+      '/api/v1/semantic/series/graph/card': graphCard,
+    });
+    const { router } = renderAt('/analytics/semantic?show=chronology&document=frus1961-63v06%2Fd1');
+    expect(await screen.findByRole('region', { name: 'January 21, 1961' })).toBeTruthy();
+    await act(() => router.navigate({ to: '/analytics/semantic', search: { show: 'chronology', document: 'frus1961-63v06/ch1' } }));
+    const title = 'This page has no point on the map';
+    expect(await screen.findByRole('region', { name: title })).toBeTruthy();
+    show('Cross-References');
+    await screen.findByRole('table');
+    await framesPass();
+    expect(screen.getByRole('region', { name: title })).toBeTruthy();
+    expect(screen.queryByRole('region', { name: graphCard.headline })).toBeNull();
+    expect(asked(server, '/api/v1/semantic/series/graph/card')).toEqual([]);
+  });
+
   it('says why a link’s document could not be read, and opens the map all the same (S42b)', async () => {
     serve({ '/api/v1/semantic/map/request': new ProblemAnswer(500, 'INTERNAL', 'The document could not be placed: a test.') });
     renderAt('/analytics/semantic?show=chronology&document=frus1961-63v06%2Fd1');

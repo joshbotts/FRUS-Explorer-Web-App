@@ -14,7 +14,7 @@
 // citation; a corpus cut short says the volume it stops in; the key sends no reader to names a slice does not draw; and a
 // page with no point is told what has one. jsdom has no WebGL, so the canvas is the browser suite's: here the renderer
 // stands in, drawing nothing.
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type {
   SemanticMapLassoAnswer,
@@ -404,25 +404,35 @@ describe('Series Maps’ Meaning, the semantic map', () => {
     serve({
       ...aTimeline,
       '/api/v1/semantic/map/request': { lens: 'cluster', reveal: { key: 'frus1961-63v06/ch1', revealed: false, detail: 'Chapter openings have none.' } },
-      '/api/v1/semantic/map/region/1': card,
+      '/api/v1/semantic/map/regions/1': card,
+      '/api/v1/semantic/map/pick': { point },
     });
     const notice = { name: 'This page has no point on the map' };
-    const goesOn = {
-      dismissing: () => fireEvent.click(within(screen.getByRole('region', notice)).getByRole('button', { name: 'Dismiss' })),
-      choosing: (map: MapShown) => {
-        // The largest region, or the decade's busiest day.
-        if (map === 'Timeline') fireEvent.click(within(screen.getByRole('list', { name: 'Timeline' })).getByRole('button'));
-        else {
-          const keys = screen.getByRole('listbox', { name: 'Semantic map' });
-          fireEvent.focus(keys);
-          fireEvent.keyDown(keys, { key: 'Enter' });
-        }
+    const dismissing = () => fireEvent.click(within(screen.getByRole('region', notice)).getByRole('button', { name: 'Dismiss' }));
+    const press = (key: string) => {
+      const keys = screen.getByRole('listbox', { name: 'Semantic map' });
+      fireEvent.focus(keys);
+      fireEvent.keyDown(keys, { key });
+    };
+    const goesOn: Record<MapShown, Record<string, () => unknown>> = {
+      Meaning: {
+        dismissing,
+        'pressing Escape': () => press('Escape'),
+        'opening a region': () => press('Enter'),
+        'picking a point': async () => {
+          fireEvent.click(document.querySelector('.semantic-map-frame')!, { clientX: 5, clientY: 5 });
+          await screen.findByRole('region', { name: point.headline });
+        },
+      },
+      Timeline: {
+        dismissing,
+        'choosing a day': () => fireEvent.click(within(screen.getByRole('list', { name: 'Timeline' })).getByRole('button')),
       },
     };
     for (const [here, there] of [['Meaning', 'Timeline'], ['Timeline', 'Meaning']] as const) {
       // Where the link opened, with the other map seen before that, or not yet.
       for (const seen of [true, false]) {
-        for (const way of ['dismissing', 'choosing'] as const) {
+        for (const [way, going] of Object.entries(goesOn[here])) {
           renderAt(`/analytics/semantic?document=frus1961-63v06%2Fch1${here === 'Timeline' ? '&show=chronology' : ''}`);
           await mapShown(here);
           expect(await screen.findByRole('region', notice)).toBeTruthy();
@@ -431,8 +441,8 @@ describe('Series Maps’ Meaning, the semantic map', () => {
             expect(await screen.findByRole('region', notice)).toBeTruthy();
             await showMap(here);
           }
-          goesOn[way](here);
-          expect(screen.queryByRole('region', notice)).toBeNull();
+          await going();
+          expect(screen.queryByRole('region', notice), way).toBeNull();
           await showMap(there);
           await framesPass();
           expect(screen.queryByRole('region', notice), `${way} on ${here}, ${there} ${seen ? '' : 'not '}seen before`).toBeNull();
@@ -440,6 +450,31 @@ describe('Series Maps’ Meaning, the semantic map', () => {
         }
       }
     }
+  });
+
+  it('takes the last point’s card away for a link whose page has none, so that it says so, and leaves a region’s (S42b)', async () => {
+    drawing();
+    serve({
+      '/api/v1/semantic/map/request': (url: URL) => ({
+        lens: 'cluster',
+        reveal:
+          url.searchParams.get('document') === 'frus1961-63v06/d1'
+            ? { key: 'frus1961-63v06/d1', revealed: true, point, camera: { x: 120, y: 210, halfExtent: 900 } }
+            : { key: 'frus1961-63v06/ch1', revealed: false, detail: 'Chapter openings have none.' },
+      }),
+      '/api/v1/semantic/map/regions/1': card,
+    });
+    const { router } = renderAt('/analytics/semantic');
+    const keys = await mapShown('Meaning');
+    fireEvent.focus(keys);
+    fireEvent.keyDown(keys, { key: 'Enter' });
+    const region = await screen.findByRole('region', { name: 'Region' });
+    fireEvent.click(await within(region).findByRole('button', { name: `Show on the map: ${point.title}` }));
+    expect(await screen.findByRole('region', { name: point.headline })).toBeTruthy();
+    await act(() => router.navigate({ to: '/analytics/semantic', search: { document: 'frus1961-63v06/ch1' } }));
+    expect(await screen.findByRole('region', { name: 'This page has no point on the map' })).toBeTruthy();
+    expect(screen.queryByRole('region', { name: point.headline })).toBeNull();
+    expect(screen.getByRole('region', { name: 'Region' })).toBeTruthy();
   });
 
   it('reads a link once for all its maps, and shows its point on Meaning though that is turned to long after (S42b)', async () => {

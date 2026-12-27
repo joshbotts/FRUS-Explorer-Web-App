@@ -655,6 +655,24 @@ describe('Series Maps’ Cross-References', () => {
     expect(frame.getAttribute('data-view')).toBe('1.000 0 0');
   });
 
+  it('says a link could not be read until the reader opens a document of their own (S42b)', async () => {
+    sized();
+    const failed = 'The document could not be placed: a test.';
+    serve({
+      '/api/v1/semantic/map/request': new ProblemAnswer(503, 'SEMANTIC_MAP_UNAVAILABLE', failed),
+      '/api/v1/semantic/series/graph/card': unserved,
+    });
+    renderAt('/analytics/semantic?show=crossReferences&document=frus1961-63v06%2Fd1');
+    await graphFrame();
+    expect(await screen.findByText(failed)).toBeTruthy();
+    const keys = screen.getByRole('listbox', { name: 'Cross-reference graph' });
+    fireEvent.focus(keys);
+    fireEvent.keyDown(keys, { key: 'ArrowDown' });
+    fireEvent.keyDown(keys, { key: 'Enter' });
+    expect(await screen.findByRole('region', { name: unserved.headline })).toBeTruthy();
+    expect(screen.queryByText(failed)).toBeNull();
+  });
+
   it('shows a link’s document in place of the frame of the set it is opened under (S42b)', async () => {
     sized();
     const me = { userId: 'owner', displayName: 'Owner', auth: 'none', roles: ['reader', 'curator', 'admin'], userData: true, csrfToken: 't' };

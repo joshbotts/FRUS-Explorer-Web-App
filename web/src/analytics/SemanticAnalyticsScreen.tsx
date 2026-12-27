@@ -643,6 +643,9 @@ export function SemanticAnalyticsScreen() {
       openings.current += 1;
       setCards({ region: data.focus.region, opened: openings.current });
       bring(data.focus.camera);
+    } else if (data.reveal) {
+      // The page has no point, which is said where no point's card is: the last one's goes, and a region's stays, as the app's.
+      setCards((current) => ({ region: current.region }));
     }
   });
   const linked = asked && requestReady ? link.answer : undefined;
@@ -694,8 +697,8 @@ export function SemanticAnalyticsScreen() {
   }
 
   /**
-   * What the reader chooses on Meaning, or closes there: a link that could not be read, or whose page has no point, is said
-   * on none of the maps after it. That a document has no day is the Timeline's own to say.
+   * What the reader chooses on Meaning, or the notice closed there: a link that could not be read, or whose page has no
+   * point, is said on none of the maps after it. That a document has no day is the Timeline's own to say.
    */
   function goOnFromLink() {
     setLink((current) => ({ ...current, failure: undefined }));
@@ -917,7 +920,6 @@ export function SemanticAnalyticsScreen() {
   function dismissPoint() {
     returnFocus(true);
     setCards((current) => ({ region: current.region }));
-    goOnFromLink();
   }
 
   function dismissRegion() {
