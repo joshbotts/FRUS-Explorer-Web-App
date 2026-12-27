@@ -246,14 +246,15 @@ export const copy = {
     },
     /**
      * What such a search says in place of its results, as the kit's `DeletedTagCopy.emptyResult` does, and the button under
-     * it, `searchWithout`, which leaves the tag out of this run alone (S42a). Where a page has no button for it, the way on
-     * is the web's own.
+     * it, `searchWithout`, which leaves the tag out of this run alone (S42a). The web's own are the button where the page
+     * can't tell which of several tags is gone, and the way on where a page has no button.
      */
     unknownTags: (count: number) =>
       count === 1
         ? 'This search filters by a tag that has been deleted or belongs to someone else, so it finds nothing.'
         : `This search filters by ${count.toLocaleString('en-US')} tags that have been deleted or belong to someone else, so it finds nothing.`,
     searchWithout: (count: number) => (count === 1 ? 'Search Without It' : 'Search Without Them'),
+    searchWithoutTags: 'Search Without Tags',
     clearUnknownTags: (count: number) =>
       count === 1 ? 'Clear the Tags filter to search without it.' : 'Clear the Tags filter to search without them.',
     /** A row's tags, the web's name for the list of the Mac's ◆ chips. */

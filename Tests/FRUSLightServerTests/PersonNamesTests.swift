@@ -143,14 +143,14 @@ import Testing
         }
     }
 
-    /// A request gives a name of 200 characters at most, once, and nothing else.
+    /// A request gives a name of 200 characters at most, the spaces around it apart, once, and nothing else.
     @Test func whatARequestMayAsk() async throws {
         let fixture = try await UserDataFixture()
         defer { withExtendedLifetime(fixture) {} }
         try await SearchPersonTests.app(fixture, holding: Self.people).test(.router) { client in
             let owner = Browser(client: client)
             for route in Self.routes {
-                #expect(try await owner.get("\(route)?q=\(String(repeating: "a", count: 200))").status == .ok, "\(route)")
+                #expect(try await owner.get("\(route)?q=%20\(String(repeating: "a", count: 200))%20").status == .ok, "\(route)")
                 #expect(try await owner.get(route).status == .ok, "\(route)")
                 for (query, code) in [("q=\(String(repeating: "a", count: 201))", "INVALID_PARAMETER"), ("q=a&q=b", "INVALID_PARAMETER"),
                                       ("name=a", "UNKNOWN_PARAMETER"), ("q=a&limit=3", "UNKNOWN_PARAMETER")] {

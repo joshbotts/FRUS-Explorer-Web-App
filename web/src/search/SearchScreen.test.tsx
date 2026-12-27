@@ -1,4 +1,4 @@
-import { focusManager } from '@tanstack/react-query';
+import { focusManager, onlineManager } from '@tanstack/react-query';
 import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -311,12 +311,14 @@ describe('the researcher’s own writing in a search', () => {
     expect(await screen.findByRole('button', { name: 'Tags 2 tags, clear this filter' })).toBeTruthy();
   });
 
-  /** The reader goes to another window and comes back, and what the page asks for again is answered. */
-  async function comingBack() {
+  /** The reader goes to another window, or off the network, and comes back, and what the page asks for again is answered. */
+  async function comingBack(place: 'window' | 'network') {
     try {
       act(() => {
-        focusManager.setFocused(false);
-        focusManager.setFocused(true);
+        for (const here of [false, true]) {
+          if (place === 'window') focusManager.setFocused(here);
+          else onlineManager.setOnline(here);
+        }
       });
       await framesPass();
     } finally {
@@ -378,7 +380,25 @@ describe('the researcher’s own writing in a search', () => {
     );
   });
 
-  it('reads the tags again where the list still names one a teammate has deleted, and then offers to search without it (S42a)', async () => {
+  it('offers it at once for the only tag a search filters by, whatever the list of tags says of it (S42a)', async () => {
+    const found = refusing('/api/v1/search', [], list([item({ displayTitle: 'Telegram' })]));
+    const unread = gate();
+    // A list that still names it, one that hasn't come, one that can't be read, and a server that keeps none.
+    for (const tags of [
+      { '/api/v1/me/tags': { total: 1, items: [cuba] } },
+      { '/api/v1/me/tags': () => unread.opened },
+      { '/api/v1/me/tags': new ProblemAnswer(503, 'NOT_READY', 'Try again.') },
+      { '/api/v1/me': { ...me, userData: false } },
+    ]) {
+      server({ ...found, ...tags });
+      renderAt(`/search?keywords=treaties&userTagIds=${cuba.id}`);
+      await userEvent.click(await screen.findByRole('button', { name: 'Search Without It' }));
+      expect(await screen.findByRole('link', { name: 'Telegram' })).toBeTruthy();
+      cleanup();
+    }
+  });
+
+  it('reads the tags again where the list still names one a teammate has deleted, and then says which of several is gone (S42a)', async () => {
     let tags = [berlin, cuba];
     const reread = gate();
     const fetch = server({
@@ -392,19 +412,20 @@ describe('the researcher’s own writing in a search', () => {
     await screen.findByRole('link', { name: 'Telegram' });
     await screen.findByText('My Tags');
     tags = [berlin];
-    await act(() => router.navigate({ to: '/search', search: { keywords: 'treaties', userTagIds: [cuba.id] } }));
+    await act(() => router.navigate({ to: '/search', search: { keywords: 'treaties', userTagIds: [berlin.id, cuba.id] } }));
     expect((await screen.findByRole('alert')).textContent).toBe(
       'This search filters by a tag that has been deleted or belongs to someone else, so it finds nothing.',
     );
-    // Which tag it is isn't known until the list is read, so no way on is offered that could be wrong.
-    expect(screen.getByRole('heading', { name: 'No Results' }).parentElement?.textContent).not.toContain('without it');
+    // Which of the two it is isn't known until the list is read, so no button is there that could leave out the other.
+    expect(screen.queryByRole('button', { name: /^Search Without/ })).toBeNull();
     reread.open();
     await userEvent.click(await screen.findByRole('button', { name: 'Search Without It' }));
     expect(await screen.findByRole('link', { name: 'Telegram' })).toBeTruthy();
+    expect(router.state.matches.at(-1)?.search).toMatchObject({ userTagIds: [berlin.id] });
     expect(urls(fetch).filter((url) => url === '/api/v1/me/tags')).toHaveLength(2);
   });
 
-  it('keeps the refusal and its button as they were when the reader comes back to the window, and asks again as Search is pressed (S42a)', async () => {
+  it('keeps the refusal and its button as they were when the reader comes back to the window or a network, and asks again as Search is pressed (S42a)', async () => {
     const theirs = [berlin];
     const fetch = server({
       '/api/v1/me/tags': () => ({ total: theirs.length, items: [...theirs] }),
@@ -415,9 +436,11 @@ describe('the researcher’s own writing in a search', () => {
     without.focus();
     const asked = () => urls(fetch).filter((url) => url.startsWith('/api/v1/search?')).length;
     const before = asked();
-    await comingBack();
-    expect(asked()).toBe(before);
-    expect(document.activeElement).toBe(without);
+    for (const place of ['window', 'network'] as const) {
+      await comingBack(place);
+      expect(asked(), place).toBe(before);
+      expect(document.activeElement, place).toBe(without);
+    }
     // The tag is theirs again, as an import from another window can bring it back.
     theirs.push(cuba);
     await userEvent.type(screen.getByRole('searchbox', { name: 'Search the documents' }), '{Enter}');
@@ -425,8 +448,8 @@ describe('the researcher’s own writing in a search', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
-  it('sends the reader to the Tags filter where which tag is gone can’t be known', async () => {
-    const answers = refusing('/api/v1/search', [], list([]));
+  it('leaves out every tag where which of several is gone can’t be known, by a button that stays as the tags are read again (S42a)', async () => {
+    const answers = refusing('/api/v1/search', [berlin], list([item({ displayTitle: 'Telegram' })]));
     const again = gate();
     let reads = 0;
     const unreadable = async () => {
@@ -436,15 +459,15 @@ describe('the researcher’s own writing in a search', () => {
     };
     for (const unknowable of [{ '/api/v1/me/tags': unreadable }, { '/api/v1/me': { ...me, userData: false } }]) {
       server({ ...answers, ...unknowable });
-      renderAt(`/search?keywords=treaties&userTagIds=${cuba.id}`);
-      // It comes once the refusal has been read out, and is read out too, once.
-      const way = await screen.findByText('Clear the Tags filter to search without it.');
-      expect(way.getAttribute('role')).toBe('alert');
-      await comingBack();
-      expect(way.isConnected).toBe(true);
+      const { router } = renderAt(`/search?keywords=treaties&userTagIds=${cuba.id}&userTagIds=${berlin.id}`);
+      const without = await screen.findByRole('button', { name: 'Search Without Tags' });
+      without.focus();
+      await comingBack('window');
+      expect(document.activeElement).toBe(without);
       expect(reads).toBe(2);
-      expect(screen.queryByRole('button', { name: 'Search Without It' })).toBeNull();
-      expect(screen.getByRole('button', { name: 'Tags 1 tag, clear this filter' })).toBeTruthy();
+      await userEvent.click(without);
+      expect(await screen.findByRole('link', { name: 'Telegram' })).toBeTruthy();
+      expect(router.state.matches.at(-1)?.search).toMatchObject({ keywords: 'treaties', userTagIds: undefined });
       cleanup();
     }
   });

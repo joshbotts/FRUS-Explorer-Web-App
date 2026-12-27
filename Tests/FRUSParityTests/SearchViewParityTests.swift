@@ -173,7 +173,7 @@ import Testing
         ], file: "QueryInspectorView.swift")
         NoteViewParityTests.expect(try Self.web("search/UnknownTags.tsx"), holds: [
             "<h3>{copy.zeroResult.title}</h3> <p role=\"alert\">{copy.search.unknownTags(Math.max(1, count))}</p>",
-            "<button type=\"button\" onClick={onSearchWithout}> {copy.search.searchWithout(count)} </button>",
+            "<button type=\"button\" onClick={() => onSearchWithout(gone)}> {copy.search.searchWithout(count)} </button>",
         ], file: "UnknownTags.tsx")
         // The tags that are gone leave this run, and the search whose results it is inside, and every other filter stays.
         #expect(try Self.app("App/MacSearchViewModel.swift").contains(

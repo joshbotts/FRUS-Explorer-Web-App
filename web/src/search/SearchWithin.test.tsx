@@ -4,6 +4,7 @@
 // search by meaning; a layer recorded in the trail with its list, the list's anchor set aside and given back; a layer
 // saved as a working corpus with its list; and the Semantic matches (experimental) under a keyword search that found
 // nothing.
+import { focusManager } from '@tanstack/react-query';
 import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -11,6 +12,7 @@ import type { MeaningSearchResult, ServerStatus } from '../api/meaning';
 import type { HeldListSummary, LayeredSearchResult, MeaningFallback } from '../api/searchWithin';
 import type { SearchItem, SearchResultList } from '../api/types';
 import { heldOff, said } from '../test/access';
+import { framesPass } from '../test/held';
 import { sent } from '../test/notes';
 import { coverage, ProblemAnswer, ready, renderAt, sortChoices, stubServer } from '../test/renderRoute';
 import { checklistStore } from './checklist';
@@ -426,6 +428,7 @@ describe('search within these results', () => {
 
   describe('where the server refuses the list itself for a tag that is gone (S42a)', () => {
     const berlin = 'C0000000-0000-4000-8000-000000000001';
+    const unreadable = new ProblemAnswer(503, 'NOT_READY', 'Try again.');
     const refusal = new ProblemAnswer(404, 'TAG_NOT_FOUND', `You have no tag with the id ${berlin}.`);
     const byBerlin = `keywords=treaties&userTagIds=${berlin}`;
     /** A server whose reader has `tags()`, and which refuses each search by another. */
@@ -443,17 +446,59 @@ describe('search within these results', () => {
     }
     const gone = 'This search filters by a tag that has been deleted or belongs to someone else, so it finds nothing.';
 
-    it('keeps what was asked inside it, opened from a link, and holds it without the tag', async () => {
-      tagged(() => []);
-      const { router } = renderAt(`/search?keywords=the+Soviet+note+on+Berlin&by=meaning&within=${encodeURIComponent(byBerlin)}`);
-      const search = () => router.state.matches.at(-1)?.search as SearchState;
-      const button = await screen.findByRole('button', { name: 'Search Without It' });
-      expect(screen.getByRole('alert').textContent).toBe(gone);
-      expect(search()).toMatchObject({ keywords: 'the Soviet note on Berlin', within: byBerlin });
-      await userEvent.click(button);
+    it('keeps what was asked inside it, opened from a link, and holds it without the tag, whether or not the tags can be read', async () => {
+      // The tags as they are, tags that can't be read, and a server that keeps none.
+      for (const [userData, answers] of [[true, {}], [true, { '/api/v1/me/tags': unreadable }], [false, {}]] as const) {
+        tagged(() => [], userData, answers);
+        const { router } = renderAt(`/search?keywords=the+Soviet+note+on+Berlin&by=meaning&within=${encodeURIComponent(byBerlin)}`);
+        const search = () => router.state.matches.at(-1)?.search as SearchState;
+        const button = await screen.findByRole('button', { name: 'Search Without It' });
+        expect(screen.getByRole('alert').textContent).toBe(gone);
+        await framesPass();
+        expect(search()).toMatchObject({ keywords: 'the Soviet note on Berlin', within: byBerlin });
+        await userEvent.click(button);
+        expect(await screen.findByText('2 results · 1 ranked · 1 not ranked', { exact: false })).toBeTruthy();
+        expect(search()).toMatchObject({ keywords: 'the Soviet note on Berlin', by: 'meaning', within: 'keywords=treaties' });
+        expect(await screen.findByText('Within 2 results for “treaties”')).toBeTruthy();
+        cleanup();
+      }
+    });
+
+    it('holds it without any tag where which of several is gone can’t be known', async () => {
+      const cuba = 'C0000000-0000-4000-8000-000000000002';
+      tagged(() => [], true, { '/api/v1/me/tags': unreadable });
+      const { router } = renderAt(
+        `/search?keywords=the+Soviet+note+on+Berlin&by=meaning&userTagIds=${cuba}&within=${encodeURIComponent(byBerlin)}`,
+      );
+      await userEvent.click(await screen.findByRole('button', { name: 'Search Without Tags' }));
       expect(await screen.findByText('2 results · 1 ranked · 1 not ranked', { exact: false })).toBeTruthy();
-      expect(search()).toMatchObject({ keywords: 'the Soviet note on Berlin', by: 'meaning', within: 'keywords=treaties' });
-      expect(await screen.findByText('Within 2 results for “treaties”')).toBeTruthy();
+      expect(router.state.matches.at(-1)?.search).toMatchObject({
+        keywords: 'the Soviet note on Berlin',
+        within: 'keywords=treaties',
+        userTagIds: undefined,
+      });
+    });
+
+    it('keeps it where a session has ended behind the page, so that signing in again brings it back', async () => {
+      let tags = [{ id: berlin, name: 'Berlin' }];
+      const signedOut = new ProblemAnswer(403, 'NOT_SIGNED_IN', 'This request carries no session that is current: sign in.');
+      tagged(() => tags, true, { '/api/v1/me/tags': () => (tags.length > 0 ? { items: tags } : signedOut) });
+      const { client, router } = renderAt(`/search?keywords=the+Soviet+note+on+Berlin&by=meaning&within=${encodeURIComponent(byBerlin)}`);
+      await screen.findByText('2 results · 1 ranked · 1 not ranked', { exact: false });
+      // The server acts for no one now, who has no tags, and the reader comes back after longer than an answer is fresh.
+      tags = [];
+      try {
+        await act(async () => {
+          await client.invalidateQueries({ refetchType: 'none' });
+          focusManager.setFocused(false);
+          focusManager.setFocused(true);
+        });
+        expect(await screen.findByRole('button', { name: 'Search Without It' })).toBeTruthy();
+        await framesPass();
+        expect(router.state.matches.at(-1)?.search).toMatchObject({ keywords: 'the Soviet note on Berlin', within: byBerlin });
+      } finally {
+        focusManager.setFocused(undefined);
+      }
     });
 
     it('says so in place of rows found before the tag was deleted, as the list is held, and holds it without the tag', async () => {
@@ -484,47 +529,16 @@ describe('search within these results', () => {
       expect(router.state.matches.at(-1)?.search).toMatchObject({ keywords: 'the Soviet note on Berlin', within: byBerlin });
     });
 
-    it('asks for it again as its tag is taken off in the filters, where the tag is back', async () => {
+    it('asks for its rows again too with nothing typed, where its tag is back', async () => {
       let tags: { id: string; name: string }[] = [];
       tagged(() => tags);
-      const { router } = renderAt(
-        `/search?keywords=the+Soviet+note+on+Berlin&by=meaning&userTagIds=${berlin}&within=${encodeURIComponent(byBerlin)}`,
-      );
+      renderAt(`/search?by=meaning&within=${encodeURIComponent(byBerlin)}`);
       await screen.findByRole('button', { name: 'Search Without It' });
       tags = [{ id: berlin, name: 'Berlin' }];
-      await userEvent.click(screen.getByRole('button', { name: 'Tags Unknown tag, clear this filter' }));
-      expect(await screen.findByText('2 results · 1 ranked · 1 not ranked', { exact: false })).toBeTruthy();
-      expect(router.state.matches.at(-1)?.search).toMatchObject({ within: byBerlin, userTagIds: undefined });
-    });
-
-    it('lets go of it where the tags can’t be read, or only as they were, so that its tag can be taken off in the filters', async () => {
-      const unreadable = new ProblemAnswer(503, 'NOT_READY', 'Try again.');
-      for (const before of [undefined, { items: [{ id: berlin, name: 'Berlin' }] }]) {
-        tagged(() => [], true, { '/api/v1/me/tags': unreadable });
-        const { client, router } = renderAt('/search');
-        if (before) client.setQueryData(['tags'], before);
-        await act(() =>
-          router.navigate({
-            to: '/search',
-            search: { keywords: 'the Soviet note on Berlin', by: 'meaning', userTagIds: [berlin], within: byBerlin },
-          }),
-        );
-        expect(await screen.findByText('Clear the Tags filter to search without it.')).toBeTruthy();
-        await waitFor(() =>
-          expect(router.state.matches.at(-1)?.search).toMatchObject({ keywords: 'treaties', userTagIds: [berlin], within: undefined }),
-        );
-        await userEvent.click(screen.getByRole('button', { name: `Tags ${before ? 'Berlin' : '1 tag'}, clear this filter` }));
-        expect(await screen.findByRole('link', { name: 'Telegram From the Embassy' })).toBeTruthy();
-        expect(screen.queryByRole('alert')).toBeNull();
-        cleanup();
-      }
-    });
-
-    it('lets go of it on a server that keeps no tags, which has no button to give', async () => {
-      tagged(() => [], false);
-      const { router } = renderAt(`/search?keywords=the+Soviet+note+on+Berlin&by=meaning&within=${encodeURIComponent(byBerlin)}`);
-      await waitFor(() => expect(router.state.matches.at(-1)?.search).toMatchObject({ keywords: 'treaties', within: undefined }));
-      expect(screen.queryByRole('button', { name: 'Search Without It' })).toBeNull();
+      await userEvent.type(screen.getByRole('searchbox', { name: 'Search the documents' }), '{Enter}');
+      expect(await screen.findByRole('link', { name: 'Telegram From the Embassy' })).toBeTruthy();
+      expect(await screen.findByText('Within 2 results for “treaties”')).toBeTruthy();
+      expect(screen.queryByRole('alert')).toBeNull();
     });
   });
 
