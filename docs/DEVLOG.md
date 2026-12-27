@@ -16,7 +16,82 @@ Not started: `PLAN.md`'s row S42e. The session that does it replaces this line, 
 
 ## Session 42d: Volume Connections
 
-Not started: `PLAN.md`'s row S42d. The session that does it replaces this line, keeping the heading (PLAN, How sessions run beside each other).
+27 December 2026 · branch `claude/s42d-volume-connections-4094ee` · [#244](https://github.com/joshbotts/FRUS-Explorer-Web-App/pull/244) · upstream `c43039b7`, unchanged
+
+Phase 6's row S42d, started ahead of its wave by the owner's "Start S42d" of that day, beside S39c and the fix to what a sign-out leaves at a shared browser. There is no upstream pull request, no pin move and no migration.
+
+**What a reader gets:**
+- **Volume Connections,** a volume's graph, at `/graph/{volumeId}`: the volumes it cites and those that cite it, around it, each joined to it by a line for each direction, thicker for more references. A panel shows the volume pointed at or chosen, with its references each way, *Explore connections*, which draws that volume's own graph, and *View Volume*. *Back* returns along the volumes explored. A table under the graph gives each volume with both counts.
+- **A graph page that belongs to no document,** *Cross-Reference Graph*, at `/graph`. A reader picks a volume from those this server has indexed, and then its connections or one of its documents. Each document opens its own graph.
+- **A document's graph names the document** in its heading and in the browser's tab, *Cross-References (1961-63 v5 · Doc 10)*. Every such tab was called *Cross-References*.
+- **A document's graph names volumes as a reader knows them.** For a document this server doesn't hold it gave its volume's file, `frus1961-63v05/d134`, as the app's does ([FRUS-Explorer#2384](https://github.com/joshbotts/FRUS-Explorer/issues/2384)). It is now *FRUS, 1961–1963, vol. V, Doc. 134*, in the list, the details and what a screen reader says.
+
+Anyone who may read the volumes sees all of it, a viewer of a team as an editor does. It reads no one's words and saves nothing.
+
+**How it's made:**
+- **The route** is `GET /api/v1/volumes/{v}/connections` (`Sources/FRUSLightAPI/VolumeConnections.swift`), over the kit's `CrossReferenceStore.volumeEgoGraph(forVolumeId:)`. It answers with the volume and each one linked to it, most references first, with the kit's two counts. For each it gives the name, the lines of its label, the title, and whether this server has indexed it. It has its line in the census, as a route that reads the corpus and that anyone may ask.
+- **The canvas is the network of people's,** as the app says its own is. What the two share came out of `NetworkCanvas.tsx` into `SettledNetwork.tsx` (the drawing) and `NetworkList.tsx` (the list box the keyboard has over it), and `networkLayout` calls `settledLayout`, which takes any network. Person Analytics' network is drawn as it was.
+- **The labels** go by the kit's rule for which are drawn and where, `GraphNodeLabels.place`, written again in the browser (`labelPlacement.ts`), since only the browser knows how wide its font sets a name. A test holds it to the kit's source.
+- **Names:** a volume's is the kit's, and a document's in the title follows the app's `MacDocumentTitle`. `GraphNames`, in the same file as the route, gives both.
+
+**The choices the plan left to the row:**
+- **The page opens from the header's Analytics menu,** as *Cross-Reference Graph*, right after Cross-Reference Analytics. That is the app's name for it in the Window menu, and the Analytics menu is the header's one list of tools that belong to no document. Someone who has just read how the volumes cite each other finds it next. It moves Archival Analytics, and each item after it, down one place.
+- **A volume's page in Browse has *Volume Connections*** once this server has indexed the volume, as the app's button there works only then.
+- **The two steps are two addresses.** `/graph` picks the volume, and `/graph/{volumeId}` has its connections, with its documents beside them (`?show=documents`), so each can be linked to and the browser's own Back works between them.
+- **The trail is in the address,** so *Back* survives a reload and *Explore connections* is a link, which a reader can open in a new tab. *Explore connections* keeps the last 50.
+- **A volume this server hasn't indexed** is named from the catalogue and said not to be indexed. Its references can't have been counted, so the table says *Not indexed* where the other volumes have a number, and its own graph says that it shows only what cites it. It has *Explore connections* and *View Volume*, which work, and no list of documents, which would be empty.
+- **A volume the catalogue doesn't list** has neither, since the server would refuse both. The panel says so. In the full index 57 of the volumes cited are such. Six are microfiche supplements, one of which the fixtures cite, `frus1961-63v13-15mSupp`, and the rest are of 1977 and later.
+- **The picker can be narrowed** by title or volume number, as Browse's list can, where the app's can't. Under each title is the volume's id, as in both, since the volume for 1877 and its appendix have one title.
+- **With a pointer, a click beside the discs closes the panel,** as on the Mac. On a touch screen a tap there does nothing, as on an iPhone.
+
+**Where it departs from the app.** The hand-over has the first four as findings for the app, and none is filed:
+- **Orange for the volumes cited, where the app has green.** Blue and orange are what a document's graph has for the same two directions, and each kind of color blindness tells them apart. Blue and green are too near for someone with tritanopia. In grey, blue and orange are one: the panel, the keyboard's list and the table give the direction in words. A volume linked both ways is half of each, where the app's indigo is close to its blue. The one at the centre has the color of the text, so that it isn't taken for either.
+- **Discs are moved off each other.** The app's layout pushes a graph of more than about forty volumes into its corners, where discs pile up. Of the 97 volumes that 1907, pt. 2 is linked to, 79 lay under another. A pass of the web's own (`apart`, in `volumeGraphRules.ts`) moves apart each two closer than two points. Over every volume of the full index, on a desktop's canvas of 636 by 538 points, 1,638 discs were more than half hidden before it and none are after. A graph whose discs all keep that gap keeps the app's places. **On a small phone some still overlap:** in a window of 375 by 667 points, 35 volumes' graphs have some, and 31 discs are more than half hidden. The keyboard's list and the table have every volume.
+- **The two lines to a volume linked both ways bow apart.** One drawn over the other hid it.
+- **A volume the catalogue doesn't list goes by the kit's short form,** *1977-80 v5*, where the app gives its file's name.
+- **With no volume chosen, the one pointed at stays while the pointer goes to the panel,** so that a reader can follow it to *Explore connections*. The app's goes as the pointer leaves the disc. A volume chosen comes back then, here as there. While the keyboard is in the panel, the pointer changes nothing there.
+
+**Shown by tests:**
+- **PLAN's gate,** the graph itself: `VolumeConnectionParityTests` asks the route for each fixture volume, and for each volume those cite. It holds the volumes and the counts each way to the kit's own answer over the same index, and their order to the app's rule. It also has the three fixture volumes' counts written out, 22 volumes in all, so that neither side passes for being empty.
+- **PLAN's gate,** the page: `web/e2e/volume-graph.spec.ts`, with no axe violations. On the smoke test's Standalone server, each fixture volume's table has the kit's counts and its list box reads the same ones by keyboard. The synthetic export has no reference from one volume to another, so the graph walked at the root and under a path is an answer the test itself supplies. The menu, the picker, the documents and the graph with no volume in it are the server's own there. Both graph specs pass in Firefox and WebKit too, which CI doesn't run.
+- **What is mirrored,** held to its source: the 20 words, and 54 lines of the app's view, of its window and of the kit's rule for labels, each beside the web's. Each of the catalogue's 553 volumes has a label of its own, on one line or, for 33, on two, none longer than the app allows.
+- **No volume goes by its file's name** in a document's graph: every node of every graph the parity test asks for, in each of the words a reader meets.
+- **By breaking it.** A test notices each of 23 breaks of the server's half and 82 of the browser's, put in one at a time, and the same runs pass with none. Two of the browser's are in the canvas's own events, which only a real browser has. Those that went unnoticed at first have a test of their own since.
+
+**How quick it is,** on a server of this branch's image over the full index, 553 volumes and 2.9 GB, on the owner's Mac. The route, asked for every volume in turn, answers in 23 ms at the median and 35 ms at most. From opening its page, 1907, pt. 2's graph is drawn in half a second. The 553 volumes to pick from are listed in a quarter of a second, and so are the 1,999 documents of 1915.
+
+**Looked at,** in Chromium, over the full index's answers, at desktop and phone width: the picker, the longest list of documents, and the graphs of 97, 40, 39, 33, 27, 24 and one volume. Two of the graphs were in dark, and some had the panel open.
+
+**The cold review,** by a fresh subagent given the diff, the brief and none of the session's reasoning, gave thirteen findings. Nine are mended here, one was this entry's own claim about phones, and three are below.
+- **The one that mattered:** with a volume chosen, any disc the pointer crossed on its way to the panel took the panel over, and *Explore connections* opened that one. On 1907, pt. 2's graph it happened for 15 of 17 tried. The app has the chosen volume back as the pointer leaves the disc, and so has the web now. The panel was also a live region, which changed with each volume crossed. A screen reader is told of the volume chosen, and of its going, and of nothing else.
+- **The others mended:**
+  - A failed second reading of the volumes emptied the picker.
+  - While the server opened its index, the picker said that it had indexed none.
+  - The panel stayed open at a click beside the discs.
+  - *Back* was missing where the next graph didn't load, and lost a side-loaded volume.
+  - Two volumes of one title read the same.
+  - Two failed lists were headed as a graph.
+- **Its reading of the claims** in this entry and in the hand-over against the code found thirteen that were wrong or too wide. They are put right.
+
+**The second look,** by the same reviewer at those mends alone, found them right but for one gap. As the index came, the picker said that none was indexed until its list was read again, and went on saying so if that failed. It is mended. So is a fault from before the mends that the reviewer met. With the keyboard in the panel, a pointer that came to rest on another disc changed the link under the focus, or took it away. Each has a test, which a break of it fails. No one has read these last two cold.
+
+**Known, and left:**
+- A document's graph opened from the picker has *← Back to* the document, as every document's graph has. It opens the reader, where the person may not have been. The browser's own Back returns to the list.
+- Seven documents of the full index have an empty heading, and two of those are cited or cite. Such a one's row in a document's graph is its number alone.
+- Offline, *Loading connections…* stays until the network is back, as on other pages.
+- A pointer flicked from a disc off the canvas and straight back onto it isn't shown that volume until it leaves the disc. Cytoscape.js sends nothing for it. A click there still chooses the volume.
+
+**Runs,** on this Mac, behind the lock the sessions share, on this branch merged with `main` at `8321cf2f`, which has S39c:
+- **Swift:** all 21 targets with PostgreSQL, 7,422 tests, where S39c had 7,412: FRUSCoreKitTests 4,311, FRUSLightServerTests 685 in 94 suites, FRUSParityTests 549 in 103, SourceNoteKitTests 480, FRUSLightCoreTests 376 in 56 and FTS5StoreTests 223 among them. The ten more are this row's. The second look's mends came after it, in the browser app alone, and the suites that read what they changed passed again.
+- **The browser app:** the typecheck, the linter and the build, and 1,763 unit tests in 151 files.
+- **The image:** every stage of `scripts/compose-smoke --e2e` on `frus-teams:s42d`, with check 8 from `frus-teams:s42d-parity`, passing in one run on the branch's last commit of code. The browser suite has 279 passed and 20 skipped at the root, and 155 and 144 under the path through nginx. The teams' specs have 197 passed at the root and 113 under the path, the walks being at the root alone. S39c's walk as a viewer presses what there is on the three pages here, and the server refuses none of it. The accounts, the sign-in through the proxy and check 14 pass too.
+
+**For the rows that follow:**
+- **S42b:** a volume's graph has no *On the Map*, and the app's has none. `GraphNames.volume` gives a volume's name where the catalogue may not list it.
+- **S42e:** the graph pages owe no ⓘ panel. The app's one, *About this graph* on a document's graph, the web has had since S23e, and the app has none on a volume's graph or on the picker.
+- **The last S42 row** has what SPEC and INSTALL need in the hand-over (`s42d-handover.md` in the shared notes folder).
+
+**Next task:** S42b, once this has merged, on the owner's word of 27 December. S39b is at work beside it, begun early on the shared-browser fix's branch ([#243](https://github.com/joshbotts/FRUS-Explorer-Web-App/pull/243)), and S40c follows the fix to a screen's saver.
 
 ## Session 38a, follow-up: a search for a person stays theirs
 

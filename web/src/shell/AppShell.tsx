@@ -226,7 +226,7 @@ export function AppShell() {
    * Opens a tool from the header's Analytics menu. The menu hands the focus back to its button as it closes, and a new
    * screen takes the focus at its heading only from the page itself, so the button lets it go first.
    */
-  function openTool(to: '/analytics/corpus' | '/analytics/people' | '/analytics/cross-references' | '/analytics/archives' | '/analytics/semantic' | '/about' | '/chronology' | '/cloud') {
+  function openTool(to: '/analytics/corpus' | '/analytics/people' | '/analytics/cross-references' | '/graph' | '/analytics/archives' | '/analytics/semantic' | '/about' | '/chronology' | '/cloud') {
     // On the tool's own page no new screen comes, so the button keeps the focus.
     const leaving = !router.state.location.pathname.endsWith(to);
     if (leaving && document.activeElement instanceof HTMLElement) document.activeElement.blur();
@@ -277,6 +277,9 @@ export function AppShell() {
               { kind: 'item', label: copy.app.corpusAnalytics, onSelect: () => openTool('/analytics/corpus') },
               { kind: 'item', label: copy.app.personAnalytics, onSelect: () => openTool('/analytics/people') },
               { kind: 'item', label: copy.app.crossReferenceAnalytics, onSelect: () => openTool('/analytics/cross-references') },
+              // From S42d, the graph with no document, which the app's Window menu opens: here beside the analytics of the
+              // same references, in the header's one list of the tools that belong to no document.
+              { kind: 'item', label: copy.app.crossReferenceGraph, onSelect: () => openTool('/graph') },
               { kind: 'item', label: copy.app.archivalAnalytics, onSelect: () => openTool('/analytics/archives') },
               // From S28b, the map after Archival Analytics, as the Mac's menu has it; since S34d Series Maps.
               { kind: 'item', label: copy.app.seriesMaps, onSelect: () => openTool('/analytics/semantic') },

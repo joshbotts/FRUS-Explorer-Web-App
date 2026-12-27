@@ -75,6 +75,8 @@ export const copy = {
     /** From S24g, the menu's second and third. */
     personAnalytics: 'Person Analytics',
     crossReferenceAnalytics: 'Cross-Reference Analytics',
+    /** From S42d, the app's Cross-Reference Graph window, which its Window menu opens, after the analytics of the same references. */
+    crossReferenceGraph: 'Cross-Reference Graph',
     /** From S24i, the Mac's menu's last, after Chronology, opening on the whole corpus. */
     wordCloud: 'Word Cloud',
     /** From S24h, the menu's fourth, and About the Series after Chronology, as the web has no Research Guide. */
@@ -1931,6 +1933,8 @@ export const copy = {
    */
   graph: {
     title: 'Cross-References',
+    /** The title with the document it is of, as the app titles a document's window, "1961-63 v5 · Doc 10" (S42d). */
+    titleOf: (document: string) => `Cross-References (${document})`,
     tile: 'Graph',
     tileHelp: 'Show this document’s cross-reference graph',
     back: (title: string) => `Back to ${title}`,
@@ -2036,6 +2040,61 @@ export const copy = {
         'A reference can point to a document in a volume this server does not hold. The graph still shows it, because the connection was recorded when the citing volume was indexed. Those nodes have a dashed border.\n\nUsing bundled series-wide cross-reference data, the graph displays documents that cite this one even when this server does not hold their volumes. They carry a dashed border and appear without titles or footnote text; an orange banner at the top of the graph counts them. The 2nd- and 3rd-degree neighbors come only from volumes this server holds.',
       ],
     ] as [string, string][],
+  },
+
+  /**
+   * A volume's graph and the page that opens one with no document (PLAN's S42d), in the words the app's 1.1.1 gave its
+   * `VolumeConnectionGraphView` and its Cross-Reference Graph window's picker (`CrossReferenceGraphWindowView`). For the
+   * volumes a reader has indexed there, the web says those this server has. The web's own: the page's names with the
+   * volume's, the way back, the legend, the keyboard's words, the table, and what is said of a volume that isn't indexed or
+   * that the catalog doesn't list.
+   */
+  volumeGraph: {
+    title: 'Cross-Reference Graph',
+    selectVolume: 'Select a Volume',
+    noVolumes: 'No Indexed Volumes',
+    noVolumesDetail: 'A graph is drawn from the volumes this server has indexed, and it hasn’t indexed any yet.',
+    noMatches: 'No indexed volume’s title or number matches this search.',
+    volumesError: 'The Volumes Didn’t Load',
+    another: 'Choose another volume',
+    titleOf: (page: string, volume: string) => `${page} (${volume})`,
+    pages: 'Graphs of this volume',
+    connections: 'Volume Connections',
+    connectionsDetail: 'The volumes this one cites, and the volumes this server has indexed that cite it.',
+    documents: 'Browse Documents',
+    documentsDetail: 'Choose a document to see what it cites and what cites it.',
+    noDocuments: 'No Documents',
+    noDocumentsDetail: 'No documents were found for this volume in the index.',
+    documentsError: 'The Documents Didn’t Load',
+    preparing: 'Preparing your index…',
+    loading: 'Loading connections…',
+    empty: 'No Cross-Volume References',
+    emptyDetail: 'This volume cites no other volume, and no volume this server has indexed cites it.',
+    emptyNotIndexed: 'This server hasn’t indexed this volume, and no volume it has indexed cites it.',
+    notIndexed: 'This server hasn’t indexed this volume, so its graph shows only the volumes that cite it.',
+    referencesTo: (count: number, volume: string) => `${count.toLocaleString('en-US')} ${count === 1 ? 'reference' : 'references'} to ${volume}`,
+    referencesFrom: (count: number, volume: string) => `${count.toLocaleString('en-US')} ${count === 1 ? 'reference' : 'references'} from ${volume}`,
+    /** The volume at the centre, where a row or the keyboard counts references to it and from it. */
+    thisVolume: 'this volume',
+    panelEmpty: 'Select a volume to see how often it and this one cite each other.',
+    partnerNotIndexed: 'This server hasn’t indexed this volume, so any references it makes aren’t counted here.',
+    partnerNotListed: 'This server’s catalog doesn’t list this volume, so you can’t open it here.',
+    explore: 'Explore connections',
+    exploreHelp: 'Recenter the graph on this volume to explore its own cross-volume references',
+    back: 'Back',
+    backHelp: 'Return to the previous volume in the navigation history',
+    resetView: 'Reset View',
+    legendInbound: 'Cites this volume',
+    legendOutbound: 'Cited by this volume',
+    legendBoth: 'Cites and is cited by this volume',
+    legendWidth: 'Thicker line = more references',
+    canvas: (volume: string) => `Volumes connected to ${volume}`,
+    canvasHelp: 'Use the arrow keys to move between the volumes, Home and End to reach the first and the last, Enter or Space to show the one reached, and Escape to close it.',
+    table: (count: number) => `Connected volumes (${count.toLocaleString('en-US')})`,
+    columns: ['Volume', 'References to this volume', 'References from this volume'],
+    /** In the first of those counts, of a volume whose references this server can't count. */
+    rowNotIndexed: 'Not indexed',
+    rowNotListed: 'Not in this server’s catalog',
   },
 
   // ─── Research ─────────────────────────────────────────────────────────────

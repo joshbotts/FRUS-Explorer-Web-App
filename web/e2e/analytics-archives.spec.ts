@@ -45,7 +45,7 @@ test('changes the era and the unit by keyboard and reads the ranking, then walks
   await page.goto('search');
   await forget(page);
   try {
-    await openFromMenu(page, 'Archival Analytics', 3);
+    await openFromMenu(page, 'Archival Analytics', 4);
     await expect(page).toHaveURL(/analytics\/archives$/);
     await expect(page.getByRole('heading', { level: 1, name: 'Archival Analytics' })).toBeFocused();
     await expect(page.getByRole('heading', { level: 2, name: 'Top collections by era' })).toBeVisible();

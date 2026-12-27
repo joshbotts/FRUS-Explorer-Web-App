@@ -3,7 +3,7 @@
 // (Title, Published, Era, Length) are its own code, and wait for an upstream move into the kit.
 import { useQuery } from '@tanstack/react-query';
 import { getRouteApi, Link } from '@tanstack/react-router';
-import { useId, useState } from 'react';
+import { useId } from 'react';
 import { ApiError } from '../api/client';
 import { volumesQuery } from '../api/endpoints';
 import type { Volume } from '../api/types';
@@ -11,6 +11,7 @@ import { copy } from '../copy';
 import { Badge } from '../shell/Badge';
 import { useDocumentTitle } from '../shell/useDocumentTitle';
 import { BrowseAxes } from './BrowseAxes';
+import { useFilterText } from './filterText';
 
 const route = getRouteApi('/browse');
 
@@ -22,7 +23,8 @@ export interface CatalogueSearch {
   indexed?: true;
 }
 
-function single(value: unknown): string | undefined {
+/** A field's text, the first where it is given twice. */
+export function single(value: unknown): string | undefined {
   if (typeof value === 'string') return value;
   if (Array.isArray(value) && typeof value[0] === 'string') return value[0];
   return undefined;
@@ -66,29 +68,10 @@ export function CatalogueScreen() {
   useDocumentTitle(copy.browse.title);
   const filterId = useId();
 
-  // The filter's text is kept here as it is typed, and copied into the URL in place of the last
-  // copy, so a narrowed catalogue survives going to a volume and back, and can be bookmarked,
-  // without a history entry per keystroke. The URL catches up a moment after each keystroke, so the
-  // values written and not yet seen are remembered: when the URL shows one of them, it is the
-  // screen's own; when it shows anything else, as after the header's Browse link or Back, the box
-  // takes it.
-  const [text, setText] = useState(search.q ?? '');
-  const [seen, setSeen] = useState(search.q);
-  const [pending, setPending] = useState<(string | undefined)[]>([]);
-  if (search.q !== seen) {
-    setSeen(search.q);
-    const own = pending.indexOf(search.q);
-    if (own >= 0) {
-      setPending(pending.slice(own + 1));
-    } else {
-      setPending([]);
-      setText(search.q ?? '');
-    }
-  }
-
   function update(changes: Partial<CatalogueSearch>) {
     void navigate({ search: (previous: CatalogueSearch) => ({ ...previous, ...changes }), replace: true });
   }
+  const [text, setText] = useFilterText(search.q, (q) => update({ q }));
 
   const items = volumes.data?.items ?? [];
   const subseries = [...new Set(items.map((volume) => volume.subseries))];
@@ -107,12 +90,7 @@ export function CatalogueScreen() {
           id={filterId}
           type="search"
           value={text}
-          onChange={(event) => {
-            const q = event.target.value || undefined;
-            setText(event.target.value);
-            if (q !== search.q) setPending((written) => [...written, q]);
-            update({ q });
-          }}
+          onChange={(event) => setText(event.target.value)}
           spellCheck={false}
           autoCapitalize="off"
           autoComplete="off"

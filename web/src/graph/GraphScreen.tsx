@@ -145,7 +145,9 @@ export function GraphScreen() {
   const data = graph.data ?? (lastGood?.centralKey === key ? lastGood : undefined);
   const title = anchor.data ? plainTitle(anchor.data.document.displayTitle ?? documentId) : documentId;
   useAnswerSaid(JSON.stringify([key, search.degree, search.layout, search.from, search.to]), graph.data && !graph.isPlaceholderData ? copy.said.graphUpdated : undefined);
-  useDocumentTitle(copy.graph.title);
+  // The document's number beside the title, as the app titles its window, in the tab too, where every graph's was the same (S42d).
+  const heading = data ? copy.graph.titleOf(data.subtitle) : copy.graph.title;
+  useDocumentTitle(heading);
   useHeadingReady(!graph.isPending);
 
   const [selection, setSelection] = useState<Selection>(undefined);
@@ -384,7 +386,7 @@ export function GraphScreen() {
         </Link>
       </p>
       <h1 tabIndex={-1} data-loading={graph.isPending ? 'true' : undefined}>
-        {copy.graph.title}
+        {heading}
       </h1>
       {data?.hasUndownloadedSources && (
         <p className="graph-banner">{undownloadedBanner(data.undownloadedCitingCount, data.undownloadedCitingVolumeIds.length)}</p>
@@ -888,7 +890,7 @@ function Details({
         {close}
       </div>
       {node.dateline && <p className="graph-dateline">{node.dateline}</p>}
-      {node.header !== undefined && node.volumeId && <p className="graph-volume">{node.volumeId}</p>}
+      {namesItsVolume(node) || (node.volumeName && <p className="graph-volume">{node.volumeName}</p>)}
       {terminatesWalk(node) && <p className="graph-dateline">{node.kind === 'unit' ? copy.graph.unprinted : copy.graph.centralFile}</p>}
       {/* An archival unit opens its collection's record (PLAN's S22d), as the app's tap opens its sheet. */}
       {node.kind === 'unit' && node.collectionId && (
@@ -952,6 +954,9 @@ function Details({
     </section>
   );
 }
+
+/** Whether a node's own title says which volume it is in: a page's, a group's, and that of a document with no head here. */
+const namesItsVolume = (node: GraphNode) => node.header === undefined || node.isPageNode;
 
 /** The name of the way to a row's document: by its number and its title, since many documents share a title (S36c). */
 function openName(node: GraphNode): string {
@@ -1036,7 +1041,7 @@ function ReferenceList({
                     </span>
                     <span className="graph-row-meta">
                       {node.dateLabel && <span>{node.dateLabel}</span>}
-                      {node.volumeId && <span>{node.volumeId}</span>}
+                      {namesItsVolume(node) || (node.volumeName && <span>{node.volumeName}</span>)}
                       {edge && edge.referenceCount > 1 && <span>{copy.graph.referenceCount(edge.referenceCount)}</span>}
                       {!node.isDownloaded && <span>{copy.graph.notServed}</span>}
                     </span>

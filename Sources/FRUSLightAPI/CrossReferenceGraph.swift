@@ -42,6 +42,8 @@ public struct DocumentGraph: Codable, Equatable, Sendable, ResponseEncodable {
     public var documentId: String
     /// The central node's key, `volumeId/documentId`.
     public var centralKey: String
+    /// The document as the page's title names it beside *Cross-References*, "1961-63 v5 · Doc 10" (PLAN's S42d).
+    public var subtitle: String
     /// The hops the reader chose, or nil while they have chosen none.
     public var chosenDegree: Int?
     /// The hops the graph was loaded at: the reader's choice, else one, or two when a sparse graph was widened.
@@ -95,8 +97,10 @@ public struct DocumentGraph: Codable, Equatable, Sendable, ResponseEncodable {
         public var dateLabel: String?
         /// Its date as the timeline places it (`buildDateValues`): seconds since 2001, or nil.
         public var dateValue: Double?
-        /// Its volume: the document's, the cluster's, or nil for an archival node.
+        /// Its volume: the document's, the cluster's, or nil for an archival node; and the volume's name, "FRUS, 1961–1963,
+        /// vol. V", which the page shows in place of its file's (FRUS-Explorer#2384; PLAN's S42d).
         public var volumeId: String?
+        public var volumeName: String?
         /// The document or page it stands for, or nil for a cluster or an archival node.
         public var documentId: String?
         /// Whether it is a page of a volume rather than a document (`isPageNode`), which opens nothing.
@@ -255,7 +259,11 @@ enum CrossReferenceGraphRoutes {
             // The stack is held until the graph is built, so that a job waits for it before it writes (PLAN's S21d).
             let graph = try await graph(volumeId: volumeId, documentId: documentId, request: asked, store: served.crossReferences,
                                         pipeline: served.pipeline, downloaded: served.indexedVolumeIds, authority: authority,
-                                        volumeName: { volumeName(of: $0, resources: resources) })
+                                        volumeName: { GraphNames.volume($0, resources: resources) },
+                                        subtitle: { number in
+                                            GraphNames.document(volumeId: volumeId, documentId: documentId, number: number,
+                                                                resources: resources)
+                                        })
             withExtendedLifetime(served) {}
             return graph
         }
@@ -312,12 +320,6 @@ enum CrossReferenceGraphRoutes {
         }
     }
 
-    /// A volume as the reader names one, "FRUS, 1969–1976, vol. I", in the clusters' words and in the name both saves give
-    /// the central document, or nil where the catalogue doesn't list it (the view model's `volumeName(of:)`).
-    static func volumeName(of volumeId: String, resources: ServerResources) -> String? {
-        resources.volume(volumeId).map { ReaderCopy.volumeName(volumeId, entry: $0) }
-    }
-
     // MARK: Saving the graph (PLAN's S34c)
 
     /// The capture the graph's saves take, of the document a route names and the graph its query asks for, over the
@@ -341,7 +343,7 @@ enum CrossReferenceGraphRoutes {
         guard let saved = try await capture(volumeId: document.volumeId, documentId: document.documentId, request: asked,
                                             store: served.crossReferences, pipeline: served.pipeline,
                                             downloaded: served.indexedVolumeIds, authority: authority,
-                                            volumeName: { volumeName(of: $0, resources: resources) }) else {
+                                            volumeName: { GraphNames.volume($0, resources: resources) }) else {
             throw APIProblem(.badRequest, code: "NOTHING_TO_CAPTURE", detail: "The graph holds no document to save.")
         }
         return (saved.capture.documentCount > 0 ? saved : nil, served)
@@ -441,10 +443,10 @@ enum CrossReferenceGraphRoutes {
 
     /// The graph of one document, as the app's view model loads, builds and lays it out, over the served index's
     /// cross-reference store and pipeline, the volumes it serves standing for the downloaded ones and each named by
-    /// `volumeName`.
+    /// `volumeName`; and the document as its page's title names it, by the number the index stores for it (`subtitle`).
     static func graph(volumeId: String, documentId: String, request: GraphRequest, store: CrossReferenceStore,
                       pipeline: IndexingPipeline, downloaded: Set<String>, authority: CollectionAuthorityIndex?,
-                      volumeName: (String) -> String?) async throws -> DocumentGraph {
+                      volumeName: (String) -> String?, subtitle: (String?) -> String) async throws -> DocumentGraph {
         let centralKey = "\(volumeId)/\(documentId)"
         let (loaded, widened) = try await loadGraph(volumeId: volumeId, documentId: documentId, request: request,
                                                     store: store, downloaded: downloaded)
@@ -474,13 +476,14 @@ enum CrossReferenceGraphRoutes {
 
         func encoded(_ node: DisplayNode) -> DocumentGraph.Node {
             Self.node(node, dateLabel: dateLabels[node.id], dateValue: dateValues[node.id],
-                      connectionCount: counts[node.id], metadata: loaded.nodeMetadata[node.id])
+                      connectionCount: counts[node.id], metadata: loaded.nodeMetadata[node.id], volumeName: volumeName)
         }
         func section(_ belongs: (DisplayNode) -> Bool) -> [String] {
             nodes.filter { !$0.isCentral && belongs($0) }.sorted(by: CrossReferenceGraphDisplay.precedesInReferenceList).map(\.id)
         }
         return DocumentGraph(
             volumeId: volumeId, documentId: documentId, centralKey: centralKey,
+            subtitle: subtitle(loaded.nodeMetadata[centralKey]?.documentNumber),
             chosenDegree: request.chosenDegree, degree: loaded.fetchedDegree, widened: widened,
             chosenLayout: request.chosenLayout?.rawValue,
             layout: timeline == nil ? GraphLayoutMode.network.rawValue : GraphLayoutMode.timeline.rawValue,
@@ -610,20 +613,25 @@ enum CrossReferenceGraphRoutes {
     }
 
     static func node(_ node: DisplayNode, dateLabel: String?, dateValue: TimeInterval?, connectionCount: Int?,
-                     metadata: CrossReferenceNodeMetadata?) -> DocumentGraph.Node {
+                     metadata: CrossReferenceNodeMetadata?, volumeName: (String) -> String? = { _ in nil }) -> DocumentGraph.Node {
         // The reference list's row (`ReferenceListPanel.rowContent`, #1391), so that a head printing its own
         // number does not read "256. 256. …".
         let row = DocumentHeaderDisplay.numberedRow(header: node.metadata?.header ?? node.id, number: node.metadata?.documentNumber)
+        // The kit's best-effort volume reads a key's first part, which an archival node's and a date
+        // cluster's name no volume.
+        let volumeId = node.terminatesWalk || node.isDateCluster ? nil : node.volumeId
+        let volume = volumeId.flatMap(volumeName)
+        let header = node.metadata?.header
+        // Where the kit's words hold the name of the volume's file, the volume's own.
+        let named = volume.flatMap { nameByVolume(node, volume: $0) }
         var encoded = DocumentGraph.Node(
             id: node.id, kind: kindName(node.kind), degree: node.degree, isDownloaded: node.isDownloaded,
-            label: node.accessibilityLabel, title: labelText(for: node), rowTitle: row.title, rowNumber: row.number,
-            dateLabel: dateLabel, dateValue: dateValue,
-            // The kit's best-effort volume reads a key's first part, which an archival node's and a date
-            // cluster's name no volume.
-            volumeId: node.terminatesWalk || node.isDateCluster ? nil : node.volumeId,
+            label: named.map { node.accessibilityLabel.replacingOccurrences(of: header ?? node.id, with: $0) } ?? node.accessibilityLabel,
+            title: labelText(for: node), rowTitle: named ?? row.title, rowNumber: row.number,
+            dateLabel: dateLabel, dateValue: dateValue, volumeId: volumeId, volumeName: volume,
             documentId: node.documentId, isPageNode: node.isPageNode,
             opens: node.isDownloaded && opensEntry(metadata),
-            header: node.metadata?.header, dateline: node.metadata?.dateline, documentNumber: node.metadata?.documentNumber,
+            header: header.map { named ?? $0 }, dateline: node.metadata?.dateline, documentNumber: node.metadata?.documentNumber,
             citedPage: node.metadata?.citedPage, dating: node.metadata?.dating.map(datingName),
             connectionCount: connectionCount)
         switch node.kind {
@@ -643,6 +651,22 @@ enum CrossReferenceGraphRoutes {
             break
         }
         return encoded
+    }
+
+    /// What a document or a page is called where the kit has the name of its volume's file for it: "FRUS, 1961–1963, vol. V,
+    /// Doc. 10", as the graph's saves name a document, for one with no head to show, as those of a volume this server doesn't
+    /// hold are; "…, p. III" for such a page; and a page's own title, "1977-80 v5, p. 531", with the volume named in it, where
+    /// the catalogue doesn't list the volume (PLAN's S42d). Nil for any other node, whose words name no file.
+    static func nameByVolume(_ node: DisplayNode, volume: String) -> String? {
+        guard let volumeId = node.volumeId, let documentId = node.documentId else { return nil }
+        if let header = node.metadata?.header {
+            guard node.metadata?.citedPage != nil, header.hasPrefix(volumeId) else { return nil }
+            return volume + header.dropFirst(volumeId.count)
+        }
+        if node.isPageNode { return "\(volume), p. \(documentId.dropFirst(3))" }
+        return CrossReferenceGraphCapture.documentLabel(
+            volumeId: volumeId, volumeName: volume, documentId: documentId,
+            documentNumber: node.metadata?.documentNumber ?? CitableDocumentNumber.fromDocumentId(documentId))
     }
 
     static func edge(_ edge: DisplayEdge) -> DocumentGraph.Edge {

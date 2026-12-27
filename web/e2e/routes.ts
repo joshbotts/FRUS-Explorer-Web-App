@@ -97,6 +97,9 @@ export const routes: [string, (made: Made) => string][] = [
   ['/sources/$volumeId/$documentId', () => `sources/${volume}/d1`],
   ['/archival-neighbors', () => `archival-neighbors?volumeId=${volume}&documentId=d1`],
   ['/archival-collection', () => 'archival-collection?id=lot%3A66D204'],
+  ['/graph', () => 'graph'],
+  ['/graph/$volumeId', () => `graph/${volume}`],
+  ['/graph/$volumeId, its documents', () => `graph/${volume}?show=documents`],
   ['/graph/$volumeId/$documentId', () => `graph/${volume}/d2`],
   ['/related/$volumeId/$documentId', () => `related/${volume}/d1`],
   // ─── Research ───────────────────────────────────────────────────────────────

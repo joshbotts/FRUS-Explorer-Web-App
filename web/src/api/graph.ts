@@ -37,6 +37,8 @@ export interface GraphNode {
   /** Its date as the timeline places it, in seconds since 2001. */
   dateValue?: number;
   volumeId?: string;
+  /** The volume as a reader names it, "FRUS, 1961–1963, vol. V", which the page shows in place of its id (S42d). */
+  volumeName?: string;
   documentId?: string;
   /** A page of a volume rather than a document, which opens nothing. */
   isPageNode: boolean;
@@ -106,6 +108,8 @@ export interface DocumentGraph {
   volumeId: string;
   documentId: string;
   centralKey: string;
+  /** The document as the page's title names it, "1961-63 v5 · Doc 10" (S42d). */
+  subtitle: string;
   chosenDegree?: number;
   /** The hops the graph was loaded at. */
   degree: number;

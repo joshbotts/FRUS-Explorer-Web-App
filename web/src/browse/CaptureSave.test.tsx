@@ -232,6 +232,7 @@ describe('the graph’s Save As (L42)', () => {
     volumeId: 'frus1961-63v06',
     documentId: 'd1',
     centralKey: central,
+    subtitle: '1961-63 v6 · Doc 1',
     degree: 1,
     widened: false,
     layout: 'network',
