@@ -44,6 +44,7 @@ function answer(fields: Partial<DocumentGraph> = {}): DocumentGraph {
     volumeId: 'frus1961-63v06',
     documentId: 'd1',
     centralKey: central,
+    subtitle: '1961-63 v6 · Doc 1',
     degree: 2,
     widened: true,
     layout: 'network',

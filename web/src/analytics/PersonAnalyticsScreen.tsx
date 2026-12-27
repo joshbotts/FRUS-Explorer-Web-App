@@ -12,7 +12,7 @@
 // by their name; and both fields find a person by any spelling a volume prints, saying which, ahead of the app.
 import { useQuery } from '@tanstack/react-query';
 import { getRouteApi, Link } from '@tanstack/react-router';
-import { type KeyboardEvent, lazy, type ReactNode, type RefObject, Suspense, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { lazy, type ReactNode, type RefObject, Suspense, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { analyticsContextQuery, type AnalyticsContext, type AnalyticsScope } from '../api/analytics';
 import { counted as waitedFor } from '../api/changes';
 import { ApiError, errorMessage } from '../api/client';
@@ -49,6 +49,7 @@ import { useReducedMotion } from '../shell/useMediaQuery';
 import { ViewButtons } from '../shell/ViewButtons';
 import { addressScope, figureSpec, scopeFields, scopeGroups, scopeValue, store, stored } from './analyticsRules';
 import { Empty, Segmented, YearRange } from './CorpusAnalyticsScreen';
+import { NetworkList } from './NetworkList';
 import type { MoveView } from './networkView';
 import {
   comparedPeople,
@@ -748,7 +749,7 @@ function Network({
             active={active}
             shown={shown}
             onActive={setActive}
-            onActivate={(node) => toggle(node.rollupId)}
+            onActivate={toggle}
             onClear={() => setChosen(undefined)}
           />
         </div>
@@ -789,9 +790,8 @@ function Network({
   );
 }
 
-/** The canvas's partners for the keyboard: a list box over the canvas, one stop, whose arrow keys move from partner to
- *  partner, most shared documents first, and whose Enter or Space shows the one reached in the dock, each said by its
- *  name and its shared documents with the focus, as the app's hit areas are. */
+/** The canvas's partners for the keyboard, most shared documents first, each said by its name and its shared documents with
+ *  the focus, as the app's hit areas are (`NetworkList`). */
 function PartnerList({
   focus,
   takeFocusRef,
@@ -808,97 +808,26 @@ function PartnerList({
   active?: number;
   shown?: number;
   onActive: (rollupId: number) => void;
-  onActivate: (node: NetworkNode) => void;
+  onActivate: (rollupId: number) => void;
   onClear: () => void;
 }) {
-  const help = useId();
-  const prefix = useId();
   const list = useRef<HTMLDivElement>(null);
-  const index = Math.max(
-    0,
-    partners.findIndex((node) => node.rollupId === active),
-  );
   useEffect(() => {
     const unmoved = takeFocusRef.current;
     takeFocusRef.current = null;
     if (unmoved?.()) list.current?.focus();
   }, [focus.rollupId, takeFocusRef]);
-
-  function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
-    let next: number | undefined;
-    switch (event.key) {
-      case 'ArrowDown':
-      case 'ArrowRight':
-        next = Math.min(index + 1, partners.length - 1);
-        break;
-      case 'ArrowUp':
-      case 'ArrowLeft':
-        next = Math.max(index - 1, 0);
-        break;
-      case 'Home':
-        next = 0;
-        break;
-      case 'End':
-        next = partners.length - 1;
-        break;
-      case 'Enter':
-      case ' ': {
-        event.preventDefault();
-        const node = partners[index];
-        if (node) {
-          onActive(node.rollupId);
-          onActivate(node);
-        }
-        return;
-      }
-      case 'Escape':
-        if (shown !== undefined) {
-          event.preventDefault();
-          onClear();
-        }
-        return;
-      default:
-        return;
-    }
-    event.preventDefault();
-    const reached = partners[next];
-    if (reached) onActive(reached.rollupId);
-  }
-
   return (
-    <>
-      <div
-        ref={list}
-        role="listbox"
-        tabIndex={0}
-        className="graph-keys"
-        aria-label={words.canvas(focus.name)}
-        aria-describedby={help}
-        aria-activedescendant={partners.length > 0 ? `${prefix}-${index}` : undefined}
-        onKeyDown={onKeyDown}
-        onFocus={() => {
-          if (active === undefined && partners[0]) onActive(partners[0].rollupId);
-        }}
-      >
-        {partners.map((node, at) => (
-          <div
-            key={node.rollupId}
-            role="option"
-            id={`${prefix}-${at}`}
-            aria-selected={shown === node.rollupId}
-            className="graph-option"
-            onClick={() => {
-              onActive(node.rollupId);
-              onActivate(node);
-            }}
-          >
-            {node.name}, {node.accessibilityValue}
-          </div>
-        ))}
-      </div>
-      <p id={help} className="visually-hidden">
-        {words.canvasHelp}
-      </p>
-    </>
+    <NetworkList
+      listRef={list}
+      label={words.canvas(focus.name)}
+      help={words.canvasHelp}
+      options={partners.map((node) => ({ id: node.rollupId, text: `${node.name}, ${node.accessibilityValue}` }))}
+      active={active}
+      shown={shown}
+      onActive={onActive}
+      onActivate={onActivate}
+      onClear={onClear}
+    />
   );
 }

@@ -4484,6 +4484,43 @@ dialog.cross-volume {
   background: var(--tone-teal);
 }
 
+/* A volume's connections (PLAN's S42d), whose discs are in full colour, each half of one linked both ways its direction's. */
+.volume-graph .graph-legend .swatch {
+  opacity: 1;
+}
+
+.graph-legend .swatch.both {
+  background: linear-gradient(90deg, var(--tone-blue) 50%, var(--tone-orange) 50%);
+}
+
+.volume-graph .back,
+.volume-graph-title {
+  margin: 0 0 0.25rem;
+}
+
+.volume-graph-title {
+  margin-bottom: 0.75rem;
+}
+
+.volume-graph .person-dock h2 {
+  margin: 0 0 0.25rem;
+  font-size: 1rem;
+}
+
+.volume-graph .person-dock p {
+  margin: 0.25rem 0;
+}
+
+.volume-graph-table .caption {
+  display: block;
+  color: var(--text-secondary);
+}
+
+.volume-graph-table :is(th, td):nth-child(n + 2) {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
 .cross-reference-caption p {
   margin: 0 0 0.375rem;
 }

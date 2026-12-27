@@ -82,6 +82,8 @@ func buildRouter(state: ServerState, resources: ServerResources, reader: ReaderS
     // The graph, and since S34c its saves as a working corpus and as an Archives Visit's seeds where the server keeps user
     // data.
     CrossReferenceGraphRoutes.add(to: router, provider: provider, resources: resources, userData: userData)
+    // A volume's own graph, the volumes it cites and those that cite it (PLAN's S42d).
+    VolumeConnectionRoutes.add(to: router, provider: provider, resources: resources)
     // The Word Cloud (PLAN's S24i), from the family's clouds and, since S29e, counted live over the served index, with the
     // reader's own settings where a request acts for one; the vectors' bundled index lists the series' documents, which
     // Distinctive ranks (S38a).

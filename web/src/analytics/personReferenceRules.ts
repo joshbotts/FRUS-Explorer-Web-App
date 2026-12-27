@@ -441,7 +441,7 @@ export function matrixSpec(answer: CrossReferenceAnswer, labels: { citing: strin
   };
 }
 
-// ─── The co-mention network ─────────────────────────────────────────────────
+// ─── The co-mention network, and the layout it shares with a volume's connections ───
 
 export interface NetworkPoint {
   x: number;
@@ -455,14 +455,14 @@ export const layoutSteps = 15;
  * The app's spring-repulsion layout with the focus pinned at the canvas's centre (`runPhysics`): a spring along every
  * edge, a repulsion between every pair, damped, each partner kept 48 points inside the canvas.
  */
-export function runPhysics(
-  ids: number[],
-  centralId: number,
-  edges: { a: number; b: number }[],
-  positions: Map<number, NetworkPoint>,
+export function runPhysics<Id>(
+  ids: readonly Id[],
+  centralId: Id,
+  edges: readonly { a: Id; b: Id }[],
+  positions: ReadonlyMap<Id, NetworkPoint>,
   size: { width: number; height: number },
   iterations: number,
-): Map<number, NetworkPoint> {
+): Map<Id, NetworkPoint> {
   const kS = 0.008;
   const restLength = 150;
   const kR = 6_000;
@@ -541,24 +541,31 @@ export function runPhysics(
   return pos;
 }
 
+/** A network to settle: the one at its centre, those around it in the order the starting circle takes them, and its lines. */
+export interface Network<Id> {
+  focus: Id;
+  partners: readonly Id[];
+  edges: readonly { a: Id; b: Id }[];
+}
+
 /**
- * The network's settled places (`rerunLayout`): the focus at the centre and its partners on a circle of 35% of the
+ * A network's settled places (`rerunLayout`): the focus at the centre and its partners on a circle of 35% of the
  * canvas's shorter side, then the physics: three hundred iterations at once under Reduce Motion or for three nodes or
  * fewer, else the animated layout's fifteen passes of twenty, each starting at rest, whose last pass is where it settles.
+ * The network of people and a volume's connections (PLAN's S42d) are both laid out by it, as the app's two views are.
  */
-export function networkLayout(
-  answer: NetworkAnswer,
+export function settledLayout<Id>(
+  answer: Network<Id>,
   size: { width: number; height: number },
   reducedMotion: boolean,
-): Map<number, NetworkPoint> {
-  const focus = answer.focus.rollupId;
-  const ids = [focus, ...answer.nodes.filter((node) => !node.isFocus).map((node) => node.rollupId)];
+): Map<Id, NetworkPoint> {
+  const { focus, partners } = answer;
+  const ids = [focus, ...partners];
   const cx = size.width / 2;
   const cy = size.height / 2;
-  if (ids.length <= 1) return new Map([[focus, { x: cx, y: cy }]]);
+  let current = new Map<Id, NetworkPoint>([[focus, { x: cx, y: cy }]]);
+  if (ids.length <= 1) return current;
   const r = Math.min(size.width, size.height) * 0.35;
-  let current = new Map<number, NetworkPoint>([[focus, { x: cx, y: cy }]]);
-  const partners = ids.filter((id) => id !== focus);
   partners.forEach((id, i) => {
     const angle = (2 * Math.PI * i) / partners.length;
     current.set(id, { x: cx + r * Math.cos(angle), y: cy + r * Math.sin(angle) });
@@ -566,6 +573,12 @@ export function networkLayout(
   if (reducedMotion || ids.length <= 3) return runPhysics(ids, focus, answer.edges, current, size, 300);
   for (let step = 0; step < layoutSteps; step += 1) current = runPhysics(ids, focus, answer.edges, current, size, 20);
   return current;
+}
+
+/** The co-mention network's settled places. */
+export function networkLayout(answer: NetworkAnswer, size: { width: number; height: number }, reducedMotion: boolean): Map<number, NetworkPoint> {
+  const partners = answer.nodes.filter((node) => !node.isFocus).map((node) => node.rollupId);
+  return settledLayout({ focus: answer.focus.rollupId, partners, edges: answer.edges }, size, reducedMotion);
 }
 
 /** The focus's disc radius (`focusRadius`). */

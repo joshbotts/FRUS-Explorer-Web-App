@@ -307,6 +307,7 @@ enum SpaceCensus {
         get("/api/v1/volumes", .anyone, .corpus),
         get("/api/v1/volumes/{volumeId}", .anyone, .corpus),
         get("/api/v1/volumes/{volumeId}/annotations", .anyone, .corpus),
+        get("/api/v1/volumes/{volumeId}/connections", .anyone, .corpus),
         get("/api/v1/volumes/{volumeId}/documents", .anyone, .corpus),
         get("/api/v1/volumes/{volumeId}/documents/{documentId}", .anyone, .corpus),
         get("/api/v1/volumes/{volumeId}/documents/{documentId}/citation", .anyone, .corpus),

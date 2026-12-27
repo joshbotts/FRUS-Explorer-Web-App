@@ -345,11 +345,12 @@ export function edgeDirectionLabel(edge: GraphEdge, centralKey: string): string 
   return edge.source === centralKey ? copy.graph.referencesFrom : copy.graph.referencedIn;
 }
 
-/** A detail's title: the document's head, a cluster's description, or the node's key (`detailTitle`). */
+/** A detail's title: the document's head, a cluster's description, or, of a document with no head here, its row's, which names it by
+ *  its volume, where the app has its key (`detailTitle`). */
 export function detailTitle(node: GraphNode): string {
   if (node.header !== undefined) return node.header;
   if (isCluster(node) || node.kind === 'dateCluster') return node.label;
-  return node.id;
+  return node.rowTitle;
 }
 
 /**

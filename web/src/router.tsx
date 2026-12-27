@@ -25,7 +25,7 @@ import {
   AnnotationsAxisScreen,
   validateAnnotationSearch,
 } from './browse/AnnotationsScreen';
-import { CatalogueScreen, type CatalogueSearch, validateCatalogueSearch } from './browse/CatalogueScreen';
+import { CatalogueScreen, type CatalogueSearch, single, validateCatalogueSearch } from './browse/CatalogueScreen';
 import { ClusterScreen, type ClusterSearch, ClustersScreen, validateClusterSearch } from './browse/ClustersScreen';
 import { CorporaScreen, CorpusScreen } from './browse/CorporaScreen';
 import { PeopleScreen } from './people/PeopleScreen';
@@ -37,6 +37,8 @@ import { SearchScreen } from './search/SearchScreen';
 // ─── The reader ─────────────────────────────────────────────────────────────
 import { ReaderScreen } from './reader/ReaderScreen';
 import { GraphScreen, type GraphSearch } from './graph/GraphScreen';
+import { GraphPicker, type GraphPickerSearch } from './graph/GraphPicker';
+import { VolumeGraphScreen, type VolumeGraphSearch } from './graph/VolumeGraphScreen';
 import { SourcesScreen } from './sources/SourcesScreen';
 import { NeighboursScreen, type NeighboursSearch } from './sources/NeighboursScreen';
 import { CollectionScreen, type CollectionSearch, collectionLists } from './sources/CollectionScreen';
@@ -347,6 +349,25 @@ const graphRoute = createRoute({
   component: GraphScreen,
 });
 
+// The graph with no document yet (S42d), which the header's Analytics menu opens, with its filter in the address.
+const graphPickerRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/graph',
+  validateSearch: (raw: Record<string, unknown>): GraphPickerSearch => ({ q: single(raw.q) || undefined }),
+  component: GraphPicker,
+});
+
+// A volume's graph (S42d), its connections or its documents, with the volumes explored on the way in the address.
+const volumeGraphRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/graph/$volumeId',
+  validateSearch: (raw: Record<string, unknown>): VolumeGraphSearch => ({
+    show: raw.show === 'documents' ? 'documents' : undefined,
+    trail: keyList(raw.trail, /^frus[\w-]+$/),
+  }),
+  component: VolumeGraphScreen,
+});
+
 // ─── Research ───────────────────────────────────────────────────────────────
 // The Research page (S19b), the app's Research tab, with the category it shows in the address.
 const researchRoute = createRoute({
@@ -641,6 +662,8 @@ export const routeTree = rootRoute.addChildren([
   neighboursRoute,
   collectionRecordRoute,
   graphRoute,
+  graphPickerRoute,
+  volumeGraphRoute,
   relatedRoute,
   // ─── Research ─────────────────────────────────────────────────────────────
   researchRoute,

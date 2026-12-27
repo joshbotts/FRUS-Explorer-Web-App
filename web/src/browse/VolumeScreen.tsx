@@ -64,6 +64,14 @@ export function VolumeScreen() {
             <p className="count">{copy.browse.documentCoverage(data.indexedDocumentCount ?? 0, data.documentCount)}</p>
           )}
           {!data.teiAvailable && <p className="note">{copy.browse.noTEI}</p>}
+          {/* As the app's volume page offers its graph, of a volume the index holds (PLAN's S42d). */}
+          {data.indexed && (
+            <p>
+              <Link to="/graph/$volumeId" params={{ volumeId }}>
+                {copy.volumeGraph.connections}
+              </Link>
+            </p>
+          )}
           {/* After the metadata, as the app's volume page puts Editors’ Annotations, before its contents. */}
           <VolumeAnnotations volumeId={volumeId} />
           {data.structure ? (
