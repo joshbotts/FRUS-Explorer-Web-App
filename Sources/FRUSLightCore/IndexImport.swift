@@ -13,6 +13,7 @@
 //   the kit since session 8, but that step is not built yet.
 
 import CSQLite
+import FRUSCoreKit
 import FTS5Store
 import Foundation
 
@@ -41,6 +42,12 @@ public struct IndexSummary: Sendable, Equatable, Codable {
         self.exportedAt = exportedAt
         self.appVersion = appVersion
         self.appBuild = appBuild
+    }
+
+    /// What the index holds, "3 documents from 1 volume", as `/readyz`, the log and the jobs that write or remove it say it.
+    public var counts: String {
+        let english = Locale(identifier: "en_US")
+        return "\(CountCopy.documents(documents, locale: english)) from \(CountCopy.volumes(volumes, locale: english))"
     }
 }
 

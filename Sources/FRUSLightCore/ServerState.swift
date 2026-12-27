@@ -146,7 +146,7 @@ public actor ServerState: ImportObserver {
         case .success(let opened):
             if index == nil { index = opened }
             startupProblem = nil
-            log("Serving \(opened.summary.documents) documents from \(opened.summary.volumes) volumes, index version \(opened.summary.indexVersion)")
+            log("Serving \(opened.summary.counts), index version \(opened.summary.indexVersion)")
         case .failure(let refusal as ImportRefusal):
             startupProblem = refusal
             log("Not serving \(live.path): \(refusal.reason)")
@@ -165,7 +165,7 @@ public actor ServerState: ImportObserver {
         }
         if let index {
             let s = index.summary
-            var detail = "Serving \(s.documents) documents from \(s.volumes) volumes, index version \(s.indexVersion)"
+            var detail = "Serving \(s.counts), index version \(s.indexVersion)"
             if let upgrade, !upgrade.volumes.isEmpty { detail += ". \(upgrade.sentence)" }
             return Readiness(step: .ready, detail: detail)
         }
@@ -240,7 +240,7 @@ public actor ServerState: ImportObserver {
         importing = nil
         startupProblem = nil
         let s = newIndex.summary
-        var message = "Installed \(s.documents) documents from \(s.volumes) volumes, index version \(s.indexVersion)"
+        var message = "Installed \(s.counts), index version \(s.indexVersion)"
         if let writing { message += ". \(writing.report)" }
         if let note { message += "\(writing == nil ? "." : "") \(note)" }
         lastImport = ImportReport(file: file, outcome: .installed, step: nil, message: message,
@@ -273,7 +273,7 @@ public actor ServerState: ImportObserver {
         indexHold = nil
         let s = newIndex.summary
         if !quietly {
-            log("Serving \(s.documents) documents from \(s.volumes) volumes, index version \(s.indexVersion), as the library's indexing left them")
+            log("Serving \(s.counts), index version \(s.indexVersion), as the library's indexing left them")
         }
     }
 
@@ -337,7 +337,7 @@ public actor ServerState: ImportObserver {
                 try FileManager.default.removeItem(atPath: path)
             }
         }
-        log(removed.map { "Removed the served index of \($0.documents) documents from \($0.volumes) volumes: waiting for an export" }
+        log(removed.map { "Removed the served index of \($0.counts): waiting for an export" }
             ?? "No index was served; any left on disk was removed: waiting for an export")
         return removed
     }

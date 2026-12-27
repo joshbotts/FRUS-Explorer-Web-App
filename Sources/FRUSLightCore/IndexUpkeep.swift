@@ -238,7 +238,7 @@ extension LibraryIndexer {
             }
             if let upgrade = stamps.upgrade() {
                 stamps.endUpgrade()
-                log("The index's upgrade to index version \(upgrade.to), from \(upgrade.from), is done: \(counted.indexed) volumes re-indexed, \(counted.failed) could not be")
+                log("The index's upgrade to index version \(upgrade.to), from \(upgrade.from), is done: \(counted.indexed == 1 ? "1 volume" : "\(counted.indexed) volumes") re-indexed, \(counted.failed) could not be")
             }
             await publishUpgrade()
             await job.progress("Rebuilding the person rollup, the broken references' flags and the subjects", fraction: 1)
@@ -494,7 +494,7 @@ extension LibraryIndexer {
         await job.progress("Indexing every volume again from its file", fraction: 0.1)
         let line = try await runWholePass(.reset, job: job)
         stamps.endResetting()
-        let emptied = removed.map { "Emptied the index of \($0.documents) documents from \($0.volumes) volumes" } ?? "Removed the index the server did not serve"
+        let emptied = removed.map { "Emptied the index of \($0.counts)" } ?? "Removed the index the server did not serve"
         return "\(emptied), and \(line)"
     }
 

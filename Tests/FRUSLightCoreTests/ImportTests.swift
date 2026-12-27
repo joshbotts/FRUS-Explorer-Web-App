@@ -59,6 +59,17 @@ struct ImportFixture {
         #expect(fixture.exists(source), "the importer leaves the source to its caller")
     }
 
+    /// How many an index holds, as a server says it where it reports one: one of each in the singular, and thousands with
+    /// commas (PLAN's S42b).
+    @Test func whatAnIndexHoldsIsCounted() {
+        func holds(_ documents: Int, _ volumes: Int) -> String {
+            IndexSummary(documents: documents, volumes: volumes, indexVersion: 81, ftsSchemaVersion: 4,
+                         exportedAt: nil, appVersion: nil, appBuild: nil).counts
+        }
+        #expect(holds(1, 1) == "1 document from 1 volume" && holds(3, 1) == "3 documents from 1 volume")
+        #expect(holds(0, 0) == "0 documents from 0 volumes" && holds(316_472, 553) == "316,472 documents from 553 volumes")
+    }
+
     @Test func liveIndexIsServedWithoutSideFiles() async throws {
         let fixture = try ImportFixture()
         let index = try await fixture.importer.importExport(at: try fixture.drop(SyntheticExport()), observer: StepRecorder()).index

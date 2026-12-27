@@ -300,7 +300,7 @@ import Testing
             #expect(job.kind == "indexReset")
             await fixture.users.jobs.waitUntilIdle()
             let ended = try decode(AdminJob.self, try await owner.get("/api/v1/admin/jobs/\(job.id)"))
-            #expect(ended.state == "succeeded" && ended.progress == "Emptied the index of 139 documents from 1 volumes, and indexed 2 of 2 volumes again.",
+            #expect(ended.state == "succeeded" && ended.progress == "Emptied the index of 139 documents from 1 volume, and indexed 2 of 2 volumes again.",
                     "\(ended)")
             #expect(try decode(SearchResultList.self, try await owner.get("/api/v1/search?keywords=nicaragua")).total == before)
             #expect(fixture.indexer.stamps.failures().isEmpty, "the stamps begin again")

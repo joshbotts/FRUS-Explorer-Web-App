@@ -190,7 +190,7 @@ enum AdminStatusRoutes {
                     try await job.commit()
                     let removed = try await state.resetIndex(files: files, askedAt: generation)
                     return removed.map {
-                        "Removed the index of \($0.documents) documents from \($0.volumes) volumes: the server waits for an export in /data/import"
+                        "Removed the index of \($0.counts): the server waits for an export in /data/import"
                     } ?? "No index was served: the server waits for an export in /data/import"
                 }
             } catch {
