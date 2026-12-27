@@ -482,15 +482,6 @@ describe('Series Maps', () => {
     expect(screen.queryByRole('region', { name: title })).toBeNull();
     expect(asked(server, '/api/v1/semantic/series/timeline/day')).toEqual([]);
     expect(asked(server, '/api/v1/semantic/series/graph/card')).toEqual([]);
-    cleanup();
-    // Dismissed on Meaning, it is said on neither of the others.
-    renderAt('/analytics/semantic?document=frus1961-63v06%2Fch1');
-    fireEvent.click(within(await screen.findByRole('region', { name: title })).getByRole('button', { name: 'Dismiss' }));
-    show('Timeline');
-    await screen.findByRole('list', { name: 'Timeline' });
-    await framesPass();
-    expect(screen.queryByRole('region', { name: title })).toBeNull();
-    expect(told()).toEqual([]);
   });
 
   it('takes the next link’s day in place of what was said of the last (S42b)', async () => {

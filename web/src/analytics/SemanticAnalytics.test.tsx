@@ -374,6 +374,44 @@ describe('Series Maps’ Meaning, the semantic map', () => {
     expect(document.activeElement).toBe(screen.getByRole('listbox', { name: 'Semantic map' }));
   });
 
+  it('says it on the Timeline too, and on neither once it is dismissed on one (S42b)', async () => {
+    drawing();
+    const timeline = { lens: 'cluster', isScoped: false, summary: 'The timeline draws no document.', placed: 0, slots: 16, stripWidth: 3653, stripHeight: 96, rows: [],
+                       table: { title: 'The series’ chronology', columns: ['Decade', 'Documents'], rows: [] }, countsTag: '"none"' };
+    serve({
+      '/api/v1/semantic/map/request': { lens: 'cluster', reveal: { key: 'frus1961-63v06/ch1', revealed: false, detail: 'Chapter openings have none.' } },
+      '/api/v1/semantic/series': { chronologySource: '', graphSource: '' },
+      '/api/v1/semantic/series/timeline': timeline,
+      '/api/v1/semantic/series/timeline/counts': () => new Response(new ArrayBuffer(0), { headers: { 'content-type': 'application/octet-stream' } }),
+    });
+    const drawn = { Meaning: ['listbox', 'Semantic map'], Timeline: ['list', 'Timeline'] } as const;
+    const shown = (map: keyof typeof drawn) => screen.findByRole(drawn[map][0], { name: drawn[map][1] });
+    const show = async (map: keyof typeof drawn) => {
+      fireEvent.click(screen.getByRole('radio', { name: map }));
+      await shown(map);
+    };
+    const notice = { name: 'This page has no point on the map' };
+    for (const [here, there] of [['Meaning', 'Timeline'], ['Timeline', 'Meaning']] as const) {
+      // Dismissed where the link opened, with the other map seen before that, or not yet.
+      for (const seen of [true, false]) {
+        renderAt(`/analytics/semantic?document=frus1961-63v06%2Fch1${here === 'Timeline' ? '&show=chronology' : ''}`);
+        await shown(here);
+        expect(await screen.findByRole('region', notice)).toBeTruthy();
+        if (seen) {
+          await show(there);
+          expect(await screen.findByRole('region', notice)).toBeTruthy();
+          await show(here);
+        }
+        fireEvent.click(within(screen.getByRole('region', notice)).getByRole('button', { name: 'Dismiss' }));
+        expect(screen.queryByRole('region', notice)).toBeNull();
+        await show(there);
+        await framesPass();
+        expect(screen.queryByRole('region', notice), `dismissed on ${here}, ${there} ${seen ? '' : 'not '}seen before`).toBeNull();
+        cleanup();
+      }
+    }
+  });
+
   it('drops a point’s card when the scope changes, and does not bring it back with the scope', async () => {
     drawing();
     serve({ '/api/v1/semantic/map/request': { lens: 'cluster', reveal: { key: 'frus1961-63v06/d1', revealed: true, point, camera: { x: 120, y: 210, halfExtent: 900 } } } });

@@ -930,6 +930,16 @@ export function SemanticAnalyticsScreen() {
     setUnshown(undefined);
   }
 
+  // The same on the Timeline or the graph. That a page has no point is said on all three maps, and dismissed on all: Meaning,
+  // though it may not have been shown yet, has nothing else of such a link's to show.
+  function dismissSeriesNotice() {
+    if (unshown?.why === 'noPoint') {
+      appliedRequest.current = requestKey;
+      setCards((current) => ({ region: current.region, point: current.point }));
+    }
+    setUnshown(undefined);
+  }
+
   // Escape in the map's list box closes the point's card or the notice, then the region's; the focus stays in the list.
   function escape(): boolean {
     if (point || cards.notOnMap !== undefined) {
@@ -1116,7 +1126,7 @@ export function SemanticAnalyticsScreen() {
             ) : (
               <>
                 <SeriesTimeline scope={scope} timeline={timeline} colours={timelineColours} selected={day} onSelect={chooseDay}
-                                notice={seriesNotice} onDismissNotice={() => setUnshown(undefined)} />
+                                notice={seriesNotice} onDismissNotice={dismissSeriesNotice} />
                 {timelineLens && <LensKey lens={timelineLens} />}
               </>
             )
@@ -1136,7 +1146,7 @@ export function SemanticAnalyticsScreen() {
                 card={graphCard}
                 onCard={chooseGraphDocument}
                 notice={seriesNotice}
-                onDismissNotice={() => setUnshown(undefined)}
+                onDismissNotice={dismissSeriesNotice}
                 focus={graphFocus}
                 onMove={dropGraphFrame}
                 onUnavailable={unavailable}

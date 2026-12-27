@@ -293,9 +293,9 @@ import Testing
 
     // MARK: - Two members
 
-    /// Eli sorts Cuba Desk's collection and Maren changes it before he presses Undo. Where she moved a row, his Undo is
-    /// refused as any stale change is, naming her, and her order stands. Where she wrote its subtitle, it is refused until his
-    /// page has read that, and then puts the order back and leaves the subtitle. Vida, who views, may do neither.
+    /// Eli sorts Cuba Desk's collection, and Maren changes it before Eli presses Undo. Where Maren moved a row, the Undo is
+    /// refused as any stale change is, naming Maren, whose order stands. Where Maren wrote the subtitle, it is refused until
+    /// Eli's page has read that, and then puts the order back and leaves the subtitle. Vida, who views, may do neither.
     @Test(arguments: UserStoreKind.available) func anOrderSomeoneElseHasChangedIsNotUndone(_ kind: UserStoreKind) async throws {
         let fixture = try await CastFixture(kind)
         defer { withExtendedLifetime(fixture) {} }
@@ -328,7 +328,7 @@ import Testing
             let stale = try await fixture.ask(client, "eli", .post, "\(path)/sort/undo", undo, version: "\(sortedAt)")
             #expect(stale.status == .conflict && problemCode(stale) == "RECORD_CHANGED")
             #expect(try RecordVersionRouteTests.problem(stale).record?.version.changedBy?.id == "maren")
-            // From the version his page then reads, where the order is hers, there is nothing of his sort's to undo.
+            // From the version Eli's page then reads, where the order is Maren's, there is nothing of the sort's to undo.
             let late = try await fixture.ask(client, "eli", .post, "\(path)/sort/undo", undo, version: "\(sortedAt + 1)")
             #expect(late.status == .conflict && problemCode(late) == "ORDER_CHANGED")
             #expect(try await held().entries.map(\.id) == arranged && held().version.number == sortedAt + 1)
