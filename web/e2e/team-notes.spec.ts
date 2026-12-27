@@ -4,9 +4,9 @@
 // and left so. A note's link opens it in the team's space, in view and focused, on a phone's width as well, and Back returns
 // to where the reader was: on a page the browser kept whole, to the note's link, where it stood; and on one it loads again, to
 // the document with its rail open. A team that goes while a reader has its note open takes its notes from their rail: on Back
-// to a page loaded again, and on Back to one kept whole, which is drawn at none of its frames with a note of that team's, and
-// where the focus goes on. (No route takes one member out of a team yet, S39c's; the server's tests and the rail's own do.) And
-// Nell, in no team, sees none, and their browser asks for none.
+// to a page loaded again, and on Back to one kept whole, which has them at no frame that is drawn, and where the focus goes on.
+// (No route takes one member out of a team yet, S39c's; the server's tests and the rail's own do.) Names of any length, written
+// either way, stay within the rail. And Nell, in no team, sees none, and their browser asks for none.
 // scripts/compose-smoke --e2e runs it with FRUS_E2E_TEAMS, on its server with accounts, under a path and at the root.
 import type { Browser, Page } from '@playwright/test';
 import { axeCheck } from './axe';
@@ -70,7 +70,7 @@ async function expectKept(page: Page) {
   await expect(page.locator('html[data-kept]'), `not kept: ${why}`).toHaveCount(1);
 }
 
-// Several of the cast sign in for each, one after another, each in a browser of their own.
+// For what several of the cast do in turn, each in a browser of their own, and for axe's readings of a whole page.
 const unhurried = 90_000;
 
 test.beforeAll(async ({ browser, baseURL }) => {
@@ -93,6 +93,7 @@ test.afterAll(async ({ browser, baseURL }) => {
 });
 
 test('reads each team’s notes beside their own by keyboard, opens one in the team, and comes back', async ({ page, baseURL }) => {
+  test.setTimeout(unhurried);
   const asked: string[] = [];
   page.on('request', (request) => {
     const { pathname } = new URL(request.url());
@@ -170,24 +171,22 @@ test('comes back to the note they opened, on a page the browser kept whole', asy
   const browser = await playwright.chromium.launch({ channel: 'chromium', ignoreDefaultArgs: ['--disable-back-forward-cache'] });
   try {
     const page = await (await browser.newContext({ baseURL, viewport: { width: 1280, height: 600 } })).newPage();
-    // Once it is brought back: what is drawn of it at each of its frames, and the teams' answer half a second after the rest.
+    // Once it is brought back: what says that a team has gone, its notes' answer and the list of teams, half a second after the
+    // rest; and whether the first frame that draws any of the page has a note of that team's.
     await page.addInitScript(() => {
-      const frames: string[] = [];
       const { fetch } = window;
       const kept = () => document.documentElement.hasAttribute('data-kept');
       window.fetch = async (...asked) => {
         const answer = await fetch(...asked);
-        if (kept() && String(asked[0]).endsWith('/team-notes')) await new Promise((next) => setTimeout(next, 500));
+        if (kept() && /\/(?:team-notes|me\/spaces)$/.test(String(asked[0]))) await new Promise((next) => setTimeout(next, 500));
         return answer;
       };
       window.addEventListener('pageshow', (event) => {
         if (!event.persisted) return;
         document.documentElement.setAttribute('data-kept', '');
         const frame = () => {
-          const nothing = getComputedStyle(document.documentElement).opacity === '0';
-          frames.push(nothing ? 'nothing' : document.body.textContent.includes('What the desk knew') ? 'the note' : 'the rest');
-          document.documentElement.setAttribute('data-frames', [...new Set(frames)].join(', then '));
-          requestAnimationFrame(frame);
+          if (getComputedStyle(document.documentElement).opacity === '0') requestAnimationFrame(frame);
+          else document.documentElement.setAttribute('data-first-drawn', document.body.textContent.includes('What the desk knew') ? 'with the note' : 'without it');
         };
         frame();
       });
@@ -224,7 +223,7 @@ test('comes back to the note they opened, on a page the browser kept whole', asy
       await expect(textIn(page.locator('body'), /Bern Desk|What the desk knew/)).toHaveCount(0);
       await expect(section(page, 'Oslo Desk')).toBeFocused();
       await expect(row(page, 'Who drafted the reply?')).toBeVisible();
-      await expect(page.locator('html')).toHaveAttribute('data-frames', 'nothing, then the rest');
+      await expect(page.locator('html')).toHaveAttribute('data-first-drawn', 'without it');
     });
   } finally {
     await browser.close();
@@ -259,6 +258,37 @@ test('shows none of the notes of a team that has gone, from then on', async ({ b
     });
   } finally {
     await vida.context.close();
+  }
+});
+
+test('keeps long names within the rail, and what follows a name after it, whichever way that is written', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 700 });
+  const names = [['W'.repeat(60), 'M'.repeat(60)], ['שולחן ברלין', 'מאיה כהן']] as const;
+  const teams = names.map(([name, writer], at) => {
+    const version = { number: 1, madeBy: { id: 'writer', name: writer }, madeAt: null, changedBy: null, changedAt: null };
+    const note = { id: `${at}0000000-0000-4000-8000-000000000000`, bodyText: 'x'.repeat(200), createdAt: null, lastModified: '2026-01-02T00:00:00.000Z', fromResearchDatabase: false, version };
+    return { id: `team-${at}`, name, notes: [note] };
+  });
+  await page.route(/\/api\/v1\/me\/spaces$/, (route) => route.fulfill({ json: { spaces: teams.map(({ id, name }) => ({ id, name, kind: 'team', role: 'viewer' })) } }));
+  await page.route(/\/team-notes$/, (route) => route.fulfill({ json: { volumeId: volume, documentId: 'd1', teams } }));
+  await signIn(page, 'eli', beside);
+  await expect(section(page, names[1][0])).toBeVisible();
+  const past = await rail(page).evaluate((rail) => {
+    const { right } = rail.getBoundingClientRect();
+    const runsOver = (each: Element) => getComputedStyle(each).display !== 'inline' && each.scrollWidth > each.clientWidth + 1;
+    return [...rail.querySelectorAll('[data-team], [data-team] *')].filter((each) => each.getBoundingClientRect().right > right + 1 || runsOver(each)).map((each) => each.outerHTML.slice(0, 90));
+  });
+  expect(past).toEqual([]);
+  // The number of notes, and the time since each changed.
+  for (const [line, last] of [[section(page, names[1][0]), '.badge'], [rail(page).locator('.team-note-by').last(), 'time']] as const) {
+    const [end, start] = await line.evaluate((element, last) => {
+      const follows = element.querySelector(last)!;
+      const before = document.createRange();
+      before.setStart(element, 0);
+      before.setEndBefore(follows);
+      return [Math.max(...[...before.getClientRects()].map((box) => box.right)), follows.getBoundingClientRect().left];
+    }, last);
+    expect(start, last).toBeGreaterThanOrEqual(end! - 1);
   }
 });
 

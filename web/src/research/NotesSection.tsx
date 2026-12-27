@@ -25,6 +25,7 @@ export function NotesSection({
   onPendingUsed,
   namedNoteId,
   namedNoteMissing = false,
+  onDeleted,
   toggle,
 }: {
   volumeId: string;
@@ -38,6 +39,8 @@ export function NotesSection({
   /** The note the address names, whose row is marked, and whether it isn't among these (`useNamedNote.ts`). */
   namedNoteId?: string;
   namedNoteMissing?: boolean;
+  /** Told, by its id, of a note that the reader deletes in its editor. */
+  onDeleted?: (id: string) => void;
   /** The section's disclosure, which takes focus when the row that opened the editor has gone. */
   toggle: { current: HTMLButtonElement | null };
 }) {
@@ -136,7 +139,10 @@ export function NotesSection({
           documentId={documentId}
           note={'note' in composing ? composing.note : undefined}
           linkedHighlightId={'note' in composing ? undefined : composing.linkedHighlightId}
-          onClose={closed}
+          onClose={(outcome) => {
+            if (outcome === 'deleted' && 'note' in composing) onDeleted?.(composing.note.id);
+            closed();
+          }}
         />
       )}
     </div>

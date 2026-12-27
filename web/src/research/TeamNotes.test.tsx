@@ -84,6 +84,18 @@ const comeBackLater = () => {
 const page = (type: 'pagehide' | 'pageshow') => act(async () => void window.dispatchEvent(Object.assign(new Event(type), { persisted: true })));
 /** Whether anything of the page is drawn (leaving.ts). */
 const drawn = () => !document.documentElement.classList.contains('undrawn');
+/** Watches the page from now on, for whether `text` was drawn at any time until what this gives is called, if only for a frame. */
+function watchFor(text: string): () => boolean {
+  let was = false;
+  const look = () => void (was ||= drawn() && document.body.textContent.includes(text));
+  const watch = new MutationObserver(look);
+  watch.observe(document, { attributes: true, childList: true, characterData: true, subtree: true });
+  return () => {
+    look();
+    watch.disconnect();
+    return was;
+  };
+}
 
 /** Every request made, by its method and its address, with the space its header names if it names one. */
 const asked = (fetch: ReturnType<typeof stubServer>) =>
@@ -412,45 +424,6 @@ describe('what the rail shows of a team', () => {
     await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
   });
 
-  it('is read again before a page the browser kept whole is drawn, which waits for that five seconds at most', async () => {
-    let given: () => unknown = () => answer(berlins, cubas);
-    const fetch = stubServer({ ...answers, [teamNotes]: () => given() });
-    const reads = () => asked(fetch).filter((line) => line.endsWith('/team-notes')).length;
-    renderAt(`/doc/${volume}/d1?rail=research`, { askSession: true });
-    await section('Cuba Desk');
-    await settle();
-    // Taken out of Cuba Desk, on its own page, and back.
-    const again = gate();
-    given = () => again.opened.then(() => answer(berlins));
-    await page('pagehide');
-    await page('pageshow');
-    await settle();
-    expect([drawn(), reads()]).toEqual([false, 2]);
-    const firstDrawn = new Promise<string>((done) => {
-      new MutationObserver((_, watch) => {
-        if (!drawn()) return;
-        watch.disconnect();
-        done(document.body.textContent);
-      }).observe(document.documentElement, { attributes: true });
-    });
-    again.open();
-    await waitFor(() => expect(drawn()).toBe(true));
-    // Not for a frame.
-    expect(await firstDrawn).toContain('The wall.');
-    expect(await firstDrawn).not.toContain('The blockade.');
-    expect(screen.queryByText('The blockade.')).toBeNull();
-    expect(reads()).toBe(2);
-    // From a server that doesn't answer, it is drawn as it was, as any page is.
-    given = () => new Promise(() => {});
-    await page('pagehide');
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-    await page('pageshow');
-    await act(() => vi.advanceTimersByTimeAsync(4_900));
-    expect(drawn()).toBe(false);
-    await act(() => vi.advanceTimersByTimeAsync(200));
-    expect(drawn()).toBe(true);
-  });
-
   it('gives the focus on when what had it goes: to the note in its place, the next team, or the reader’s own notes', async () => {
     const [one, two, three] = [teamNote('A', 'One.'), teamNote('B', 'Two.'), teamNote('C', 'Three.')];
     const [adens, cubas] = [of(aden, teamNote('D', 'The port.')), of(cuba, teamNote('E', 'The blockade.'))];
@@ -482,6 +455,127 @@ describe('what the rail shows of a team', () => {
     comeBackLater();
     await waitFor(() => expect(screen.queryByText('Two.')).toBeNull());
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Notes' }));
+  });
+});
+
+describe('on a page the browser kept whole and brings back, what the reader’s teams have', () => {
+  const [berlins, cubas] = [of(berlin, teamNote('B', 'The wall.')), of(cuba, teamNote('A', 'The blockade.'))];
+  /** What the server answers of who is reading, and of the notes. */
+  let [who, given]: (() => unknown)[] = [];
+  let fetch: ReturnType<typeof stubServer>;
+  const reads = () => asked(fetch).filter((line) => line.endsWith('/team-notes')).length;
+  async function open() {
+    fetch = stubServer({ ...answers, '/api/v1/me': () => who!(), [teamNotes]: () => given!() });
+    renderAt(`/doc/${volume}/d1?rail=research`, { askSession: true });
+    await rail();
+    await settle();
+  }
+  beforeEach(() => {
+    [who, given] = [() => eli, () => answer(berlins, cubas)];
+  });
+  afterEach(() => act(() => void window.dispatchEvent(new Event('online'))));
+
+  it.each([
+    ['', true],
+    [', though the browser says there is no network, as there needn’t be to a server on the reader’s own machine', false],
+  ])('is read again before any of it is drawn%s, and waited for five seconds at most', async (_where, online) => {
+    await open();
+    expect(await section('Cuba Desk')).toBeTruthy();
+    if (!online) act(() => void window.dispatchEvent(new Event('offline')));
+    // Taken out of Cuba Desk, on its own page, and back.
+    const again = gate();
+    given = () => again.opened.then(() => answer(berlins));
+    await page('pagehide');
+    const gone = watchFor('The blockade.');
+    await page('pageshow');
+    await settle();
+    expect([drawn(), reads()]).toEqual([false, 2]);
+    again.open();
+    await waitFor(() => expect(drawn()).toBe(true));
+    expect(await section('Berlin Desk')).toBeTruthy();
+    expect(gone()).toBe(false);
+    await settle();
+    expect(reads()).toBe(2);
+    // From a server that doesn't answer, it is drawn as it was, as any page is.
+    given = () => new Promise(() => {});
+    await page('pagehide');
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    await page('pageshow');
+    await act(() => vi.advanceTimersByTimeAsync(4_900));
+    expect(drawn()).toBe(false);
+    await act(() => vi.advanceTimersByTimeAsync(200));
+    expect(drawn()).toBe(true);
+  });
+
+  it('is not what a question from before the page was left is answered with', async () => {
+    const [first, second] = [gate(), gate()];
+    given = () => first.opened.then(() => answer(berlins, cubas));
+    await open();
+    expect(reads()).toBe(1);
+    await page('pagehide');
+    given = () => second.opened.then(() => answer(berlins));
+    const gone = watchFor('The blockade.');
+    await page('pageshow');
+    await settle();
+    await act(async () => first.open());
+    await settle();
+    expect([drawn(), reads()]).toEqual([false, 2]);
+    await act(async () => second.open());
+    expect(await section('Berlin Desk')).toBeTruthy();
+    expect([drawn(), gone()]).toEqual([true, false]);
+  });
+
+  it('waits for no less where the page was left again before it was known who is reading, which is told of each time at last', async () => {
+    await open();
+    await page('pagehide');
+    const again = gate();
+    given = () => again.opened.then(() => answer(berlins));
+    const gone = watchFor('The blockade.');
+    const late = [gate(), gate()];
+    for (const { opened } of late) {
+      who = () => opened.then(() => eli);
+      await page('pageshow');
+      await settle();
+      await page('pagehide');
+    }
+    who = () => eli;
+    await page('pageshow');
+    await settle();
+    for (const told of late) {
+      await act(async () => told.open());
+      await settle();
+    }
+    expect([drawn(), reads()]).toEqual([false, 2]);
+    await act(async () => again.open());
+    await waitFor(() => expect(drawn()).toBe(true));
+    expect(gone()).toBe(false);
+  });
+
+  it('is drawn as it was five seconds after the page last came back, where nothing is answered', async () => {
+    await open();
+    who = () => new Promise(() => {});
+    await page('pagehide');
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    await page('pageshow');
+    await act(() => vi.advanceTimersByTimeAsync(3_000));
+    await page('pagehide');
+    await page('pageshow');
+    await act(() => vi.advanceTimersByTimeAsync(4_900));
+    expect(drawn()).toBe(false);
+    await act(() => vi.advanceTimersByTimeAsync(200));
+    expect(drawn()).toBe(true);
+  });
+
+  it('is not asked for once someone else is reading, for whom the page is loaded anew at once', async () => {
+    const reload = vi.spyOn(browser, 'reload').mockImplementation(() => {});
+    await open();
+    const before = asked(fetch).length;
+    await page('pagehide');
+    who = () => ({ ...eli, userId: vida.id, displayName: vida.name });
+    await page('pageshow');
+    await waitFor(() => expect(reload).toHaveBeenCalledOnce());
+    expect(drawn()).toBe(false);
+    expect(asked(fetch).slice(before).sort()).toEqual(['GET /api/v1/auth/session', 'GET /api/v1/me']);
   });
 });
 

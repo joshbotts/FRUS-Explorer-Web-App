@@ -8,7 +8,7 @@ import type { Me } from '../api/types';
 import { copy } from '../copy';
 import { resetPreferences } from '../settings/preferences';
 import { gate } from '../test/held';
-import { me, noteSummary } from '../test/notes';
+import { me, note, noteSummary } from '../test/notes';
 import { preferences } from '../test/research';
 import { coverage, ProblemAnswer, ready, renderAt, stubServer } from '../test/renderRoute';
 import { teamNoteAddress } from './teamNoteRules';
@@ -59,6 +59,30 @@ const later = () => {
   const then = Date.now() + 61_000;
   vi.spyOn(Date, 'now').mockImplementation(() => then);
 };
+/** The window come back to a minute later, when the notes are read again. */
+const comeBackLater = () => {
+  later();
+  act(() => void document.dispatchEvent(new Event('visibilitychange', { bubbles: true })));
+};
+/** Goes on in the app to a document, its rail open, and to a note on it if one is given. */
+async function goTo({ router }: ReturnType<typeof renderAt>, documentId: 'd1' | 'd2', researchNote?: string) {
+  await act(() => router.navigate({ to: '/doc/$volumeId/$documentId', params: { volumeId: volume, documentId }, search: { rail: 'research', researchNote } }));
+  await screen.findByRole('heading', { level: 1, name: `The document ${documentId}` });
+}
+/** And back to the first. */
+async function goBack({ router }: ReturnType<typeof renderAt>) {
+  act(() => router.history.back());
+  await screen.findByRole('heading', { level: 1, name: 'The document d1' });
+}
+/** The reader is taken to the row of `text`, which is in the rail or comes to be. */
+const takenTo = (text: string) => waitFor(async () => expect(document.activeElement).toBe(await row(text)));
+/** What the server answers with the second note to open in its editor, by the plain field. */
+const toOpen = { ...answers, [`/api/v1/spaces/${cuba}/notes/${two.id}`]: note({ id: two.id, bodyText: two.bodyText }) };
+async function editor(): Promise<HTMLElement> {
+  window.localStorage.setItem('frus.notes.editor.richText', 'false');
+  fireEvent.click(await row('The wall'));
+  return screen.findByRole('dialog', { name: 'Edit Note' });
+}
 /** What has been brought into view, which jsdom, laying nothing out, does not do. */
 let shown: Element[];
 
@@ -153,6 +177,38 @@ describe('an address that names a note', () => {
     }
   });
 
+  it('opens Notes that were folded on the next document, as the reader goes back', async () => {
+    stubServer(answers);
+    const page = renderAt(at(two.id), { askSession: true });
+    await takenTo('The wall');
+    await goTo(page, 'd2');
+    const toggle = screen.getByRole('button', { name: 'Notes' });
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    await goBack(page);
+    await takenTo('The wall');
+    expect(shown).toHaveLength(2);
+  });
+
+  it('takes no one there later who had gone on, as they fold Notes and open them again', async () => {
+    const notes = gate();
+    stubServer({ ...answers, [theirs('d1', 'notes')]: () => notes.opened.then(() => list('d1', [one, two])) });
+    renderAt(at(two.id), { askSession: true });
+    await screen.findByRole('complementary', { name: 'Research' });
+    await settle();
+    act(() => screen.getByRole('button', { name: 'Cite' }).focus());
+    await act(async () => notes.open());
+    await row('The wall');
+    await settle();
+    act(() => (document.activeElement as HTMLElement).blur());
+    const toggle = screen.getByRole('button', { name: 'Notes, 2 notes' });
+    fireEvent.click(toggle);
+    fireEvent.click(toggle);
+    await settle();
+    expect(shown).toEqual([]);
+    expect(document.activeElement).toBe(document.body);
+  });
+
   it('says so where the note is not there, and takes the reader to that', async () => {
     stubServer(answers);
     renderAt(at(gone), { askSession: true });
@@ -168,8 +224,7 @@ describe('an address that names a note', () => {
     renderAt(at(gone), { askSession: true });
     const said = await screen.findByText(copy.teamNotes.notHere);
     await waitFor(() => expect(document.activeElement).toBe(said));
-    later();
-    act(() => void document.dispatchEvent(new Event('visibilitychange', { bubbles: true })));
+    comeBackLater();
     await waitFor(() => expect(reads).toBe(2));
     await settle();
     expect(document.activeElement).toBe(said);
@@ -189,34 +244,67 @@ describe('an address that names a note', () => {
     expect(screen.queryByText(copy.teamNotes.notHere)).toBeNull();
   });
 
-  it('says nothing of a note that goes once it has been found, as when the reader deletes it', async () => {
+  it.each([
+    ['as the page loaded', false],
+    ['on Back, in a list read not a minute before', true],
+  ])('says nothing of a note that its reader deletes there, found %s', async (_when, back) => {
     let items = [one, two];
-    stubServer({ ...answers, [theirs('d1', 'notes')]: () => list('d1', items) });
-    const { router } = renderAt(at(two.id), { askSession: true });
-    await waitFor(async () => expect(document.activeElement).toBe(await row('The wall')));
-    items = [one];
-    later();
-    act(() => void document.dispatchEvent(new Event('visibilitychange', { bubbles: true })));
+    stubServer({
+      ...toOpen,
+      [theirs('d1', 'notes')]: () => list('d1', items),
+      [`DELETE /api/v1/spaces/${cuba}/notes/${two.id}`]: () => {
+        items = [one];
+        return null;
+      },
+    });
+    const page = renderAt(at(two.id), { askSession: true });
+    await takenTo('The wall');
+    if (back) {
+      await goTo(page, 'd2');
+      await goBack(page);
+      await takenTo('The wall');
+    }
+    // Nor for a moment.
+    const said = vi.fn();
+    const watch = new MutationObserver(() => void (screen.queryByText(copy.teamNotes.notHere) && said()));
+    watch.observe(document, { childList: true, subtree: true });
+    fireEvent.click(await within(await editor()).findByRole('button', { name: 'Delete' }));
+    fireEvent.click(within(await screen.findByRole('alertdialog', { name: 'Delete Note?' })).getByRole('button', { name: 'Delete' }));
     await waitFor(() => expect(screen.queryByText('The wall.')).toBeNull());
     await settle();
-    expect(screen.queryByText(copy.teamNotes.notHere)).toBeNull();
+    watch.disconnect();
+    expect(said).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Notes, 1 note' }));
     // But the address says it of the note to whoever comes to it from then on.
-    await act(() => router.navigate({ to: '/doc/$volumeId/$documentId', params: { volumeId: volume, documentId: 'd2' }, search: { rail: 'research' } }));
-    await screen.findByRole('heading', { level: 1, name: 'The document d2' });
-    act(() => router.history.back());
+    await goTo(page, 'd2');
+    await goBack(page);
     expect(await screen.findByText(copy.teamNotes.notHere)).toBeTruthy();
+  });
+
+  it('says so of one that another member deletes once the reader is at it, and has read it, and takes them on to that', async () => {
+    let items = [one, two];
+    stubServer({ ...toOpen, [theirs('d1', 'notes')]: () => list('d1', items) });
+    renderAt(at(two.id), { askSession: true });
+    await takenTo('The wall');
+    fireEvent.click(await within(await editor()).findByRole('button', { name: 'Discard' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await takenTo('The wall');
+    items = [one];
+    comeBackLater();
+    const line = await screen.findByText(copy.teamNotes.notHere);
+    await waitFor(() => expect(document.activeElement).toBe(line));
+    expect(shown.at(-1)).toBe(line);
   });
 
   it('takes the reader on to the line from a note in a list kept from before, once it is read again without it', async () => {
     const again = gate();
     let reads = 0;
     stubServer({ ...answers, [theirs('d1', 'notes')]: () => (++reads === 1 ? list('d1', [one, two]) : again.opened.then(() => list('d1', [one]))) });
-    const { router } = renderAt(`/doc/${volume}/d1?rail=research`, { askSession: true });
+    const page = renderAt(`/doc/${volume}/d1?rail=research`, { askSession: true });
     await row('The wall');
     later();
-    await act(() => router.navigate({ to: '/doc/$volumeId/$documentId', params: { volumeId: volume, documentId: 'd2' }, search: { rail: 'research' } }));
-    await screen.findByRole('heading', { level: 1, name: 'The document d2' });
-    await act(() => router.navigate({ to: '/doc/$volumeId/$documentId', params: { volumeId: volume, documentId: 'd1' }, search: { rail: 'research', researchNote: two.id } }));
+    await goTo(page, 'd2');
+    await goTo(page, 'd1', two.id);
     const named = await row('The wall');
     await waitFor(() => expect(document.activeElement).toBe(named));
     await waitFor(() => expect(reads).toBe(2));
@@ -226,16 +314,37 @@ describe('an address that names a note', () => {
     expect(shown).toEqual([named, line]);
   });
 
+  it.each([
+    ['the note', 'without it', [one], [one, two]],
+    ['the line', 'with it', [one, two], [one]],
+    ['the line', 'without it', [one], [one]],
+  ])('goes to %s once the notes are read, a list kept from before %s having failed to be read again', async (_what, _kept, kept, items) => {
+    let given: () => unknown = () => list('d1', kept);
+    stubServer({ ...answers, [theirs('d1', 'notes')]: () => given() });
+    const page = renderAt(`/doc/${volume}/d1?rail=research`, { askSession: true });
+    await row('The blockade');
+    later();
+    await goTo(page, 'd2');
+    given = () => new ProblemAnswer(503, 'USER_DATA_UNAVAILABLE', 'The user store is busy.');
+    await goTo(page, 'd1', two.id);
+    await screen.findByText('The user store is busy.');
+    await settle();
+    given = () => list('d1', items);
+    comeBackLater();
+    await row('The blockade');
+    await waitFor(() => expect(document.activeElement).toBe(items.includes(two) ? screen.getByRole('button', { name: /^The wall/ }) : screen.getByText(copy.teamNotes.notHere)));
+    expect(shown.at(-1)).toBe(document.activeElement);
+  });
+
   it('says nothing is missing from a list kept from before until it is read again', async () => {
     const again = gate();
     let reads = 0;
     stubServer({ ...answers, [theirs('d1', 'notes')]: () => (++reads === 1 ? list('d1', [one]) : again.opened.then(() => list('d1', [one, two]))) });
-    const { router } = renderAt(`/doc/${volume}/d1?rail=research`, { askSession: true });
+    const page = renderAt(`/doc/${volume}/d1?rail=research`, { askSession: true });
     await row('The blockade');
     later();
-    await act(() => router.navigate({ to: '/doc/$volumeId/$documentId', params: { volumeId: volume, documentId: 'd2' }, search: { rail: 'research' } }));
-    await screen.findByRole('heading', { level: 1, name: 'The document d2' });
-    await act(() => router.navigate({ to: '/doc/$volumeId/$documentId', params: { volumeId: volume, documentId: 'd1' }, search: { rail: 'research', researchNote: two.id } }));
+    await goTo(page, 'd2');
+    await goTo(page, 'd1', two.id);
     await row('The blockade');
     await waitFor(() => expect(reads).toBe(2));
     await settle();
@@ -247,13 +356,12 @@ describe('an address that names a note', () => {
 
   it('is left with the document, or with its rail, and gone back to with the reader taken to the note again', async () => {
     stubServer(answers);
-    const { router } = renderAt(at(two.id), { askSession: true });
-    await waitFor(async () => expect(document.activeElement).toBe(await row('The wall')));
-    await act(() => router.navigate({ to: '/doc/$volumeId/$documentId', params: { volumeId: volume, documentId: 'd2' }, search: { rail: 'research' } }));
-    await screen.findByRole('heading', { level: 1, name: 'The document d2' });
+    const page = renderAt(at(two.id), { askSession: true });
+    const { router } = page;
+    await takenTo('The wall');
+    await goTo(page, 'd2');
     expect(router.state.location.searchStr).toBe('?rail=research');
-    act(() => router.history.back());
-    await screen.findByRole('heading', { level: 1, name: 'The document d1' });
+    await goBack(page);
     const named = await row('The wall');
     await waitFor(() => expect(shown).toHaveLength(2));
     expect(shown[1]).toBe(named);
@@ -263,7 +371,7 @@ describe('an address that names a note', () => {
     expect((await row('The wall')).hasAttribute('aria-current')).toBe(false);
     expect(router.state.location.searchStr).toBe('?rail=research');
     // The next document's address names none.
-    await act(() => router.navigate({ to: '/doc/$volumeId/$documentId', params: { volumeId: volume, documentId: 'd1' }, search: { rail: 'research', researchNote: two.id } }));
+    await goTo(page, 'd1', two.id);
     expect(screen.getByRole('link', { name: /Next/ }).getAttribute('href')).toBe(`/teams/${cuba}/doc/${volume}/d2?rail=research`);
   });
 

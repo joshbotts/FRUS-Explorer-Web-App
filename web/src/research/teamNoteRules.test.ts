@@ -41,18 +41,24 @@ describe('a long note’s opening', () => {
     expect(text.startsWith(opening.slice(0, -1))).toBe(true);
   });
 
-  /** Where the words of `text` begin, or its letters. */
-  const starts = (text: string, granularity: 'word' | 'grapheme') => new Set([...new Intl.Segmenter('en-US', { granularity }).segment(text)].map(({ index }) => index));
-
-  it.each(['U.S.', 'didn’t', "didn't", '1,204', '3.14', 'embassy'])('never ends within a word or a figure, as %s, wherever the room runs out', (word) => {
+  it.each(['U.S.', 'didn’t', '1,204', '$3.14', '10:30', '12/20/1962', '1961–63', '50%', 'd’Affaires', 'embassy'])('never ends within a word or a figure, as %s, wherever the room runs out', (word) => {
     for (let before = 0; before <= word.length; before += 1) {
       const text = `${'x'.repeat(before)} ${`${word} `.repeat(200)}`;
       const opening = openingOf(text)!.slice(0, -1);
-      expect(text.startsWith(opening)).toBe(true);
+      expect(text.startsWith(`${opening} `), `after ${before}`).toBe(true);
       expect(opening.length).toBeGreaterThan(340);
-      expect(starts(text, 'word'), `after ${before}`).toContain(opening.length);
+      expect(opening.endsWith(word), `after ${before}`).toBe(true);
     }
   });
+
+  it('begins at the first line with something on it, as that line is', () => {
+    expect(openingOf(`${'\n \n'.repeat(6)}  Asked at the embassy.\n${'line\n'.repeat(12)}`)).toBe(`  Asked at the embassy.\n${Array(7).fill('line').join('\n')}…`);
+    // And the lines before it don't make a note long.
+    expect(openingOf(`${'\n'.repeat(12)}Asked at the embassy.`)).toBeNull();
+  });
+
+  /** Where the letters of `text` begin, by what a reader takes for one. */
+  const starts = (text: string) => new Set([...new Intl.Segmenter('en-US', { granularity: 'grapheme' }).segment(text)].map(({ index }) => index));
 
   it('ends at the end of a letter where a word is longer than that, and never within one', () => {
     // A family of four, one letter of eleven code units; a flag, of four; and lines with no spaces.
@@ -64,9 +70,11 @@ describe('a long note’s opening', () => {
         expect(text.startsWith(opening)).toBe(true);
         expect(opening.length).toBeGreaterThan(340);
         expect(opening.length).toBeLessThanOrEqual(360);
-        expect(starts(text, 'grapheme'), `after ${before}`).toContain(opening.length);
+        expect(starts(text), `after ${before}`).toContain(opening.length);
       }
     }
+    // A short word before it makes no opening of its own.
+    expect(openingOf(`A ${'x'.repeat(900)}`)).toBe(`A ${'x'.repeat(358)}…`);
   });
 });
 

@@ -211,6 +211,7 @@ export function ResearchRail({
               onPendingUsed={onPendingUsed}
               namedNoteId={namedNoteId}
               namedNoteMissing={named.missing}
+              onDeleted={named.onDeleted}
               toggle={notesToggle}
             />
           </div>

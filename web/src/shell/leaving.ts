@@ -6,7 +6,7 @@
 // reload and a closed tab, wait for nothing: what waits for a pause is sent as the page goes, for the browser to see through,
 // and what waits behind a save not yet answered goes with it. And the way back in, to a page the browser kept whole, which
 // shows nothing until it has asked who is reading, where people sign in.
-import type { QueryClient } from '@tanstack/react-query';
+import type { Query, QueryClient } from '@tanstack/react-query';
 import { useEffect, useEffectEvent } from 'react';
 import { forgetTheTab, isSignedOut, sessionQuery, signings } from '../api/auth';
 import { request } from '../api/base';
@@ -109,14 +109,30 @@ const patience = { first: 10_000, again: 2_000, back: 5_000 };
 /** How many times the page has gone, which tells what was asked before one of them from what was asked since. */
 let timesGone = 0;
 
+/** Whether a query's answer is what the reader's teams have, shown in their own space beside what is theirs. */
+const ofTeams = ({ meta }: Query) => meta?.ofTeams === true;
+
+/**
+ * Has what the page shows of its reader's teams read again before any of it is drawn, since they may be in one no longer (S40a).
+ * Someone in no team has nothing to wait for. Only the last asking may call for it: one from before the page went again would
+ * have this one's reading begun anew, and this one done waiting before it came.
+ */
+async function readOfTeams(client: QueryClient): Promise<void> {
+  // A first reading still on its way as the page was left would answer for this one, with what they were in then.
+  void client.cancelQueries({ predicate: ofTeams });
+  await client.refetchQueries({ type: 'active', predicate: ofTeams });
+  // The screens are told of an answer in a task of its own, queued as it came.
+  await new Promise((next) => setTimeout(next));
+}
+
 /**
  * A page the browser kept whole as it was left, and brings back by Back or Forward, holds what it did then, and someone may
  * have signed out since in another space's, or someone else signed in. So it was left undrawn, and is drawn once the same
- * person is known to be reading, everything on it read again but what never goes out of date, as a pass over the index that
- * the reader asked for: what it shows of their teams' beside their own before it is drawn, since they may be in one no longer
- * (S40a), and the rest after. For anyone else, or no one, it is loaded anew, since nothing on it is theirs, nor is what the tab
- * keeps, which a sign-out in another tab leaves there. A server that can't say leaves it as it was, and so does one that hasn't
- * said in some seconds, and the page goes on asking until it does, or says that it won't.
+ * person is known to be reading, and what it shows of their teams' has been read again (`readOfTeams`), everything else on it
+ * then read again but what never goes out of date, as a pass over the index that the reader asked for; for anyone else, or no
+ * one, it is loaded anew, since nothing on it is theirs, nor is what the tab keeps, which a sign-out in another tab leaves
+ * there. A server that can't say leaves it as it was, and so does one that hasn't said in some seconds, and the page goes on
+ * asking until it does, or says that it won't.
  */
 async function broughtBack(client: QueryClient): Promise<void> {
   const [time, signed] = [timesGone, signings()];
@@ -134,22 +150,22 @@ async function broughtBack(client: QueryClient): Promise<void> {
     await new Promise((next) => setTimeout(next, patience.back));
     if (!goneAgain()) now = await whoReads();
   }
-  const told = typeof now === 'string' || signedSince() ? undefined : now;
-  const anew = told !== undefined && (told?.me.userId ?? null) !== before;
-  if (told && !anew && !goneAgain()) {
-    client.setQueryData(sessionQuery.queryKey, told.session);
-    client.setQueryData(meQuery.queryKey, told.me);
-    void client.invalidateQueries({ predicate: ({ options }) => (options as { staleTime?: unknown }).staleTime !== Infinity });
-    await client.refetchQueries({ type: 'active', predicate: ({ meta }) => meta?.ofTeams === true }, { cancelRefetch: false });
-    // The query client tells the page of an answer in a task of its own, queued as it came.
-    await new Promise((next) => setTimeout(next));
-  }
+  if (now !== null && typeof now !== 'string' && now.me.userId === before && !goneAgain()) await readOfTeams(client);
   clearTimeout(late);
   if (goneAgain()) return;
+  if (typeof now === 'string' || signedSince()) {
+    drawn(true);
+    return;
+  }
+  const anew = (now?.me.userId ?? null) !== before;
   drawn(!anew);
   if (anew) {
     forgetTheTab();
     browser.reload();
+  } else if (now) {
+    client.setQueryData(sessionQuery.queryKey, now.session);
+    client.setQueryData(meQuery.queryKey, now.me);
+    await client.invalidateQueries({ predicate: (query) => (query.options as { staleTime?: unknown }).staleTime !== Infinity && !ofTeams(query) });
   }
 }
 
