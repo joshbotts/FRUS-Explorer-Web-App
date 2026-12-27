@@ -13,6 +13,7 @@ const volume = 'frus1961-63v06';
 const me: Me = { userId: 'owner', displayName: 'Owner', auth: 'none', roles: ['reader'], userData: true, csrfToken: 'token-1' };
 const undated = 'This document has no date, so there’s no week to show';
 const unindexed = 'This server hasn’t indexed this volume, so there’s no week to show';
+const unread = 'This server can’t read its index right now, so there’s no week to show';
 
 function document1(week: DocumentWeek, number = '1'): DocumentDetail {
   const header = `${number}. Telegram`;
@@ -153,6 +154,22 @@ describe('the reader’s Meanwhile', () => {
     later.open();
     await framesPass();
     expect(address(left)).toBe(`/sources/${volume}/d1`);
+  });
+
+  it('asks again when pressed where the index couldn’t be read, and says so until it can be', async () => {
+    let asked = 0;
+    const { router } = reading(() => {
+      asked += 1;
+      return document1(asked < 3 ? { missing: 'unread' } : { from: '1960-11-02', to: '1960-11-16' });
+    });
+    await waitFor(() => expect(tile().title).toBe(unread));
+    expect(tile().getAttribute('aria-disabled')).toBe('true');
+    await userEvent.click(tile());
+    await waitFor(() => expect(notice()).toBe(`${unread}.`));
+    expect(asked).toBe(2);
+    await userEvent.click(tile());
+    await waitFor(() => expect(address(router)).toBe('/chronology?from=1960-11-02&to=1960-11-16'));
+    expect(asked).toBe(3);
   });
 
   it('says what the server says where the document’s own answer can’t be read, and asks again when pressed', async () => {

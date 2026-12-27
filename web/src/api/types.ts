@@ -253,12 +253,13 @@ export interface ReaderLinkTarget {
 
 /**
  * The days the reader's Meanwhile opens Chronology on (PLAN's S42b), a week either side of a document's own, as ISO days; or
- * why there are none: its volume is indexed with no date for it, or this server hasn't indexed its volume.
+ * why there are none: its volume is indexed with no date for it, this server hasn't indexed its volume, or its index couldn't
+ * be read as the document was asked for, and may hold them.
  */
 export interface DocumentWeek {
   from?: string;
   to?: string;
-  missing?: 'undated' | 'unindexed';
+  missing?: 'undated' | 'unindexed' | 'unread';
 }
 
 export interface DocumentDetail {

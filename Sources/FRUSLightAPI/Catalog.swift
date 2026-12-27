@@ -266,8 +266,10 @@ enum CatalogRoutes {
             do {
                 served = try await provider.served()
             } catch {
-                // The reader works without an index.
-                return try await fromTEI(otherwise: error)
+                // The reader works without an index. One that is on its way, or that a job has to itself, may hold the volume.
+                var detail = try await fromTEI(otherwise: error)
+                if (error as? APIProblem)?.preparing != false { detail.week = .none(.unread) }
+                return detail
             }
             guard let entry = try await served.reading.document(forDocumentId: documentId, inVolume: volumeId) else {
                 // A leaf the index leaves out, such as a back-of-volume index or a list of persons, is in

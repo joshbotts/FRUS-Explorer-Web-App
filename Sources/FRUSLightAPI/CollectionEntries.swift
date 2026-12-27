@@ -494,6 +494,11 @@ enum CollectionEntryRoutes {
             guard let scope = CollectionEditing.DateSortScope(rawValue: body.scope) else {
                 throw CollectionRoutes.invalidField("scope", "\(body.scope) is no scope: wholeCollection or withinSections.")
             }
+            // Its days are the index's. While that is on its way, or a job has it to itself, the sort is refused, since every
+            // document would be placed by its volume's days and said to be in date order.
+            do { _ = try await provider.served() } catch let problem as APIProblem where problem.preparing == false {
+                // A server with no index coming goes by the volumes' days, as the app does for a volume it hasn't indexed.
+            }
             let manifest = resources.manifest
             /// The dates were read for other entries than the write found.
             struct Stale: Error {}

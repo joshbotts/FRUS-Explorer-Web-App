@@ -479,10 +479,20 @@ func servingSyntheticExport(volumes: [String] = [], edits: String? = nil, includ
         try await undated.app.test(.router) { client in
             for id in ["d1", "d2"] { #expect(try await week(id, client) == DocumentWeek(missing: .undated), "\(id)") }
         }
-        // The reader without an index, which reads the volume's TEI.
+        // The reader without an index, which reads the volume's TEI: of a server that waits for an export, which has indexed
+        // nothing; and while the index found at start is opened, or a job has it to itself, which may hold the volume.
         let unindexed = try await ServerFixture(volumes: ["frus1961-63v06"])
         try await unindexed.app.test(.router) { client in
             #expect(try await week("d1", client) == DocumentWeek(missing: .unindexed))
+            try SyntheticExport().write(to: unindexed.files.liveIndex)
+            await unindexed.state.prepareToOpenExistingIndex(files: unindexed.files)
+            #expect(try await week("d1", client) == DocumentWeek(missing: .unread))
+            await unindexed.state.openExistingIndex(files: unindexed.files)
+            #expect(try await week("d1", client) == DocumentWeek(from: "1960-11-02", to: "1960-11-16"))
+            await unindexed.state.beginIndexWrite()
+            #expect(try await week("d1", client) == DocumentWeek(missing: .unread))
+            await unindexed.state.endIndexWrite()
+            #expect(try await week("d1", client) == DocumentWeek(from: "1960-11-02", to: "1960-11-16"))
         }
     }
 

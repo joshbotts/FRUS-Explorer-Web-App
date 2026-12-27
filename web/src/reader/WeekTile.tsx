@@ -1,7 +1,8 @@
 // The reader's Meanwhile (PLAN's S42b), the app's Research rail's tile of the name (FRUS-Explorer#2276): Chronology, open on
 // a week either side of the document's own days, which the server gives with the document. One with no date keeps the tile,
 // dimmed, as the app's does, and says why there is no week to show: as its help and, for a reader with no pointer to rest on
-// it, in the reader's notice where it is pressed. Pressed before the document's answer has come, it waits for it.
+// it, in the reader's notice where it is pressed. Pressed before the document's answer has come, it waits for it, and where
+// the index couldn't be read for that answer it asks again.
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { errorMessage } from '../api/client';
@@ -26,14 +27,15 @@ export function WeekTile({ volumeId, documentId, say }: { volumeId: string; docu
   const missing = detail.data?.week?.missing;
   const reason = missing ? words[missing] : detail.error ? errorMessage(detail.error) : undefined;
 
-  /** A press where there is nothing to follow: says why, or waits for the document's answer and then opens its week. */
+  /** A press where there is nothing to follow: says why, or waits for an answer that could name the week, and then opens it. */
   async function press() {
-    if (missing) {
+    if (missing && missing !== 'unread') {
       say(`${words[missing]}.`);
       return;
     }
     const onPage = notePage();
-    const answer = await client.fetchQuery(documentQuery(volumeId, documentId)).catch((error: unknown) => errorMessage(error));
+    const query = documentQuery(volumeId, documentId);
+    const answer = await client.fetchQuery(missing ? { ...query, staleTime: 0 } : query).catch((error: unknown) => errorMessage(error));
     // One who has gone on, to the next document or anywhere else, is left there, and told nothing of this one.
     if (!onPage()) return;
     if (typeof answer === 'string') {

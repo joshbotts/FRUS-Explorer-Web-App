@@ -13,6 +13,9 @@ public struct DocumentWeek: Codable, Equatable, Sendable {
         case undated
         /// This server has not indexed the document's volume, so it holds none of its dates.
         case unindexed
+        /// The index could not be read as the document was asked for, being opened, or in the hands of a job of the library's.
+        /// Whether it holds the volume isn't known, and a page asks again where the reader does.
+        case unread
     }
 
     public var from: String?

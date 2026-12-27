@@ -288,6 +288,28 @@ import Testing
             }
             let strangers = try await owner.send(.post, "\(CollectionTests.base)/\(CollectionTests.stranger)/sort/undo", body)
             #expect(strangers.status == .notFound && problemCode(strangers) == "COLLECTION_NOT_FOUND")
+
+            // While a job has the index to itself, the documents' days can't be read, and nothing is sorted by their volumes'.
+            let held = try decode(CollectionDetail.self, try await owner.get(path))
+            await fixture.server.state.beginIndexWrite()
+            let waits = try await owner.send(.post, "\(path)/sort", #"{"scope": "wholeCollection"}"#)
+            #expect(waits.status == .serviceUnavailable && problemCode(waits) == "INDEX_BEING_WRITTEN")
+            await fixture.server.state.endIndexWrite()
+            #expect(try decode(CollectionDetail.self, try await owner.get(path)).entries.map(\.id) == held.entries.map(\.id))
+            #expect(try await sort(["scope": "wholeCollection"]).sentence == "These documents were already in date order.")
+        }
+    }
+
+    /// A server that waits for an export goes by the volumes' own days, as the app does for a volume it hasn't indexed.
+    @Test func aServerWithNoIndexComingSortsByTheVolumesDays() async throws {
+        let fixture = try await UserDataFixture()
+        defer { withExtendedLifetime(fixture) {} }
+        try await fixture.app.test(.router) { client in
+            let owner = Browser(client: client)
+            let path = "\(CollectionTests.base)/\(try await CollectionTests.made(owner, "By Volume").id)"
+            _ = try await CollectionTests.edit(owner, "\(path)/documents", #"{"documents": [{"volumeId": "frus1961-63v06", "documentId": "d1"}, {"volumeId": "frus1861", "documentId": "d1"}]}"#)
+            let sorted = try decode(CollectionDateSortEdit.self, try await owner.send(.post, "\(path)/sort", #"{"scope": "wholeCollection"}"#))
+            #expect(sorted.collection.entries.map(\.volumeId) == ["frus1861", "frus1961-63v06"] && sorted.sentence == "Sorted 2 documents by date.")
         }
     }
 

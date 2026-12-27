@@ -4151,6 +4151,8 @@ export const copy = {
       undated: 'This document has no date, so there’s no week to show',
       /** The app's says to index the volume, which a reader here can't. */
       unindexed: 'This server hasn’t indexed this volume, so there’s no week to show',
+      /** The web's own, for an index being opened, or in the hands of a job of the library's. */
+      unread: 'This server can’t read its index right now, so there’s no week to show',
     },
     from: 'From',
     to: 'To',
