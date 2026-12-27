@@ -55,7 +55,8 @@ export function VolumeGraphScreen() {
   return (
     <section className="analytics-page volume-graph">
       <p className="back">
-        <Link to="/graph">
+        {/* Exact, since this page's address holds that one's. */}
+        <Link to="/graph" activeOptions={{ exact: true }}>
           <span aria-hidden="true">← </span>
           {words.another}
         </Link>

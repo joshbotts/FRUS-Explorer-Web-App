@@ -228,7 +228,8 @@ describe('a volume’s graph', () => {
     renderAt('/graph/frus1999v99');
     expect((await screen.findByRole('heading', { level: 2, name: 'The Graph Didn’t Load' })).nextElementSibling?.textContent).toBe('No such volume.');
     expect(heading().textContent).toBe('Volume Connections');
-    expect(screen.getByRole('link', { name: /Choose another volume$/ }).getAttribute('href')).toBe('/graph');
+    const another = screen.getByRole('link', { name: /Choose another volume$/ });
+    expect([another.getAttribute('href'), another.getAttribute('aria-current')]).toEqual(['/graph', null]);
     cleanup();
     renderAt('/graph/frus1961-63v06');
     expect((await screen.findByRole('heading', { level: 2, name: 'Preparing your index…' })).nextElementSibling?.textContent).toBe('This server is indexing its volumes.');

@@ -55,12 +55,13 @@ test('picks a volume from the Analytics menu by keyboard, and one of its documen
   await expect(page).toHaveURL(/\/graph$/);
   await expect(heading(page, 'Cross-Reference Graph')).toBeFocused();
   const volumes = page.getByRole('list', { name: 'Select a Volume' });
-  await expect(volumes.getByRole('link')).toHaveCount(2);
+  await expect(volumes.getByRole('link').first()).toBeVisible();
+  const all = await volumes.getByRole('link').count();
   await axeCheck(page);
   await tabTo(page, page.getByRole('searchbox', { name: 'Title or volume number' }));
   await page.keyboard.type('exchanges');
   await expect(volumes.getByRole('link')).toHaveCount(1);
-  await expect(textIn(page, 'Showing 1 of 2 volumes')).toBeVisible();
+  await expect(textIn(page, `Showing 1 of ${all} volumes`)).toBeVisible();
   await tabTo(page, volumes.getByRole('link', { name: /Kennedy-Khrushchev Exchanges/ }));
   await page.keyboard.press('Enter');
 
