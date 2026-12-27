@@ -26,6 +26,9 @@ export function NotesSection({
   error,
   pendingHighlightId,
   onPendingUsed,
+  namedNoteId,
+  namedNoteMissing = false,
+  onDeleted,
   toggle,
 }: {
   volumeId: string;
@@ -36,6 +39,11 @@ export function NotesSection({
   pendingHighlightId?: string | null;
   /** Add Note to Highlight was chosen: the highlight is no longer pending, saved or not, as the app's. */
   onPendingUsed?: () => void;
+  /** The note the address names, whose row is marked, and whether it isn't among these (`useNamedNote.ts`). */
+  namedNoteId?: string;
+  namedNoteMissing?: boolean;
+  /** Told, by its id, of a note that the reader deletes in its editor. */
+  onDeleted?: (id: string) => void;
   /** The section's disclosure, which takes focus when the row that opened the editor has gone. */
   toggle: { current: HTMLButtonElement | null };
 }) {
@@ -72,6 +80,11 @@ export function NotesSection({
   if (!notes) return <p role="status">{copy.notes.loading}</p>;
   return (
     <div ref={list}>
+      {namedNoteMissing && (
+        <p className="note note-not-here" tabIndex={-1}>
+          {copy.teamNotes.notHere}
+        </p>
+      )}
       {notes.length === 0 && !editor && <p className="note">{copy.spaces.viewer.noNotes}</p>}
       {notes.length > 0 && (
         <ul className="note-list">
@@ -81,6 +94,7 @@ export function NotesSection({
                 type="button"
                 className="note-row"
                 data-id={note.id}
+                aria-current={note.id === namedNoteId ? 'true' : undefined}
                 aria-haspopup="dialog"
                 onClick={() => {
                   opener.current = { noteId: note.id };
@@ -134,7 +148,10 @@ export function NotesSection({
           documentId={documentId}
           note={'note' in composing ? composing.note : undefined}
           linkedHighlightId={'note' in composing ? undefined : composing.linkedHighlightId}
-          onClose={closed}
+          onClose={(outcome) => {
+            if (outcome === 'deleted' && 'note' in composing) onDeleted?.(composing.note.id);
+            closed();
+          }}
         />
       )}
     </div>

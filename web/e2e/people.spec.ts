@@ -1,14 +1,17 @@
 // S21g's done-when (docs/PLAN.md): Playwright merges two people by keyboard on Chromium with no axe violations. In
 // the main suite, over the synthetic export, People is reached from Browse by keyboard and a person's sheet opened,
-// a subject chip's pivot opened and closed, and the sheet closed, axe at each step. With FRUS_E2E_PEOPLE, on the
+// a subject chip's pivot opened and closed, and the sheet closed, axe at each step; since S42a the list is narrowed first by
+// the person's name, its words in any order. With FRUS_E2E_PEOPLE, on the
 // smoke test's Standalone server, whose index holds the three fixture volumes and corrects at once: S21g's
 // follow-up's done-when, a sheet's Career and Subjects read and a subject chip followed to a volume covering it, by
 // keyboard; and the owner, a curator, merges Adenauer and Adzhubei by keyboard: the sheet's Merge with another
 // person…, the picker searched by name, the question, Merge; the screen says what was done and lists one identity of
-// the two; and Corrections undoes it by keyboard, the list as it was again.
+// the two; and Corrections undoes it by keyboard, the list as it was again. Since S42a a person is found there by a spelling
+// a volume prints that their own name lacks, which the row shows: on People, in Search's filters and in both of Person
+// Analytics' fields.
 import { axeCheck } from './axe';
 import { expect, test, textIn } from './fixtures';
-import { tabTo } from './keyboard';
+import { said, tabTo } from './keyboard';
 
 const standalone = !!process.env.FRUS_E2E_PEOPLE;
 
@@ -22,6 +25,15 @@ test('reaches People from Browse and opens a person’s sheet by keyboard', asyn
   await expect(page.getByRole('heading', { level: 1, name: 'People' })).toBeFocused();
   const row = page.getByRole('button', { name: /^Khrushchev, Nikita Sergeyevich/ });
   await expect(row).toBeVisible();
+  await axeCheck(page);
+  await tabTo(page, page.getByRole('searchbox', { name: 'Search people' }));
+  await page.keyboard.type('nikita kennedy');
+  await expect(row).toHaveCount(0);
+  await expect(said(page)).toHaveText('No matches found.');
+  await page.keyboard.press('ControlOrMeta+a');
+  await page.keyboard.type('nikita khrushchev');
+  await expect(row).toBeVisible();
+  await expect(said(page)).toHaveText('1 match found.');
   await axeCheck(page);
   await tabTo(page, row, 60);
   await page.keyboard.press('Enter');
@@ -99,6 +111,51 @@ test('reads a person’s Career and Subjects, and follows a subject chip to a vo
   await page.waitForURL((url) => url.pathname === href);
   await expect(pivot).toBeHidden();
   await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
+  await axeCheck(page);
+});
+
+test('finds a person by a spelling a volume prints and their own name lacks, wherever a name is typed (S42a)', async ({ page }) => {
+  test.skip(!standalone, 'runs on the smoke test’s Standalone server, with FRUS_E2E_PEOPLE');
+  test.setTimeout(120_000);
+  // frus1961-63v06 prints Adenauer, Conrad, whom the index names Adenauer, Konrad.
+  const found = /^Adenauer, Konrad, Also printed as “Adenauer, Conrad”/;
+  const kept = /=\d+\+Adenauer%2C\+Konrad(&|$)/;
+
+  await page.goto('people');
+  await tabTo(page, page.getByRole('searchbox', { name: 'Search people' }));
+  await page.keyboard.type('Conrad Adenauer');
+  await expect(page.getByRole('button', { name: found })).toHaveCount(1);
+  await expect(page.locator('.people-list li')).toHaveCount(1);
+  await axeCheck(page);
+
+  await page.goto('search');
+  await tabTo(page, page.getByRole('searchbox', { name: 'Person', exact: true }), 60);
+  await page.keyboard.type('Conrad Adenauer');
+  const offered = page.getByRole('list', { name: 'Matching people' }).getByRole('button');
+  await expect(offered).toHaveAccessibleName(found);
+  await axeCheck(page);
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: 'Person Adenauer, Konrad, clear this filter' })).toBeVisible();
+
+  // The comparison and the network's focus, each kept in the address by number and name.
+  for (const [address, field, key] of [
+    ['analytics/people', 'Add a person to compare…', 'people'],
+    ['analytics/people?mode=network', 'Set focus person…', 'focus'],
+  ] as const) {
+    await page.goto(address);
+    const add = page.getByRole('searchbox', { name: field });
+    await tabTo(page, add, 80);
+    await page.keyboard.type('Conrad Adenauer');
+    const match = page.getByRole('button', { name: found });
+    await expect(match).toHaveCount(1);
+    await axeCheck(page);
+    await tabTo(page, match, 5);
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveURL(new RegExp(`[?&]${key}${kept.source}`));
+  }
+  await expect(page.getByRole('heading', { level: 2, name: 'Focus: Adenauer, Konrad' })).toBeVisible();
+  await expect(page.getByRole('listbox', { name: 'Co-mention network of Adenauer, Konrad' })).toBeAttached();
   await axeCheck(page);
 });
 

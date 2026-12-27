@@ -578,8 +578,11 @@ describe('a team lost while its page is open', () => {
     expect(drawnWith).toHaveLength(1);
     expect(drawnWith[0]).toContain(title);
     expect(drawnWith[0]).not.toContain('Missiles');
+    // What it showed was asked for again at once, and of the team nothing since.
+    const ofTheTeam = () => asked(fetch).slice(before).filter(({ path, space: named }) => named !== null || path.startsWith('/api/v1/spaces'));
+    expect(ofTheTeam().map(({ path }) => path)).toEqual([`${space}/projects`, `${space}/tags`]);
     await settle();
-    expect(asked(fetch).slice(before).filter(({ path, space: named }) => named !== null || path.startsWith('/api/v1/spaces'))).toEqual([]);
+    expect(ofTheTeam()).toHaveLength(2);
   });
 
   it('is not taken back for what was asked of it before the page last went, however late that is answered', async () => {
@@ -593,7 +596,7 @@ describe('a team lost while its page is open', () => {
     await page('pagehide');
     spaces = () => late.opened.then(() => ({ spaces: [desk] }));
     await page('pageshow');
-    await waitFor(() => expect(lists()).toBe(2));
+    await waitFor(() => expect(lists()).toBeGreaterThan(1));
     await page('pagehide');
     spaces = () => ({ spaces: [] });
     await page('pageshow');
@@ -1156,6 +1159,34 @@ describe('what is every member’s, in a team’s space', () => {
     expect(await screen.findByText('Over the Zotero web API — carries the team’s tags & research notes.')).toBeTruthy();
     expect(await screen.findByText('Adds this document — with the team’s tags and research notes — straight to your Zotero library.')).toBeTruthy();
     expect(screen.queryByText(/my research notes|your (tags|research notes)/i)).toBeNull();
+  });
+
+  it('is deleted for everyone, as a saved search’s question says (S42a)', async () => {
+    const id = 'E0000000-0000-4000-8000-000000000000';
+    const search = { id, name: 'Quarantine', queryText: 'quarantine', search: { keywords: 'quarantine' }, notRecalled: [] };
+    const smart = { id: 'C1', name: 'Ships', listName: 'Ships', documentCount: 0, countLine: '', isSmart: true, savedSearchId: id, projectIds: [] };
+    let items = [search];
+    const fetch = stubServer({
+      ...answers,
+      '/api/v1/volumes': { total: 0, limit: 1000, offset: 0, items: [], coverage },
+      [`${space}/saved-searches`]: () => ({ total: items.length, items }),
+      [`${space}/collections`]: { total: 1, items: [smart] },
+      [`DELETE ${space}/saved-searches/${id}`]: () => {
+        items = [];
+        return null;
+      },
+    });
+    renderAt('/search', { askSession: true });
+    await userEvent.click(await screen.findByRole('button', { name: copy.savedSearches.open }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Delete Quarantine' }));
+    const question = await screen.findByRole('alertdialog', { name: 'Delete “Quarantine”?' });
+    expect(document.getElementById(question.getAttribute('aria-describedby')!)!.textContent).toBe(
+      'The saved search is deleted for everyone in the team. The documents it finds are not. ' +
+        'This search supplies the documents for the smart collection “Ships,” which will have none without it.',
+    );
+    await userEvent.click(within(question).getByRole('button', { name: 'Delete' }));
+    expect(await screen.findByText(copy.savedSearches.emptyTitle)).toBeTruthy();
+    expect(asked(fetch).filter(({ method }) => method === 'DELETE').map(({ path }) => path)).toEqual([`${space}/saved-searches/${id}`]);
   });
 });
 

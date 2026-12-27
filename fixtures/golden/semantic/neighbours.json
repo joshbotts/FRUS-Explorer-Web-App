@@ -6969,9 +6969,9 @@
       "sqlite" : "3.54.0",
       "timeZone" : "America/New_York"
     },
-    "sourceDigest" : "9d4474fe2ed953940170578af678ce653d54e3df8202f74708ecd27d6f776e8e",
+    "sourceDigest" : "4151e50bb867298d1d3179d396130c82221dce2f5c1962141c69120f9ede0dd0",
     "tool" : "tools/mac-golden neighbours",
-    "upstreamCommit" : "4313ab3ae6bafaf2393423157df1a65df9bc6ff5"
+    "upstreamCommit" : "c43039b78e26fb3d54e7560ffaf58ed4964f1048"
   },
   "rerankPool" : 800
 }

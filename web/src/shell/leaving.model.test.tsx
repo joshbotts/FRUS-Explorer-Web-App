@@ -7,6 +7,7 @@
 import { cleanup, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { counted, underWay } from '../api/changes';
+import { numbers } from '../test/random';
 import { browser, leaveFor, useSentOnLeaving, whenFinished } from './leaving';
 
 const sequences = 1500;
@@ -18,17 +19,6 @@ beforeEach(() => {
 });
 afterEach(() => vi.useRealTimers());
 const pass = (time: number) => vi.advanceTimersByTimeAsync(time);
-
-/** Numbers from 0 to 1 in the same order each time for one seed (mulberry32). */
-function numbers(seed: number): () => number {
-  let state = seed;
-  return () => {
-    state = (state + 0x6d2b79f5) | 0;
-    let mixed = Math.imul(state ^ (state >>> 15), state | 1);
-    mixed ^= mixed + Math.imul(mixed ^ (mixed >>> 7), mixed | 61);
-    return ((mixed ^ (mixed >>> 14)) >>> 0) / 2 ** 32;
-  };
-}
 
 /** One sequence, and what the page did in it that the model doesn't allow, if anything; `stayed` counts the choices it stayed for. */
 async function play(seed: number, stayed: { count: number }): Promise<string | null> {

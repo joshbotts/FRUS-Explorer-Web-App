@@ -230,10 +230,14 @@ export interface ReaderSearch {
   rail?: 'cite' | 'research';
   /** The id of a note's entry in the page's list of footnotes, which the frame scrolls to. */
   note?: string;
+  /** The id of a research note the space has on the document, which the Research rail goes to (PLAN's S40a). */
+  researchNote?: string;
 }
 
 /** An id as the kit's serializer writes a note's entry: `fnote-` and the note's key. */
 const noteId = /^fnote-[A-Za-z0-9_.:-]+$/;
+/** A research note's, a UUID, which the server answers in capitals. */
+const researchNoteId = /^[0-9A-F]{8}-(?:[0-9A-F]{4}-){3}[0-9A-F]{12}$/;
 
 const documentRoute = createRoute({
   getParentRoute: () => rootRoute,
@@ -242,6 +246,7 @@ const documentRoute = createRoute({
   validateSearch: (raw: Record<string, unknown>): ReaderSearch => ({
     rail: raw.rail === 'cite' || raw.rail === 'research' ? raw.rail : undefined,
     note: typeof raw.note === 'string' && noteId.test(raw.note) ? raw.note : undefined,
+    researchNote: typeof raw.researchNote === 'string' && researchNoteId.test(raw.researchNote.toUpperCase()) ? raw.researchNote.toUpperCase() : undefined,
   }),
   component: ReaderScreen,
 });

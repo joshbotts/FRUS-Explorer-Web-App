@@ -213,13 +213,15 @@ export async function deleteTag(client: EditorClient, id: string, version?: numb
   tagsChanged(client);
 }
 
-/** Merges a tag into another, which takes its documents, notes and projects; answers the other. */
+/** Merges a tag into another, which takes its documents, notes, projects and saved searches; answers the other. */
 export async function mergeTag(client: EditorClient, id: string, into: string, version?: number): Promise<UserTag> {
   const tag = (await refreshedOnChange(
     change<UserTag>(client, 'POST', `/api/v1/me/tags/${segment(id)}/merge`, { into }, versionToSend('tag', id, version)),
     () => tagsChanged(client),
   ))!;
   tagsChanged(client);
+  // Each saved search that filtered by it filters by the other now, at its next version (S42a).
+  void client.invalidateQueries({ queryKey: ['savedSearches'] });
   return tag;
 }
 

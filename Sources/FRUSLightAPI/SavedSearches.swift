@@ -178,7 +178,7 @@ enum SavedSearchRoutes {
             let time = now()
             held.run = SavedSearchFreshness.run(at: UserStoreDate.rounded(time), matchCount: current.matches,
                                                 indexedVolumeCount: served.indexedVolumeIds.count, byPerson: current.byPerson)
-            return await recalled(try await keepRun(held, for: access, in: store, at: time), served: served)
+            return await recalled(try await keepRun(held, for: access, in: store), served: served)
         }
         // "+N since last run": the watermark against the saved search's count now, which the sheet
         // asks for each of its rows in turn. A change, since the baseline it backfills is written. In a
@@ -202,7 +202,7 @@ enum SavedSearchRoutes {
                 newResults = count
             case .backfill(let backfilled):
                 held.run = backfilled
-                held = try await keepRun(held, for: access, in: store, at: now())
+                held = try await keepRun(held, for: access, in: store)
             }
             return SavedSearchFreshnessResult(newResults: newResults, savedSearch: await recalled(held, served: served))
         }
@@ -291,18 +291,16 @@ enum SavedSearchRoutes {
         /// its count is of a person found in the index, which it has none for. In a team's space it is the reader's own
         /// (``withRuns(_:for:in:)``). Nil for a search never run.
         var run: SavedSearchFreshness?
+        /// The search's `parameters_data` as the store gave it, by which a run of this counts, and which its mark is kept
+        /// against (``keepRun(_:for:in:)``).
+        var parameters: String?
     }
 
     /// Writes the columns `columns` of `saved`, as the import writes them, and gives it as stored, with its version.
     static func write(_ saved: SavedSearchExport, columns: Set<String>, for space: SpaceID, in store: any UserDataStore,
                       by edit: RecordEdit) async throws -> Held {
-        try await write(MacImport.savedSearch(saved).values.filter { columns.contains($0.key) }, of: saved.id, for: space,
-                        in: store, by: edit)
-    }
-
-    static func write(_ values: [String: SQLiteValue], of search: UUID, for space: SpaceID, in store: any UserDataStore,
-                      by edit: RecordEdit) async throws -> Held {
-        let id = search.uuidString
+        let id = saved.id.uuidString
+        let values = MacImport.savedSearch(saved).values.filter { columns.contains($0.key) }
         guard let row = try await Blocking.run({ try store.updateSearchSet(.savedSearches, id: id, values, for: space.id, by: edit) }) else {
             throw notFound(id)
         }
@@ -323,23 +321,30 @@ enum SavedSearchRoutes {
             try searches.map { try store.memberSearchRun(of: $0.search.id.uuidString, by: person, in: space) }
         }
         return zip(searches, runs).map { held, run in
-            Held(search: held.search, version: held.version, run: SavedSearchFreshness.decoded(from: run.map { Data($0.utf8) }))
+            var held = held
+            held.run = SavedSearchFreshness.decoded(from: run.map { Data($0.utf8) })
+            return held
         }
     }
 
-    /// Keeps `held`'s last run as `access`'s person's, and gives it: in their own space on the search, and in a team's
-    /// as theirs alone there. A run's stamp changes the search no more than running it does, so it names no version and
-    /// moves none on.
-    static func keepRun(_ held: Held, for access: SpaceAccess, in store: any UserDataStore, at time: Date) async throws -> Held {
+    /// Keeps `held`'s last run as `access`'s person's, in their own space on the search, and in a team's as theirs alone
+    /// there, and gives the search as it then stands. Two tags can be merged while a run counts, and the search then filters
+    /// by the tag that stays: the run is kept without its count, which was of the other's documents, for the next look to
+    /// count afresh.
+    static func keepRun(_ held: Held, for access: SpaceAccess, in store: any UserDataStore) async throws -> Held {
         guard case .text(let run)? = held.run.map(SavedSearchColumns.freshness) else { return held }
-        guard !access.isOwn else {
-            return try await write(["freshness_data": .text(run)], of: held.search.id, for: access.space, in: store,
-                                   by: .stamp(by: access.person.id, at: time))
-        }
         let id = held.search.id.uuidString
-        let (person, space) = (access.person.id, access.space.id)
-        guard try await Blocking.run({ try store.keepMemberSearchRun(run, of: id, by: person, in: space) }) else { throw notFound(id) }
-        return held
+        let (person, space, counted) = (access.person.id, access.space.id, held.parameters)
+        guard !access.isOwn else {
+            guard let row = try await Blocking.run({ try store.keepSearchRun(run, of: id, counting: counted, for: space) }) else {
+                throw notFound(id)
+            }
+            return try Self.held(row)
+        }
+        guard try await Blocking.run({ try store.keepMemberSearchRun(run, of: id, counting: counted, by: person, in: space) }) else {
+            throw notFound(id)
+        }
+        return try await withRun(try await heldSavedSearch(id, of: access.space, in: store), for: access, in: store)
     }
 
     /// The user's saved searches, the most recently made first, as `@Query(sort: \SavedSearch.createdAt,
@@ -369,7 +374,8 @@ enum SavedSearchRoutes {
 
     static func held(_ row: ExportRow) throws -> Held {
         Held(search: try read(row), version: row.version,
-             run: SavedSearchFreshness.decoded(from: row.values["freshness_data"]?.text.map { Data($0.utf8) }))
+             run: SavedSearchFreshness.decoded(from: row.values["freshness_data"]?.text.map { Data($0.utf8) }),
+             parameters: row.values["parameters_data"]?.text)
     }
 
     static func read(_ row: ExportRow) throws -> SavedSearchExport {

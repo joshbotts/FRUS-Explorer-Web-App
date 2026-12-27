@@ -3,8 +3,9 @@
 // every route a space keeps is asked, on every store `UserStoreKind.available` names, as each of a team's three roles, as
 // a member of another team, as someone in no team and as no one, with the other team's records among what it is asked
 // for, while each member keeps a record of every kind in their own space, under the same ids where an import made it;
-// each public route that reads its reader's own words is asked so, naming the team in `X-FRUS-Space`; and no answer
-// in a team's space shows what one member read or searched there, after an import as before it.
+// each public route that reads its reader's own words is asked so, naming the team in `X-FRUS-Space`; each route that
+// reads the teams a person is in, several spaces at once (S40a), is asked as each of the cast, before and after someone is
+// removed; and no answer in a team's space shows what one member read or searched there, after an import as before it.
 //
 // The cast, whose names are no one's, as the smoke test and the browser's tests have it: Maren manages Cuba Desk, where
 // Eli edits and Vida views; Otis manages Berlin Desk; and Nell, the server's admin, is in no team.
@@ -481,6 +482,54 @@ final class Runs: Sendable {
                 // And in one's own space, at the same address.
                 Self.expectUnkept(try await fixture.ask(client, "eli", route.method, path), "eli's own: \(label)")
             }
+        }
+    }
+
+    /// Every route that reads the teams a person is in (`SpaceCensus.Reads.teams`, S40a) answers each of the cast with what
+    /// those teams keep on the document it names and with nothing else: not another team's, nor what they or anyone else
+    /// keep in their own space, though the imports gave every space's note there one id; no one as someone not signed in;
+    /// and someone removed from a team, or whose team is deleted, with nothing of it from their next request on.
+    @Test(arguments: UserStoreKind.available) func everyRouteThatReadsAPersonsTeamsAnswersWithThoseTeamsAlone(_ kind: UserStoreKind) async throws {
+        let fixture = try await CastFixture(kind)
+        defer { withExtendedLifetime(fixture) {} }
+        let (cuba, berlin, cubasWord) = (fixture.cuba, fixture.berlin, "walrus")
+        let routes = SpaceCensus.person.filter { $0.reads == .teams }
+        #expect(!routes.isEmpty && routes.allSatisfy { $0.method == .get && $0.asker == .signedIn }, "each only reads, for whoever is signed in")
+        #expect(!(SpaceCensus.space + SpaceCensus.team + SpaceCensus.server).contains { $0.reads == .teams }, "and is the person's")
+        try await fixture.app.test(.router) { client in
+            var values = try await Self.berlinsRecords(fixture, client)
+            _ = try await Self.records(fixture, client, by: "maren", in: "/api/v1/spaces/\(cuba)", holding: cubasWord)
+            for (member, word) in Self.ownWords.sorted(by: { $0.key < $1.key }) {
+                _ = try await Self.records(fixture, client, by: member, in: "/api/v1/me", holding: word)
+            }
+            // The document the imports' note is on, in every space.
+            values["documentId"] = "d3"
+
+            func expect(_ shown: [String: Set<String>], _ moment: String, sourceLocation: SourceLocation = #_sourceLocation) async throws {
+                for route in routes {
+                    let path = "/api/v1/me" + Self.filled(route.path, values)
+                    for (person, words) in shown.sorted(by: { $0.key < $1.key }) {
+                        let label = "\(person), \(moment): \(route.path)"
+                        let answer = try await fixture.ask(client, person, route.method, path)
+                        Self.expectUnkept(answer, label, sourceLocation: sourceLocation)
+                        let body = String(buffer: answer.body)
+                        #expect(answer.status == .ok, "\(label): \(body)", sourceLocation: sourceLocation)
+                        let found = Set(([cubasWord, Self.berlinsWord] + Self.ownWords.values).filter { body.contains($0) })
+                        #expect(found == words, "\(label): \(body.prefix(400))", sourceLocation: sourceLocation)
+                    }
+                    let none = try await fixture.ask(client, nil, route.method, path)
+                    #expect(none.status == .forbidden && problemCode(none) == "NOT_SIGNED_IN", "no one: \(route.path)", sourceLocation: sourceLocation)
+                    Self.expectUnkept(none, "no one: \(route.path)", sourceLocation: sourceLocation)
+                }
+            }
+            let (cubas, berlins): (Set<String>, Set<String>) = ([cubasWord], [Self.berlinsWord])
+            try await expect(["maren": cubas, "eli": cubas, "vida": cubas, "otis": berlins, "nell": []], "as the cast is")
+            try fixture.store.setMember("eli", role: .viewer, in: berlin, makingPerson: false, at: CastFixture.now)
+            try await expect(["maren": cubas, "eli": cubas.union(berlins), "otis": berlins], "with Eli in both teams")
+            try fixture.test.rows.run("DELETE FROM members WHERE space_id = ? AND member_id = 'eli'", [.text(cuba)])
+            try await expect(["maren": cubas, "eli": berlins, "vida": cubas], "with Eli out of Cuba Desk")
+            try fixture.store.deleteTeam(berlin, expected: try fixture.store.researchHoldings(of: berlin))
+            try await expect(["maren": cubas, "eli": [], "otis": [], "nell": []], "with Berlin Desk gone")
         }
     }
 

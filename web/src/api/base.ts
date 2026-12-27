@@ -81,6 +81,7 @@ export const personal = [
   '/semantic-feedback/file',
   '/spaces',
   '/volumes/{volumeId}/documents/{documentId}/classification',
+  '/volumes/{volumeId}/documents/{documentId}/team-notes',
 ] as const;
 const personalPath = new RegExp(`^(?:${personal.map((path) => path.replace(/\{\w+\}/g, '[^/]+')).join('|')})$`);
 

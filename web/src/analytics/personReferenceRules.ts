@@ -3,9 +3,10 @@
 // server's answer leaves to the page, each mirrored from the app's source and held to it by the mirror test: the
 // co-mention network's layout (`PersonCoMentionGraphViewModel.runPhysics` and `rerunLayout`), its discs and edges, the
 // comparison's colours and shapes in the order its people were added (`color(forRollupId:)`, `symbols`), and the heat
-// matrix's shading (`heatColor(for:)`). The series, their words and tables are the kit's, computed on the server.
+// matrix's shading (`heatColor(for:)`). The series, their words and tables are the kit's, computed on the server. The web's
+// own is how an address keeps a person, by their number and their name, so that a link stays with the same people (S42a).
 import type { CrossReferenceAnswer } from '../api/crossReferenceAnalytics';
-import type { NetworkAnswer, PersonAnswer } from '../api/personAnalytics';
+import type { AskedPersonAnswer, NetworkAnswer, PersonAnswer } from '../api/personAnalytics';
 import { type ChartSpec, chartPalette, config, decadeBar, keyColumns, nameLimit, numberedAxis, shareAxis } from './analyticsRules';
 
 // ─── The addresses ──────────────────────────────────────────────────────────
@@ -21,17 +22,50 @@ export interface ScopeSearch {
 }
 
 /** Person Analytics' address: the mode, the years, the scope, the people compared, the decade switch, the values and the
- *  network's focus. */
+ *  network's focus. Each person is kept by `keptPerson`. */
 export interface PeopleSearch extends ScopeSearch {
   mode?: 'network';
   from?: number;
   to?: number;
-  people?: number[];
+  people?: string[];
   decade?: 'on';
   values?: 'percentOfDocuments';
-  focus?: number;
+  focus?: string;
   /** The people the network was centred on before, which its Back walks, the last the most recent. */
-  trail?: number[];
+  trail?: string[];
+}
+
+/** A person an address keeps: the number the index had for them, and their name, which an address made before S42a lacks. */
+export interface KeptPerson {
+  rollupId: number;
+  name?: string;
+}
+
+/**
+ * A person as the address keeps them, `25 Kissinger, Henry A.`. The index numbers everyone again as its volumes and its
+ * people change, and the server finds them by both, as it finds a search's person; by a number alone it finds whoever has it.
+ */
+export function keptPerson({ rollupId, name }: KeptPerson): string {
+  return name === undefined ? String(rollupId) : `${rollupId} ${name}`;
+}
+
+/** The person `kept` keeps. */
+export function personKept(kept: string): KeptPerson {
+  const space = kept.indexOf(' ');
+  return space < 0 ? { rollupId: Number(kept) } : { rollupId: Number(kept.slice(0, space)), name: kept.slice(space + 1) };
+}
+
+/** Whether two are one person, by the number and the name an index has for them. Without a name, one is whoever has the number. */
+export function samePerson(one: KeptPerson, other: KeptPerson): boolean {
+  return one.rollupId === other.rollupId && (one.name === undefined || other.name === undefined || one.name === other.name);
+}
+
+/**
+ * The people compared: as the index has them now, where the answer on show is for those `asked`, less anyone it does not
+ * hold; and as the address keeps them while it is still the last answer.
+ */
+export function comparedPeople(asked: string[], answer: Pick<AskedPersonAnswer, 'asked'> & { comparison: Pick<PersonAnswer['comparison'], 'people'> }): KeptPerson[] {
+  return asked.join('\n') === answer.asked.join('\n') ? answer.comparison.people : asked.map(personKept);
 }
 
 /** Cross-Reference Analytics' address: the years, the scope and the references documents make beside those they receive. */
@@ -57,9 +91,12 @@ function list(value: unknown): string[] {
     .filter((each): each is string => typeof each === 'string' && each !== '');
 }
 
-function rollupId(value: unknown): number | undefined {
-  const raw = text(value);
-  return raw !== undefined && /^\d{1,15}$/.test(raw) ? Number(raw) : undefined;
+/** The people of an address's field, each their number, with their name after it where the address has one. */
+function people(value: unknown): string[] {
+  return list(value).flatMap((raw) => {
+    const [, number, name] = /^(\d{1,15})(?:\s+(\S.{0,199}))?$/.exec(raw.trim()) ?? [];
+    return number === undefined ? [] : [keptPerson({ rollupId: Number(number), name })];
+  });
 }
 
 function scopeSearch(raw: Record<string, unknown>): ScopeSearch {
@@ -76,20 +113,18 @@ function scopeSearch(raw: Record<string, unknown>): ScopeSearch {
 
 /** The address's fields, each checked; what does not fit is dropped, and the comparison keeps its first five, once each. */
 export function validatePeopleSearch(raw: Record<string, unknown>): PeopleSearch {
-  const people = [...new Set(list(raw.people).map(rollupId).filter((id): id is number => id !== undefined))].slice(0, maxComparisonPeople);
+  const compared = [...new Set(people(raw.people))].slice(0, maxComparisonPeople);
+  const trail = people(raw.trail).slice(-50);
   return {
     ...scopeSearch(raw),
     mode: text(raw.mode) === 'network' ? 'network' : undefined,
     from: year(raw.from),
     to: year(raw.to),
-    people: people.length > 0 ? people : undefined,
+    people: compared.length > 0 ? compared : undefined,
     decade: text(raw.decade) === 'on' ? 'on' : undefined,
     values: text(raw.values) === 'percentOfDocuments' ? 'percentOfDocuments' : undefined,
-    focus: rollupId(raw.focus),
-    trail: (() => {
-      const trail = list(raw.trail).map(rollupId).filter((id): id is number => id !== undefined).slice(-50);
-      return trail.length > 0 ? trail : undefined;
-    })(),
+    focus: people(raw.focus)[0],
+    trail: trail.length > 0 ? trail : undefined,
   };
 }
 
@@ -166,7 +201,7 @@ export function personRankingSpec(
   answer: PersonAnswer,
   labels: { person: string; documents: string; description: string },
   dark: boolean,
-  compared: number[] = [],
+  compared: KeptPerson[] = [],
 ): ChartSpec {
   return rankingBars(
     answer.ranking.rows.map((row, index) => ({
@@ -174,7 +209,7 @@ export function personRankingSpec(
       label: row.axisLabel,
       count: row.documents,
       index,
-      dimmed: compared.length > 0 && !compared.includes(row.rollupId),
+      dimmed: compared.length > 0 && !compared.some((person) => samePerson(person, row)),
     })),
     { y: labels.person, x: labels.documents },
     labels.description,

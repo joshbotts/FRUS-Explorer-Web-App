@@ -277,6 +277,7 @@ export const copy = {
       searchNotes: 'Search the body text of the team’s research notes',
       searchSummaries: 'Search the text of generated AI summaries and the team’s own',
       savedSearchesHelp: 'Browse and re-run the team’s saved searches',
+      savedSearchDeleteMessage: 'The saved search is deleted for everyone in the team. The documents it finds are not.',
       corpusDuplicate: 'The team already has a corpus with this name. Both will be kept.',
       corpusDeleteMessage:
         'The corpus is deleted. Its documents, and searches saved inside it, are not. Any corpora made from it stay as they are.',
@@ -433,13 +434,34 @@ export const copy = {
             ? 'Unknown tag'
             : `${unknown.toLocaleString('en-US')} unknown tags`,
     },
-    /** What such a search says in place of its results, as the kit's `DeletedTagCopy.emptyResult` does, with the way on: the web's own. */
+    /**
+     * What such a search says in place of its results, as the kit's `DeletedTagCopy.emptyResult` does, and the button under
+     * it, `searchWithout`, which leaves the tag out of this run alone (S42a). The web's own are the button where the page
+     * can't tell which of several tags is gone, and the way on where a page has no button.
+     */
     unknownTags: (count: number) =>
       count === 1
-        ? 'This search filters by a tag that has been deleted or belongs to someone else, so it finds nothing. Clear the Tags filter to search without it.'
-        : `This search filters by ${count.toLocaleString('en-US')} tags that have been deleted or belong to someone else, so it finds nothing. Clear the Tags filter to search without them.`,
+        ? 'This search filters by a tag that has been deleted or belongs to someone else, so it finds nothing.'
+        : `This search filters by ${count.toLocaleString('en-US')} tags that have been deleted or belong to someone else, so it finds nothing.`,
+    searchWithout: (count: number) => (count === 1 ? 'Search Without It' : 'Search Without Them'),
+    searchWithoutTags: 'Search Without Tags',
+    clearUnknownTags: (count: number) =>
+      count === 1 ? 'Clear the Tags filter to search without it.' : 'Clear the Tags filter to search without them.',
     /** A row's tags, the web's name for the list of the Mac's ◆ chips. */
     rowTags: 'Your tags',
+    /**
+     * The Person field (S42a), in the words of the app's Filters (`SearchFilterView.personSection`), where "your volumes"
+     * are this server's, and "the app finishes indexing" is the server's too. The list's name is the web's own.
+     */
+    person: {
+      placeholder: 'Search by person name…',
+      help: 'Type a person’s name to filter results to documents that mention them.',
+      matches: 'Matching people',
+      none: (name: string) => `No name in the lists of persons in this server’s volumes matches “${name}”.`,
+      cut: (shown: number, total: number) =>
+        `These are ${shown.toLocaleString('en-US')} of the ${total.toLocaleString('en-US')} people whose names match. Type more of the name to see the others.`,
+      gathering: 'People appear here once this server finishes indexing its volumes.',
+    },
     volumes: 'Volumes',
     removeVolume: (title: string) => `Remove ${title}`,
     /** A filter token's field, as the Mac's search window names it; a recalled search's phrase, prefix and excluded terms are the web's own. */
@@ -535,7 +557,9 @@ export const copy = {
    * Saved searches (S17e), in the words of the Mac's Save Search sheet (`SaveSearchSheet`), its toolbar's two
    * bookmark buttons and its Saved Searches sheet (`SavedSearchesView`), with the NEW capsule and "+N since last
    * run". The sheet's empty line, which names the Mac's bookmark button, and the line for what a Mac's saved
-   * search sets that a recall here runs without, are the web's own.
+   * search sets that a recall here runs without, are the web's own. The question before one is deleted (S42a) is the
+   * app's (`DeleteQuestion.savedSearch(named:smartCollections:)`), but for its first sentence: the app's says that the
+   * reader's other devices lose the search too, once they sync, and here it's a team's other members (`spaces.teams`).
    */
   savedSearches: {
     save: 'Save this search',
@@ -558,6 +582,20 @@ export const copy = {
     renameSave: 'Save',
     renameCancel: 'Cancel',
     delete: 'Delete',
+    /** A search with no name, as a rename can leave one, isn't named. */
+    deleteTitle: (name: string) => (name.trim() === '' ? 'Delete Saved Search?' : `Delete “${name.trim()}”?`),
+    deleteMessage: 'The saved search is deleted. The documents it finds are not.',
+    /** What it supplies, one smart collection by its name and several by how many. */
+    deleteCollection: (name: string) =>
+      `This search supplies the documents for the smart collection “${name}”, which will have none without it.`,
+    deleteCollections: (count: number) =>
+      `This search supplies the documents for ${count.toLocaleString('en-US')} smart collections, which will have none without it.`,
+    /** The web's own, whose question can come before the collections are read. That there are none is said aloud alone, once they are. */
+    deleteReading: 'Checking which smart collections this search supplies…',
+    deleteSuppliesNone: 'This search supplies no smart collections.',
+    deleteUnread: 'The app couldn’t check which smart collections this search supplies. Any it supplies will have no documents without it.',
+    deleteConfirm: 'Delete',
+    deleteCancel: 'Cancel',
     newBadge: 'NEW',
     fresh: (count: number) => `+${count.toLocaleString('en-US')} since last run`,
     notRecalled: (names: readonly string[]) => `Runs here without what only the Mac’s search sets: ${names.join(', ')}.`,
@@ -801,6 +839,8 @@ export const copy = {
     mentionCountSpokenOne: (count: string) => `${count} document`,
     mentionCountSpokenMany: (count: string) => `${count} documents`,
     possibleDuplicate: 'Possible duplicate',
+    /** The spelling a volume prints by which a name found someone whose own name lacks it (S42a), as the app's Person filter says it. */
+    alsoPrinted: (spelling: string) => `Also printed as “${spelling}”`,
     candidateHelp: 'May be the same as another person — open to review',
     taggingCaption: (volumes: string) =>
       `People are tagged in ${volumes}, and only those volumes' people appear here. In the others, search for the names.`,
@@ -2071,6 +2111,26 @@ export const copy = {
       `${count.toLocaleString('en-US')} ${count === 1 ? unit : `${unit}s`}`,
     /** Its two largest units, "2 hours, 23 minutes", as the app's reads. */
     elapsed: (units: readonly string[]) => units.join(', '),
+  },
+  /**
+   * The notes the reader's teams have on the document, beside their own in the Research rail (PLAN's S40a), and the note that an
+   * address names. The web's own, since the app has one library, its reader's.
+   */
+  teamNotes: {
+    title: (team: string) => `Notes in ${team}`,
+    /** Over each note: who wrote it, with whoever changed it last if that was someone else. */
+    writtenAndChangedBy: (writer: string, name: string) => `${writer}, changed by ${name}`,
+    /** And for a note from before the server kept who wrote each. */
+    changedBy: (name: string) => `Changed by ${name}`,
+    writerUnknown: 'Writer not known',
+    showMore: 'Show More',
+    showLess: 'Show Less',
+    open: (team: string) => `Open in ${team}`,
+    /** The page stays, as for the header's switcher (`spaces.kept`), with what to press again to go all the same. */
+    kept: 'Something you started isn’t saved or finished, so this page is still open. Open the note again to leave without it.',
+    unread: (why: string) => `Your teams’ notes on this document couldn’t be read. ${why}`,
+    /** At an address that names a note the document no longer has. */
+    notHere: 'The note this link leads to isn’t here. It may have been deleted.',
   },
   /**
    * The rail's Summary section: the Mac's summary block's label, its prompt's name and its history
@@ -3857,6 +3917,8 @@ export const copy = {
     table: 'Chart data',
     matches: 'Matching people',
     matchCount: (count: number) => (count === 1 ? '1 matching person' : `${count} matching people`),
+    /** Said where more have the name than the list shows, which the app's cuts without a word. */
+    matchesCut: (count: number) => `The first ${count} matching people`,
   },
   /**
    * Cross-Reference Analytics (S24g), in the app's words: its title, References made's bars, the axes, the matrix's
@@ -4118,7 +4180,7 @@ export const copy = {
     deleteTitle: (name: string) => (name.trim() === '' ? 'Delete Tag?' : `Delete “${name.trim()}”?`),
     /** The app's counts the notes and the documents, which no answer here does. */
     deleteMessage: 'Deleting removes this tag from every note and document that carries it; nothing else is deleted.',
-    /** Its sentence for the saved searches that filter by the tag; Merge Tag says it too. One's name is read through `insideQuotes`. */
+    /** Its sentence for the saved searches that filter by the tag. One's name is read through `insideQuotes`. */
     deleteSearch: (name: string) => `This tag is a filter in the saved search “${name}”, which will find nothing without it.`,
     deleteSearches: (count: number) =>
       `This tag is a filter in ${count.toLocaleString('en-US')} saved searches, which will find nothing without it.`,
@@ -4128,12 +4190,9 @@ export const copy = {
   mergeTag: {
     title: 'Merge Tag',
     into: (name: string) => `Merge “${name}” into:`,
-    /**
-     * Read through `insideQuotes`, whose period goes inside the name's quotation marks. The app switches the saved searches
-     * that filter by the tag too. This server leaves them, so the page says what they come to (`tagEditor.deleteSearch`).
-     */
+    /** Read through `insideQuotes`, whose period goes inside the name's quotation marks. */
     explanation: (name: string) =>
-      `The app switches every note and document that uses “${name}” to the tag you choose. Then it deletes “${name}”.`,
+      `The app switches every note, document, and saved search that uses “${name}” to the tag you choose. Then it deletes “${name}”.`,
     cancel: 'Cancel',
     confirm: 'Merge',
   },

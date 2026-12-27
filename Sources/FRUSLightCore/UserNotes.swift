@@ -61,6 +61,24 @@ public struct NoteBody: Sendable, Equatable {
     }
 }
 
+/// A team's note on a document, as a member reads it beside their own notes (PLAN's S40a): its text, its times, and who
+/// made it and changed it last. Its lists and its formatting are for the team's own page to show.
+public struct TeamNote: Sendable, Equatable {
+    public var id: String
+    public var bodyText: String
+    public var createdAt: Date?
+    public var lastModified: Date?
+    /// Its version, with the names its maker and its last editor show now (S38d).
+    public var version: RecordVersion
+}
+
+/// The notes one team has on a document, for a member of the team.
+public struct TeamNotes: Sendable, Equatable {
+    public let teamID: String
+    public var teamName: String
+    public var notes: [TeamNote]
+}
+
 /// One of a note's three lists of ids.
 public enum NoteIdList: String, Sendable, CaseIterable {
     case userTagIds, projectIds, selectedSummaryIds
@@ -111,6 +129,12 @@ public protocol NoteStore: Sendable {
     func notes(for user: String) throws -> [NoteRecord]
     /// One of the user's notes, or nil.
     func note(_ id: String, of user: String) throws -> NoteRecord?
+    /// The notes that `person`'s teams have on a document (PLAN's S40a): the teams by name, as `memberships(of:)` lists
+    /// them, but any with none on it, and each team's notes in the order `notes(of:for:)` gives. Nothing else reads several
+    /// spaces at once, so each note is read by the person's own row among its team's members, in the one statement that
+    /// reads the note: someone removed from a team is given nothing written there since, even on app.db, where another
+    /// process's write can come between two statements of one reading.
+    func teamNotes(of document: DocumentKey, for person: String) throws -> [TeamNotes]
     /// Makes a note on a document, with a new id and `now` as both its times. Each id in the lists
     /// must name a tag, project or summary the user has (`NoteStoreError.notHeld`, or `malformedId`
     /// for one that is not a UUID). When `linkedHighlightId` names one of the user's highlights, its
@@ -159,6 +183,34 @@ extension RelationalUserStore: NoteStore {
     public func note(_ id: String, of user: String) throws -> NoteRecord? {
         guard let id = TagReferences.normalized(id) else { return nil }
         return try reading { try Self.note(id, of: user, in: $0) }
+    }
+
+    public func teamNotes(of document: DocumentKey, for person: String) throws -> [TeamNotes] {
+        // `listOrder`'s two columns are the notes' alone among these tables.
+        let rows = try reading { db in
+            try db.query(
+                """
+                SELECT t.user_id, t.display_name, n.id, n.body_text, n.created_at, n.last_modified,
+                       v.version, v.made_by, v.made_at, v.changed_by, v.changed_at, m.display_name, c.display_name
+                    FROM members p
+                    JOIN users t ON t.user_id = p.space_id AND t.kind = ?
+                    JOIN notes n ON n.user_id = p.space_id AND n.volume_id = ? AND n.document_id = ?
+                    LEFT JOIN record_versions v ON v.space_id = n.user_id AND v.kind = ? AND v.record_id = upper(n.id)
+                    LEFT JOIN users m ON m.user_id = v.made_by
+                    LEFT JOIN users c ON c.user_id = v.changed_by
+                    WHERE p.member_id = ?
+                    ORDER BY \(Self.listOrder)
+                """, [.text(UserKind.team.rawValue), .text(document.volumeId), .text(document.documentId),
+                      .text(RecordKind.note.rawValue), .text(person)])
+        }
+        var teams: [String: TeamNotes] = [:]
+        for row in rows {
+            guard let team = row[0].text, let id = row[2].text else { continue }
+            teams[team, default: TeamNotes(teamID: team, teamName: row[1].text ?? team, notes: [])].notes.append(
+                TeamNote(id: id, bodyText: row[3].text ?? "", createdAt: row[4].text.flatMap(UserStoreDate.date),
+                         lastModified: row[5].text.flatMap(UserStoreDate.date), version: Self.recordVersion(Array(row[6...]))))
+        }
+        return teams.values.sorted { Self.byName(($0.teamName, $0.teamID), ($1.teamName, $1.teamID)) }
     }
 
     @discardableResult

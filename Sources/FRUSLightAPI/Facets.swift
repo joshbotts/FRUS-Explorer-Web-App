@@ -326,9 +326,9 @@ enum FacetRoutes {
 
     /// The section's rows as the kit's breakdown has them. The kit labels a document-type row by its key, `0` for documents
     /// and `1` for editorial notes, which the browser app names as the app does; the two names sort as the keys do, so the
-    /// kit's order is the app's. It labels a volume's row by the volume's id, as the web shows it. The app's panel names
-    /// the volume, and sorts and filters its rows by that name (FRUS-Explorer#2290), over rows it makes again with
-    /// `FacetBucket`'s initialiser, which the kit keeps to itself (docs/COORDINATION.md).
+    /// kit's order is the app's. It labels a volume's row by the volume's id, as the web shows it until PLAN's S42b. The
+    /// app's panel names the volume, and sorts and filters its rows by that name (FRUS-Explorer#2290), over rows it makes
+    /// again with `FacetBucket(key:label:count:)`.
     static func buckets(_ section: FacetSection, in facets: ResultSetFacets) -> [FacetBucket] {
         switch section {
         case .years: facets.years

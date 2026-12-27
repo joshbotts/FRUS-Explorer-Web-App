@@ -93,8 +93,8 @@ enum TagRoutes {
             _ = try await stored { try store.deleteTag(id, for: access.space.id, at: time, by: edit) }
             return Response(status: .noContent)
         }
-        // Merge Tag: this tag's notes, projects and documents take the tag it is merged into, and
-        // it is deleted. Answers the tag that remains.
+        // Merge Tag: this tag's notes, projects, documents and saved searches take the tag it is merged
+        // into, and it is deleted. Answers the tag that remains.
         me.post("tags/:tagId/merge") { request, context -> UserTag in
             try FormQuery(request.uri.query).refuseUnknown([])
             let access = try context.requireAccess()

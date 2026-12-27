@@ -13,6 +13,7 @@ import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { fromVersion, noteNamed } from '../api/recordVersions';
 import { ApiError } from '../api/client';
+import { numbers } from '../test/random';
 import { forgetWords, wordsLeft } from './unsaved';
 import { useSavedText } from './useSaver';
 
@@ -26,17 +27,6 @@ const pause = 500;
 
 beforeEach(() => void vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] }));
 afterEach(() => vi.useRealTimers());
-
-/** Numbers from 0 to 1 in the same order each time for one seed (mulberry32). */
-function numbers(seed: number): () => number {
-  let state = seed;
-  return () => {
-    state = (state + 0x6d2b79f5) | 0;
-    let mixed = Math.imul(state ^ (state >>> 15), state | 1);
-    mixed ^= mixed + Math.imul(mixed ^ (mixed >>> 7), mixed | 61);
-    return ((mixed ^ (mixed >>> 14)) >>> 0) / 2 ** 32;
-  };
-}
 
 /** What a field may hold: names, two of which the record takes for one, and nothing. */
 const words = ['A', 'B', 'C', 'B ', ''];

@@ -31,6 +31,8 @@ export interface CollectionListItem {
   countLine: string;
   /** Linked to a saved search: its row says Smart collection where another counts its documents. */
   isSmart: boolean;
+  /** The saved search it is linked to, which supplies its documents. */
+  savedSearchId?: string;
   projectIds: string[];
   createdAt?: string;
   lastModified?: string;

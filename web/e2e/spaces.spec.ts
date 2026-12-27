@@ -186,7 +186,9 @@ test.describe('records of one id in a person’s own space and in a team’s, wi
         const seen = ((window as unknown as { frusSeen: string[] }).frusSeen = [] as string[]);
         const look = () => {
           const fields = [...document.querySelectorAll('input, textarea')].map((field) => (field as HTMLInputElement).value);
-          const found = other.exec([document.title, document.body?.textContent ?? '', ...fields].join('\n'));
+          // But what the rail shows of a team's beside one's own notes, which says whose it is (S40a).
+          const words = [...document.querySelectorAll('.rail [data-team]')].reduce((all, team) => all.replace(team.textContent, ''), document.body?.textContent ?? '');
+          const found = other.exec([document.title, words, ...fields].join('\n'));
           if (found && !seen.includes(found[0])) seen.push(found[0]);
         };
         new MutationObserver(look).observe(document, { childList: true, subtree: true, characterData: true, attributes: true });

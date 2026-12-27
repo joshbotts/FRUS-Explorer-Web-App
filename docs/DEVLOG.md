@@ -259,11 +259,175 @@ Not started: `PLAN.md`'s row S39b. The session that does it replaces this line, 
 
 ## Session 42a: people in Search, and what a saved search keeps
 
-Not started: `PLAN.md`'s row S42a. The session that does it replaces this line, keeping the heading (PLAN, How sessions run beside each other).
+27 December 2026 · branch `claude/bold-euler-924304` · [#241](https://github.com/joshbotts/FRUS-Explorer-Web-App/pull/241) · upstream `c43039b7`, unchanged
+
+Phase 6's row S42a, in wave 5 beside S39c, S40a and the fix to what a sign-out leaves at a shared browser. There is no upstream pull request, no pin move and no migration. The row took in two points more than the plan gave it, both by the owner's "Yes, in S42a": Person Analytics' links, on 26 December, and printed spellings on People and Person Analytics, on 27 December.
+
+**What a reader sees:**
+- **Search's Filters have a Person field,** the app's. A name typed lists the people it finds: the first 20, and past them how many there are, each with their role, their years and their documents. Choosing one narrows the search to them, as a facet does. It is above My Tags, as in the app.
+- **A name is found by any spelling a volume prints,** its words in any order, with or without their accents, in four fields: Search's, the People screen's, and Person Analytics' two. "Chou En-lai" finds Zhou Enlai, and the row says *Also printed as “Chou En-lai”*. By main name alone, as People and Person Analytics found people before, it found no one.
+- **A link to Person Analytics stays with its people** as volumes are added and other people are merged. Its address holds each person's name beside their number, and the server finds them again by both. Whoever this server's volumes no longer list by that name is left out of a comparison, which says so; before, whoever had come to have the number was compared in their place.
+- **Merging two tags keeps the saved searches that filter by them,** in one's own space and in a team's. They filter by the tag that remains.
+- **Deleting a saved search asks first,** and says which smart collections it supplies.
+- **A search whose tag was deleted offers *Search Without It*,** by either engine, and inside another search's results. That run goes without the tag, every other filter stays, and a saved search keeps the tag.
+
+**How a name is found.** The kit does it, `PersonMentionStore.peopleMatchingName(_:limit:)`, and `PersonNames` (`Sources/FRUSLightAPI/PersonNames.swift`) asks it for all four fields:
+- `GET /api/v1/people/matches?q=` answers Search's field;
+- `GET /api/v1/people/filter?q=` answers the People screen with the numbers to show;
+- `GET /api/v1/analytics/people/search?q=`, which was there, answers Person Analytics' two.
+
+An index that has yet to gather its people answers each with `gathering`, which is said as that and never as no one having the name. The two new routes have their lines in the census, so check 14 asks them as each of the cast.
+
+**How an address keeps a person.** `people=25+Kissinger%2C+Henry+A.` gives a number and a name, for those compared, the one in focus and the trail. `PersonAnalyticsAsk` finds each by the rule a search's person is found by, `SearchPerson.find`, and there is no second one. A Standalone server can number everyone again while a comparison is computed. So its people are looked for once more after it, and it is computed again where they moved (`SearchPerson.settled(_:_:)`), and what the server keeps of a series is kept under a person's number and name together.
+
+**What a merge does to a saved search,** in the merge's own transaction and on both stores, in the tags' own space alone, since an import can leave one tag's id in two:
+- its tag is replaced where it stands, once;
+- its last run keeps its time and loses its count, and so does each team member's, since that count was of the merged tag's documents, and the surviving tag's would be marked as new against it. A run that was counting while the tags were merged is kept without its count too: the store writes a run's mark against the parameters it was counted by, in one transaction (`keepSearchRun`, `keepMemberSearchRun`);
+- it moves to its next version, changed by whoever merged, with no check, as a note the merge re-tags does. A page that read it before is refused a rename or a deletion, and told who changed it.
+
+One whose parameters can't be read is left as it is.
+
+**The choices the plan left to the row:**
+- **An address holds no entry of a person's.** The number beside the name settles two people of one name already. The app tried the kit's rule over the whole index (its plan's L124): with one volume added or removed, the nearest number was right 12,672 times and wrong 12. A field for the entry would make every link longer, and one written by hand harder. It would also find more people, which is what leaving it out costs. In a simulation over the 1.1.1 index, with each volume removed in turn, 204 people of the 18,019 are still listed and no longer found by the name a link kept, where the volume removed was the one that gave it, and an entry would still find 121 of them. No one is lost when a volume is added, and over the 168 merges the server suggests, 3 people are. Whoever is lost is named as left out, and a saved search keeps the entry. The same rule can find another person of the name, once a person's only volume is gone.
+- **A number alone goes on by the number,** as every address had it before. It gains the name when the comparison is next changed, not when it is opened, so that opening a link doesn't rewrite it.
+- **Someone left out stays in the address** until the reader changes the comparison: a volume that comes back brings them back.
+- **People keeps its whole list in the browser,** with its letters and its counts, and the server says which numbers a name finds. Matching in the browser would have been the kit's folding written a second time. The answer names the version of the list its numbers are of, and narrows no other.
+- **The question before a deletion** needed to know which collections a search supplies. The collections' list says so now, one field, `savedSearchId`, rather than a route of its own. Where the app's question begins "The app deletes it on your other devices too, once they sync.", the web's says what goes and what stays: *The saved search is deleted. The documents it finds are not.* In a team's space it is deleted *for everyone in the team*. The collections are read again as the question opens unless they were just read, and Delete waits until they are, or can't be, which the question then says. A search that is gone already, deleted by a teammate or in another window, counts as deleted.
+- ***Search Without It* is offered in place of a search's results,** by either engine, and as *Search Without Them* where several tags are gone. The sentence over it says that the tag was deleted *or belongs to someone else*, where the app says deleted alone, since people share one server and a link can name another's tag. A search by one tag has the button at once. Of several tags, the page's own list says which are gone, and where it still names them all, as when a teammate has just deleted one, the page reads it again first. Inside another search's results (Search Within These Results) the button takes the tag out of that search too, and holds its results again, so that the question asked inside them is kept. Where the page can't tell which of several tags is gone, as on a server that keeps no tags, the button is *Search Without Tags*, and leaves out every one. The facet panel and the Save Search sheet, which have no room for a button, say to clear the Tags filter.
+- **Both of Person Analytics' fields say when no one has a name,** in the words of Search's field, where the app's say nothing.
+
+**Ahead of the app, by the owner's word:** the app's People window and its Person Analytics find a person by their main name alone, accents and all ([FRUS-Explorer#2350](https://github.com/joshbotts/FRUS-Explorer/issues/2350), open). Two parity tests hold the app's lines as they are at this pin, `theListFindsPeopleByAnySpellingAheadOfTheApp` and `personAnalyticsFindsPeopleByAnySpellingAheadOfTheApp`. They fail at the pin that has #2350's fix, and the session that moves it takes the app's words then.
+
+**Shown by tests.** Each fails without what it tests:
+- **Kept links:** `KeptPeopleTests`, on Standalone servers over the fixtures. A comparison and a network keep their people when the library gains a volume and when two other people are merged, in the page's answers and in the CSV. Over people of the tests' own: whoever no volume lists, one whose own name has changed, two compared who have since been merged, and an index that has gathered no one.
+- **Names:** `PersonNamesTests`. With people of the test's own, "Chou En-lai" finds Zhou Enlai on all three routes, which give the spelling. Over a fixture volume, "mu'ammar qadhafi" finds Qaddafi, Muammar, printed "Qadhafi, Mu’ammar", on the same three. The browser's tests show the spelling in all four fields.
+- **PLAN's gate:** in the same suite, on a Standalone server, "houari boumediene" finds Boumédiene, Houari. A search narrowed to that person finds as many documents as the row says name them, and once saved finds the same ones after another volume is added, which gives them another number.
+- **Merged tags,** on both stores. `UserTagTests` merges a team's, with the same id in a person's own space left alone, a search that filters by both tags, one that can't be read, and a run that the merge overtakes. `SearchSetTests` follows a saved search from its tag to the one that stays, in one's own space and in a team's, through the routes.
+- **Check 14** asks the two new routes as each of the cast.
+- **In a browser,** by keyboard and with no axe violations: a person chosen by name in Search's Filters, saved and recalled; a saved search whose tag was deleted, run without it; a deletion asked and answered; and "Conrad Adenauer", who finds Adenauer, Konrad in all four fields, on the smoke test's Standalone server. Another spec opens a comparison at an address kept from another index, and comes back to it with the browser's Back.
+- **By breaking it.** 38 breaks of the server's half and 63 of the browser's, each put in by itself, are each noticed by a test, and the same runs pass with none. Those that went unnoticed at first have a test of their own since.
+
+**On a real server,** of this branch's image, made for it and removed: a link to Kissinger and Sadat, made over one volume, compared the same two over two volumes and after two other people were merged, at the same 8 points each time, with the same 25 people in the network. By the numbers alone, as before, the second and third looks compared Johnson and Salinger, then Kretzmann and Sihanouk.
+
+**How quick it is,** over the full 1.1.1 index, 18,019 people, in the image on the owner's Mac:
+
+| Typed | People's list finds | The server's answer | From the last key to the list | Before, in the browser |
+| --- | --- | --- | --- | --- |
+| a | 15,211 | 261–403 ms | 390–468 ms | 403–443 ms |
+| an | 5,095 | 129–131 ms | 283–295 ms | 323–346 ms |
+
+A longer name takes less: "kissinger", which finds one, 204–211 ms, and "chou", which finds ten, 181–191 ms. The old filter wasn't timed for those. A whole name, spelled as a volume prints it, takes the server 22 to 29 ms on each of the three routes. The times in a browser are of four runs after the first, which on a page just opened took longer: 831 ms for "a", and 457, 260 and 234 ms for the others. 150 ms of each is the field's own wait for the next letter. No row is drawn again for a letter typed, or while an answer is on its way.
+
+**The cold reviews,** by fresh subagents given the diff and the brief, and none of the session's reasoning:
+- **The browser's half,** first. Mended: the People list was drawn again at each letter; a correction could be sent for a number that was someone else's by then; the question before a deletion could be answered before it said which collections the search supplies; a search already deleted was shown as a failure; and *Search Without It* let go of the results it was asked inside.
+- **The server's half.** Mended: a run that counted while the tags were merged kept the count of the tag that was gone; a server whose volumes list no one was said to have gathered no one *yet*; a name that a volume's list ends with a comma was quoted with it; and SPEC and INSTALL claimed more of a kept link than it does. The reviewer simulated the loss of each volume, above.
+- **Both halves' fixes,** by a third. Mended: the results held for a search inside them were still let go of where the server refused the list itself, as from a link; a correction from a row of the last list, pressed in the moment before the new one was drawn, could still go to someone else; the question could go by a list of collections from before; a screen reader wasn't told when a search supplies none; and a spelling could show for an instant under whoever had the number next.
+- **Those fixes,** by a fourth. Mended: with no network, the question still went by the collections from before; results held inside another search were kept where the page couldn't read the tags, under advice that did nothing there; that advice wasn't read out; the refusal and its button went and came back as the reader returned to the window; and Person Analytics' field said "6 matching people" where more had the name.
+- **Those,** by the same reader, who found that they lost the results held, and what was asked inside them, as a session ended behind the page. Three readings had now found faults in one place, what the page advises where it can't tell which tag is gone. So that was drawn again with fewer states, where it had been patched: a refusal for a tag always has a button that works, and nothing held is let go of for one. The same reader went over that, and found only what is rare or was there before, below.
+
+**Runs,** on this Mac, behind the lock the sessions share:
+- **Swift:** every target of `scripts/swift --postgres test` passes, with PostgreSQL: 7,391 tests in 21 targets, `main`'s 7,368 and 23 here, with the two named skips. FRUSLightServerTests has 668, from 651; FRUSParityTests 543, from 539; and FRUSLightCoreTests 368, from 366. Twenty of them ran in three lanes from one build. FRUSParityTests, stopped for memory twice beside the other sessions' builds, ran by itself five tests at a time, and needs 3.7 GB so.
+- **The browser app:** the typecheck, the linter, 1,488 tests in 136 files, from 1,435 in 133, and the build.
+- **The smoke test:** every step of `scripts/compose-smoke --e2e` passes, in one run on the branch's image, built from its last commit of code. The browser suite has 273 passed and 19 skipped at the root, from 270 and 18, and 153 passed and 139 skipped under a path through nginx, from 150 and 138. The spaces' specs have 97 under the path and 96 at the root.
+- The Swift lanes ran before the last changes to the browser's half, which the parity tests read, and those ran after them.
+
+**For the rows that follow:**
+- **S42b:** `Facets.swift` and `FacetPanel.tsx` are as they were. `SearchScreen.tsx` has `<PersonField>` in its Filters, `searchWithoutTags()`, `listRefusal`, which keeps a held list whose tag is gone, and `unlessRefusedForTag`, which its four queries take. Its `search()` asks again for a held list that was refused, and for its rows.
+- **S39b:** a saved search copied whole into another space names tags that space lacks, and is refused there with `TAG_NOT_FOUND`: map each to the target's own, make it, or leave it out. Its person goes with `parameters_data`. Leave `freshness_data` behind.
+- **A new kind of record that holds tags' ids** needs a step beside `repointSavedSearches` in `mergeTag`.
+- **A link to Person Analytics from anywhere else** writes each person with `keptPerson` (`web/src/analytics/personReferenceRules.ts`), number and name.
+- **The hand-over,** `s42a-handover.md` in the sessions' notes, has more.
+
+**Left as it is,** each older than the row and rare:
+- **The curator's *Merge with another person…*** still searches main names, case and accents aside (`MergePicker`). FRUS-Explorer#2350 doesn't name the app's, and a curator picks from a list that shows each person's role and years.
+- **A person's sheet** can show another person's details under the row's name, where the index was numbered again and the page's list wasn't read since. No correction is sent from one.
+- **A saved search's freshness,** where a run of it from another tab lands between the look and its record, can go back to the older run's time.
+- **A search saved in the moment its tag is merged** keeps the tag that is gone, and offers *Search Without It*.
+- **A corpus or a scope that a teammate has just deleted** still answers a second deletion with the server's sentence, which gives its id.
+- **Results held for a search inside them** are still let go of as a session ends behind the page, where they are a team's, or a working corpus's, or some were found by a note of the reader's. The server then refuses them for the space, the corpus, or having changed, and not for a tag.
+- **An open section of the Facets panel** says again that the search's tag is gone each time the reader comes back to the window.
+- **A reading opened over results found before a teammate deleted their tag,** Timeline, Concordance or Collocates, says so with the tag's id and has no button. Search asks again, and has one.
+
+**Delivered here:** the code and tests above; this entry; S42a's row and paragraph in PLAN; SPEC's People, Search, saved searches, Person Analytics, Teams (the census and versions) and API sections; INSTALL's section on reading and searching; the README's known gap about Person Analytics' addresses, gone; and in `docs/prep/upstream-public-members.md`, that the kit's comma is filed as FRUS-Explorer#2435.
+
+**Next:** the rest of wave 5: S40a ([#240](https://github.com/joshbotts/FRUS-Explorer-Web-App/pull/240)), S39c, the chain's row, and the fix to what a sign-out leaves behind, all under way. Then wave 6 on the owner's word: S39b, with S40c and S42b beside it.
 
 ## Session 40a: teams' notes beside yours
 
-Not started: `PLAN.md`'s row S40a. The session that does it replaces this line, keeping the heading (PLAN, How sessions run beside each other).
+26–27 December 2026 · branch `claude/determined-feynman-2168e2` · [#240](https://github.com/joshbotts/FRUS-Explorer-Web-App/pull/240) · upstream `4313ab3a`, S38a's, unchanged
+
+Phase 6's fifth row of the chain, in wave 5 beside S39c, on the owner's word of 26 December. There was no upstream pull request, no pin move and no migration. One route is new. The branch was cut from `main` at `dac9f428`, #238's merge; #239 moved the pin to `c43039b7` meanwhile, and touches nothing that this row does, so CI ran the two together. The row was not divided. Every user and team it made was made up, on servers of its own.
+
+**What changes for a reader:**
+- **In a team,** the Research rail of a document in their own space has a section for each of their teams that has a note on it, *Notes in Cuba Desk*, after their own Notes and before Highlights. Each note says who wrote it, who changed it last where that was someone else, and how long since. A long note shows its opening, with **Show More**. **Open in Cuba Desk** opens the same document in the team's space with the note in view, focused and marked, and Back returns to where the reader was (below). The notes are only read here. A document that none of their teams has a note on says nothing of teams.
+- **In a team's space,** the rail is the team's alone, as S39a left it, and asks for no other team's.
+- **In no team,** nothing, and the browser asks the server for nothing more (The tests, below).
+
+**One route for all of a person's teams,** `GET /api/v1/me/volumes/{volumeId}/documents/{documentId}/team-notes` (`Sources/FRUSLightAPI/TeamNotes.swift`). It answers with the teams by name, each with its notes on the document, the latest first as its own rail has them: each note's text, its times, whether a research database brought it, and its version, with the names S38d keeps. What a note is filed under, and its formatting, are the team's page's to show.
+- **What each way costs someone in five teams,** of 2,000 notes each and four each on the document (20 notes, 16.6 kB), beside their own notes' request, which took 1.9 ms. On `app.db`, at the median: one route 6 ms; five requests, one to each team's own route, 10 ms in turn and 7 ms side by side. On PostgreSQL 7 ms, against 17 and 14, in the quieter of two runs (10, 35 and 27 in the other). The time hardly differs on `app.db`; what does is that a page sends one request more and not five, over the six connections a browser opens, and that each of the five has its session, its role and three statements of its notes to read, where the one has its session and one statement.
+- **It is the one read of several spaces at once,** and the first place where a crossing could be made on the server. So the notes are read *by* the memberships: one SQL statement goes from the person's rows in `members` to those teams' notes (`NoteStore.teamNotes(of:for:)`), on both stores. Two statements would not do on `app.db`, where a reading holds no snapshot over them: a removal and a new note could fall between. Someone removed is given nothing from their next request on. A test counts the statements, and asks SQLite's plan that it finds every row by an index.
+- **It is the person's,** so it is in `personal` (`web/src/api/base.ts`), and in the census with a kind of read of its own, `Reads.teams`. Check 14 asks every route of that kind as each of the cast, on both stores: with the imports' one id in every space, with someone in two teams, after a removal, and after a deletion.
+
+**The rail** (`web/src/research/TeamNotes.tsx`, one line in `ResearchRail.tsx`):
+- **It reads the list of the reader's teams and never asks for it.** `useInTeams()` says whether there is one, but the hook under it asks: a new observer of a list a minute old asks for it again, which someone in no team would pay for each time they opened the rail. So the section reads what the shell last read.
+- **Only a team that is in both that list and the notes' answer is shown.** A team the page knows the reader to have left goes at once, before its notes are read again. A reading that fails hides what was read before it, since that is no longer known to be theirs to see, and a line says why. So with no network, coming back to the window puts that line in the place of the teams' notes, until it is back.
+- **Nothing is kept.** The notes are read each time the rail draws them and each time the window is come back to, which is one request each time for someone in a team, and no answer from before the rail was drawn is shown meanwhile. While they are read nothing is said, since there may be nothing to say. They aren't asked after on a clock: a page left open in front of its reader goes on showing what they had read until one of those.
+- **A page the browser kept whole** and brings back by Back was drawn, by S39a, once it was known who is reading, and read again after. Now everything on it is read again as soon as that is known, the teams' notes first, and it is drawn once those have come (`readOfTeams`, `web/src/shell/leaving.ts`), so that someone taken out of a team meanwhile isn't shown them for that moment. That holds however often the page is left again before it is told who is reading, for a first reading that was on its way as the page was left, and where the browser says there is no network but the server, on the same machine, answers. A page can't wait for ever, and by S39a's rule it is drawn as it was left where the server can't say who is reading, or has taken five seconds. Then it is drawn without the teams' notes (`dropOfTeams`), which come once they are read. So it is never drawn with what a team had before it was left. Where the notes alone take longer than the five seconds, they are asked for a second time then, and once more only. For someone in no team it asks for nothing more and waits for nothing more.
+- **The focus** goes on when what had it goes: to the note in its place, the next team, or the reader's own Notes.
+
+**The address of a note** is the document's in the team's space with `rail=research&researchNote=<its id>` (`useNamedNote.ts`). `note` on a document's address was taken, by a footnote. The rail opens its Notes, however they were left, and takes the reader to the note once at each arrival, once what stands above it is drawn, unless they have gone on to something else. A note that isn't there has a line in its place, *The note this link leads to isn't here. It may have been deleted.*, and the reader is taken to that. One that a teammate deletes once the reader is at it has the line too, which takes the focus while the page stays where it stands. One that they delete in the rail themself has none. Closing the rail, or going to another document, leaves the name behind, and so does a switch of space, by S39a's rule. The address works in one's own space too.
+
+**The way there** is a plain link that waits for what is being saved, as the switcher does. What the switcher did there is now `useWayOut` (`web/src/shell/useWayOut.ts`), which both use. The lines it says are under the note that was pressed. **The way back** is the browser's. A page it kept whole, as Chromium does once the document has loaded, comes back with the link focused where it stood. One that it loads again opens the document with its rail open, at its top. That is where Back within the app leaves a document's reader too, on `main` as here (a page left 342 pixels down came back at 0): the router puts the scroll back before the reader's frame has its height.
+
+**The choices the plan left to the row,** each for the owner to change:
+- **One route,** where five requests would have needed no new one.
+- **Open until folded,** and then as it was left, each team's by itself, in this browser, as the reader's own Notes are.
+- **"Notes in Cuba Desk",** over each team's, and the reader's own as before, *Notes*.
+- **Each team's own section,** in the order of the team's names, where one list could have mixed them by date.
+- **A long note is cut** at 360 characters or eight lines, at a space, and only when it is longer than 480 characters or ten lines, so that Show More always has something worth the press.
+- **The reader's own notes in a team carry their name,** as their teammates' do, and not "You".
+- **A note can't be changed or answered here:** the brief's rule. Its link is the way.
+- **Nothing is asked on a clock.**
+- **A kept page waits for the teams' notes before it is drawn,** one more request's time, where it could have been drawn at once without them. The wait keeps the focus and the scroll where the reader left them.
+
+**The tests:**
+- **PLAN's gate, first half: someone who has left a team sees none of its notes.** `UserTeamNoteTests` (3 tests, the first two on both stores) holds the statement: what each of someone's teams has on the document, in the team's own order and with its writers, and nothing of another document, another volume's document of the same id, anyone's own space, the shelf, a team they were taken out of or one that is gone. `TeamNoteRouteTests` (2) holds the answer to the team's own, field by field. Check 14's `everyRouteThatReadsAPersonsTeamsAnswersWithThoseTeamsAlone` asks the route as each of the cast, before and after a removal and a deletion, and takes in any later route of its kind.
+- **PLAN's gate, second half: someone in no team is asked nothing more of.** `TeamNotes.test.tsx` counts every request of a document's page for them, by the whole list, with the rail open from the first, opened by its button, opened once the list of teams is a minute old, after that list couldn't be read, and on a server with no sign-in. The list was taken from `main`'s own code, by the same test run over it. And a comparison was made once, as S39a's was: the app of `dac9f428` and this one, each on a server of its own, opened at all 73 routes by the same person with the same research. Each asked for the same 735 requests, with the same headers, and showed the same pages, but for the times, what a server says of itself, and one chart caught before it was drawn.
+- **The rest of the rail:** what a note shows, what goes when a team does and where the focus goes on to, and the way to a note, in `TeamNotes.test.tsx` (31 in all), `teamNoteRules.test.ts` (22) and `NamedNote.test.tsx` (20), whose page stands in a team's space.
+- **A page kept whole, against a model of it** (`TeamNotes.model.test.tsx`), as S39a has one of the way out: 1,500 random orders of leaving it, coming back, answers late, failed and lost, and the rail closed and opened, in a few seconds. No note of a team its reader was out of by then may be drawn, if only for a frame, whatever the server says and whenever, or if it says nothing. Another 30,000 orders, played once, found none.
+- **`web/e2e/team-notes.spec.ts`** (6), in two teams of its own: by keyboard and with axe, the notes read beside one's own, a long one opened, a section folded and left so, a note opened in its team and Back; the same on a phone's width; on a page the browser kept whole, where the focus and the scroll are as they were, and whose first frame has no note of a team that has gone; a team that goes while its reader has its note open; a name of 60 letters in one piece and one in Hebrew, at 320 pixels; and Nell, in no team. The smoke test runs it with the spaces' spec, under a path and at the root. No route takes one member out of a team yet, S39c's work, so the browser's tests delete a team, and the server's and the rail's hold a removal.
+- **`spaces.spec.ts`** changed in one place: its watch for another space's words leaves out the sections that say whose they are.
+- **The code broken on purpose:** 111 breaks of the browser's code and 24 of the server's, each noticed by a test, some of them only once a test was made to hold more than it did.
+
+**The cold reviews:** two, each by a fresh subagent, the second of what the first had changed. Then the second reader read each later round of mends by itself, until a round came to nothing. None found a way for someone outside a team to be sent one of its notes. What they found is mended, and held by a test:
+- **The first:** a page the browser kept whole showed its old notes until they were read again. A long name ran past the rail, and the figure after one written from right to left stood on its far side. A long note's opening could end within a word, or a letter. The line for a note that isn't there stood where its reader had deleted it, and a list from before didn't lead on to it. And 12 of its 37 breaks were noticed by no test.
+- **The second:** the kept page's three other cases, above. The line was not said of a note that a teammate deleted. An opening could end within a time, a date or a sum of money, or hold nothing but a mark where a note began with blank lines. And four breaks, and how a name is laid out, were held by no test.
+- **The third:** where the teams' notes alone were slow, a kept page read nothing else until they came, so it was drawn after five seconds with a lost team's note, which the model had excused. A second note deleted in the rail brought back the line for the first. A reader whose focus was nowhere was scrolled to the line when a teammate deleted the note. And a short note that began with blank lines showed them. One thing stays as it is: a note that its reader deletes in the review sheet, whose editor doesn't tell the rail, has the line.
+- **The fourth:** where the browser says there is no network and the teams' notes alone are slow, the list of teams isn't asked for, so the page was drawn after five seconds with a lost team's note. Each round had found another way through the same exception, S39a's five seconds, so the exception went, and the page is drawn without the notes instead. And a mend of the third had the line for a missing note out of view, where the reader was first taken to the note by a list from before. The fifth found neither an old note drawn nor a break unnoticed.
+
+**The runs,** on the owner's Mac under the heavy lock, beside up to three other sessions:
+- **Swift:** every target of `scripts/swift --postgres test`, with PostgreSQL, from one build: 7,374 tests in 21 targets, S39a's 7,368 and six here, all passing, with the two named skips and the kit's two tests left out. FRUSLightServerTests has 654 in 91 suites, from 651 in 90, and FRUSLightCoreTests 370, from 367. Every other target's count is S39a's, FRUSCoreKitTests 4,309, FRUSParityTests 540, SourceNoteKitTests 480 and FTS5StoreTests 223 the largest. The targets ran in three lanes, but for FRUSParityTests, which Docker stopped for memory beside the other sessions' browsers: it ran by itself five tests at a time, and the last of its tests alone. The suites that read the web's files ran again on the last of its code.
+- **The browser app:** typecheck, lint, tests and build, clean: 1,509 tests in 137 files, where S39a had 1,435 in 133. The 43 files of the shell, the research screens and the reader, 496 tests, passed again on 1.5 CPUs, near CI's pace.
+- **The browser spec by itself,** with the audit's checks at every stop, and with the browser and the server each held to 0.75 CPU: 6 of 6 in each; and its test of a page kept whole 16 times over, at the root and under a path, all passing.
+- **The image:** every stage of `scripts/compose-smoke --e2e` on `frus-teams:s40a`, with check 8 from `frus-teams:s40a-parity`, passing, in two runs. The first passed the browser suite at the root, 270 passed and 18 skipped, and under the path through nginx, 150 passed and 138 skipped, and then 102 of the teams' 103, when another session's tests took the last of Docker's 7.75 GB and the page under test answered nothing for 44 seconds. The second left out the browser suites that had passed, and passed the rest: the teams' tests, 103 under the path and 102 at the root, and the sign-in through the proxy. Six other runs each lost a page to the same shortage. The commits of code after these images change tests and a comment, and build the same app, file for file.
+
+**What the shared records need,** for S40d, which writes them (rule 4). SPEC:
+- **Reader and Research rail:** the section, its rules and the address, as above.
+- **Teams, The spaces in the browser:** *no answer passes from one space to another* has one exception now, on purpose, this route; the paths of what is the person's own are 21, from 20; and *a page the browser kept whole* waits for the teams' notes on it to be read again, too, and where it has to be drawn before that, it is drawn without them.
+- **Teams, the census:** 358 lines for 514 routes, from 357 for 513; 30 of the person's own, from 29; and one more thing a route may read, *the teams the person is in*, with check 14's test of it.
+- **The API's list of routes** under `/me`: the route.
+
+INSTALL: section 6's **Teams**, that a document's Research rail shows what your teams have noted on it; and the API section, the route. Nothing either says now is untrue.
+
+**For the rows that follow:**
+- **S42b,** whose new tile the plan puts in the rail: the web's tiles are links in the reader's toolbar (`ReaderScreen.tsx`), so the two don't meet. `researchNote` is dropped by whatever changes the rail (`setRail`, there), and a tile that opens another page needs nothing of it.
+- **S40b,** comments: a team's note has an address now, for a mention or an activity's link to lead to. Comments are not in this route's answer, and the section shows no count of them; both are for S40b to choose. A comment on a note would be reached by a second value beside `researchNote`.
+- **S40c,** the shelf: `teamNotes(of:for:)` takes spaces of the kind `team` alone, so a member of the shelf, if it comes to have members, is given nothing of it here.
+- **S39c:** a viewer's row in a team's own rail needs `data-id`, `aria-current` and to take the focus, for the landing. Once its route to remove a member is in, `web/e2e/team-notes.spec.ts` can take someone out of a team where it now deletes one.
+
+**Delivered here:** the code and tests above, this entry, and S40a's paragraph in PLAN's Where phase 6's rows stand.
+
+**Next:** S39c, the chain's row of this wave, and S42a, people in Search, both under way. Then wave 6: S39b, with S40c and S42b beside it.
 
 ## Session 39c: what a viewer sees, and the team's page
 
@@ -456,9 +620,67 @@ Phase 6's row S38g ran first and alone, before wave 1, on the owner's word of 19
 
 **Next:** phase 6's wave 1, S38b (teams in the store) beside S38e (the new name), on the owner's word. S38a, the pin move to `1.1.1-release`, follows the owner's merge of #2311 after Mac check 44, and then the app's tag.
 
+## Session 38g, second follow-up: the pin moves to `c43039b7`
+
+26 December 2026 · branch `claude/pin-c43039b7-53fab8` · [#239](https://github.com/joshbotts/FRUS-Explorer-Web-App/pull/239) · upstream `c43039b7`
+
+The pin moves from the tag `1.1.1-release`, `4313ab3a`, to `v2`'s head, `c43039b7`, two commits on, at the same build, 1.1.1 (1867), and the same index version, 81. It takes in [FRUS-Explorer#2434](https://github.com/joshbotts/FRUS-Explorer/pull/2434), which the follow-up below wrote and the owner merged that day after Mac check 45, and with it the web's steps from its two hand-overs. It is a pull request of its own (rule 5) and no row of PLAN's. It goes before S42a, which works in `Search.swift` too, and before S42b, which needs one of the members. Nothing changes for a reader but the place of a comma in a rare refusal (below), and there is no migration. The branch was cut from `main` at `f5472fd2`, #237's merge, while S39a's [#238](https://github.com/joshbotts/FRUS-Explorer-Web-App/pull/238) was open.
+
+**What the move brought:**
+- [#2434](https://github.com/joshbotts/FRUS-Explorer/pull/2434), `c43039b7`, for [#2432](https://github.com/joshbotts/FRUS-Explorer/issues/2432) and [#2433](https://github.com/joshbotts/FRUS-Explorer/issues/2433): five of the kit's functions are public, `FacetBucket`'s initializer is written out and public too, and two of the kit's tests pass on Linux's SQLite, 3.45.1.
+- [#2346](https://github.com/joshbotts/FRUS-Explorer/pull/2346), `1f224be9`: the app's pictures, website and guides, none of which the web compiles or cites.
+- Nothing else. The Swift that changed is four of the kit's files and two of its tests', none of it on the indexing path, and no bundled resource changed.
+
+**The golden files** were made again by `scripts/make-golden`, under the heavy lock on this Mac, since the kit's files are in their digest. They come from the export S38a's did, `/Users/Shared/frus-index-1.1.1-1867-golden.sqlite`, which 1.1.1 (1867) made that morning at index version 81. The owner chose it before the remake, asked through the orchestrator: "Now, reuse the export", at 01:03 UTC on the 27th, that evening here. The build is the same, and no indexing file changed.
+- Ten files changed, in their provenance alone: the source digest went from `9d4474fe…` to `4151e50b…`, and the upstream commit with it. The index summary's timings moved too. They are information, and move each time.
+- `PENDING` stays empty, and the run's `check-golden` passed. `make-golden`'s rewrite of `tools/mac-golden/Package.resolved` is left out, as at every move.
+
+**The server's copies are gone** (`docs/prep/upstream-public-members.md`), and their callers ask the kit:
+- **Why a search was refused:** `SearchQueryRefusal` asks `QueryInspector.refusesExclusionsAlone(_:)` and then `refusesNesting(_:)`, in the app's order.
+- **The marks around a quoted name:** About the Series and Corpus Analytics take `SemanticMapPlateScope.insideQuotes(_:)`, and the refusal that names a collection's documents without a summary takes `quotedList(_:locale:)`. The browser keeps its copy of the first, `web/src/quotes.ts`, since it can't call the kit, and a test holds it to the kit's.
+- **Whether a collection was matched to a document:** an empty network asks `CollectionUsageIndex.hasRow(forCollectionId:)`, by the app's own line, where the server ranked every collection over the whole series to learn it.
+
+The tests that held each copy to the kit's went with them.
+
+**Whether a sentence changed** was asked in two ways, by tests that aren't committed, and neither found a difference:
+- **Each copy beside the kit's member,** at the new pin, before the copies went. They agreed on 273,877 sentences and 95,101 lists made with the fixtures' titles, on 34,141 queries, 7,478 of them refused, and on all 3,874 collections, 1,797 of which have a row.
+- **The server's answers,** recorded over the fixture index twice before the change and once after it. They are 7,748 networks, 188 answers of About the Series and 576 of Corpus Analytics, 1,339 searches with the routes beside them, 343 of the searches refused, and 216 refusals that name a collection's documents. All three recordings are the same byte for byte, 34,632 lines.
+
+**One sentence does change, rarely,** as the cold review found. The fixtures can't show it, since no name in them holds an Arabic or a Hebrew letter. The kit joins a list of names with Foundation's list style, which puts a name with such a letter between two invisible marks. The kit then doesn't see the comma beside the quotation mark, and leaves it outside: “The Shah (…)”, “Letter to Eden,” and “Note”, with the name in Arabic in the parentheses, where the server's copy wrote “The Shah (…),”. A reader can meet it in the two refusals that list documents with no summary stored, an export's and *Give These Settings*'.
+- **The call stays,** since the kit's rule is the app's (rule 4). The app's own lists have the same fault, so it is the kit's to mend. It isn't filed: the owner has a draft.
+- **A mend was tried** on this Mac and in the Linux image, over 60,000 made-up lists. It sets every comma where the copy did, and changes no list without such a letter.
+
+**The kit's two tests** (`docs/prep/upstream-linux-sqlite-tests.md`) are out of `scripts/kit-tests-left-out`, which is empty now, so FRUSCoreKitTests runs whole on Linux. CI's step for the list prints "none" and stops, as its own script did here in the Linux image. `ChronologyPlanTests` went, since the kit's test asks about the same plans. `IndexDamageTests` stays, since it goes through the server's reset.
+
+**Runs,** on this Mac under the heavy lock:
+- **Swift:** every target with PostgreSQL, from a clean build of this package's own, in three lanes side by side with the settings `scripts/swift --postgres test` has: 7,367 tests in 21 targets, all passing, with the two named skips and nothing left out. The total is the one before this move, two more in the kit and one fewer in each of the two targets that lost a test:
+  - FRUSCoreKitTests 4,311 in 517 suites, where 4,309 ran;
+  - FRUSLightServerTests 650, FRUSParityTests 539, SourceNoteKitTests 480, FRUSLightCoreTests 366, FTS5StoreTests 223, CentralFilesIndexGeneratorTests 189, CollectionAuthorityGeneratorTests 107, ManifestGeneratorTests 73, CloudVectorsGeneratorTests 68, FRUSLanguageTests 67, SemanticVectorsKitTests 61, WordCloudKitTests 55, VolumeSourcesIndexGeneratorTests 45, FRUSRichTextTests 42, SourceProvenanceIndexGeneratorTests 34, SourceExplorerExportGeneratorTests 26, LotClaimantsIndexGeneratorTests 11, CrossRefKitTests 10, GeneratorKitTests 7 and FTS5CheckTests 3.
+- **`frus-parity check-golden`:** passing over the final tree, none pending.
+- **The browser app:** type check, linter, 1,340 tests in 126 files and the build, clean.
+- **The image:** `scripts/compose-smoke --e2e` on `frus-teams:pinc430`, with checks 2, 8 and 9 from its parity stage, passing whole: the browser suite at the root, 270 passed and 18 skipped, and under the path through nginx, 150 passed and 138 skipped, with the sign-in, the accounts, the teams and check 14.
+- **After the review's fix:** the six suites of FRUSParityTests that this branch's code reaches, 37 tests, all passing.
+- The session made its servers for itself, and changed nothing on the owner's two installs.
+
+**A cold review,** by a fresh subagent given the range and none of this session's reasoning, found the sentence above and no other fault in the code. It compiled the old rule and the kit's and compared 332,451 made-up lists. Each of the 50,564 that differ holds a right-to-left letter. It also found:
+- **No test put a name that ends in a period in a list** any more. `ServerWordsParityTests` does now.
+- **Small slips in the records,** which are put right: two sentences of PLAN's that this move or an earlier merge had overtaken, what #2346 changed, and the golden files' timings, which two records left out.
+
+**For S42a and S42b:**
+- **S42a** can start in `Search.swift` once this has merged. Only `SearchQueryRefusal` changed there, 29 lines shorter.
+- **S42b** makes the facets' volume rows again with `FacetBucket(key:label:count:)`. Its steps are at the end of `upstream-public-members.md`, and the lines they give still hold.
+- **A list of names** by the kit's `quotedList(_:locale:)` has the fault above until the kit mends it.
+- **A kit test that can't hold on Linux** goes in `scripts/kit-tests-left-out` with its reason. CI's step for the list takes only the reasons it knows, in `ci.yml`, so a new one goes there too.
+
+**Delivered here:** the pin; the golden files; the code and tests above; this entry; the README's line on the pin; PLAN's status, S42b's row, Mac check 45 and a paragraph; COORDINATION's opening, §1, §5 and §6; SPEC's lines on the index; and `docs/prep/`, with a Taken section in each of the two hand-overs.
+
+**Next:** wave 5, now that S39a's #238 has merged: S39c beside S40a, and S42a once this has.
+
 ## Session 38g, follow-up: the kit's members and tests the web waits for, one upstream pull request
 
 26 December 2026 · branch `claude/musing-bouman-1dfe2a` · [#237](https://github.com/joshbotts/FRUS-Explorer-Web-App/pull/237) · upstream `4313ab3a`, S38a's, unchanged here; [FRUS-Explorer#2434](https://github.com/joshbotts/FRUS-Explorer/pull/2434), open · records alone
+
+**Since merged** (the entry above records the pin's move past it): the owner merged FRUS-Explorer#2434 on 26 December, at 20:53 UTC, as `c43039b7`, which closed both issues, so Mac check 45 is done.
 
 On 26 December the owner had five issues filed on `FRUS-Explorer`. Three are the app's own to mend, [#2429](https://github.com/joshbotts/FRUS-Explorer/issues/2429) to [#2431](https://github.com/joshbotts/FRUS-Explorer/issues/2431). The other two are for the web to write, since only the web needs them, and this session answered both in one pull request, as S38g did for #2197 and #2273. It is `claude/web-public-members-linux-tests`, cut from `v2` at `1f224be9` (#2346). It's labelled `Mac`, its body asks for Mac verification (Mac check 45), and the owner merges it. This repository changes only its records.
 

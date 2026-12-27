@@ -601,6 +601,8 @@ enum UserDataRoutes {
             return EditedResponse(headers: [.cacheControl: "no-store"], response: body)
         }
         SpaceRoutes.addList(to: me, services: services)
+        // The person's teams' notes on a document, beside their own (PLAN's S40a).
+        TeamNoteRoutes.add(to: me, services: services, resources: resources)
         // A curator's corrections of the index everyone shares, a classification and the people (PLAN's S21g).
         CorrectionRoutes.add(to: me, services: services, resources: resources, reader: reader, provider: provider, indexer: reviews?.indexer)
         // The verdicts on Related Documents' semantic matches (PLAN's S26d).

@@ -397,6 +397,21 @@ mark {
   color: var(--text-secondary);
 }
 
+/* The Person field, on a line of its own among the filters, with the people a name finds under it. */
+
+.person-filter {
+  flex: 1 1 100%;
+}
+
+.person-filter input[type='search'] {
+  min-width: 14rem;
+  width: min(100%, 22rem);
+}
+
+.person-filter .note {
+  margin: 0.25rem 0 0;
+}
+
 /* Search in, the Mac's three scope chips: the state is in the glyph as well as the colour. */
 
 .search-in {
@@ -4351,6 +4366,22 @@ dialog.cross-volume {
   font-variant-numeric: tabular-nums;
 }
 
+/* Who a match is: the name, and under it the spelling that was found, the role and the years, a line each. */
+.person-match {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* A role can run to hundreds of characters: two lines of it tell who someone is, as in the app's row. */
+.person-role {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+
 /* The compared people, each a chip: its colour, its name opening its mentions in Search, and its remove button. */
 .person-chips {
   display: flex;
@@ -5757,11 +5788,63 @@ button.note-row {
   font-size: 0.75rem;
 }
 
+/* The one an address names (S40a), marked at its side, which forced colours keep. */
+button.note-row[aria-current='true'] {
+  padding-left: 0.5rem;
+  border-left: 3px solid var(--accent);
+}
+
 .note-actions {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   gap: 0.25rem;
+}
+
+/* What the reader's teams have on the document, after their own notes (S40a): who wrote each, what it says and the way to it. A
+   word longer than the rail, in a note or a team's name, is broken. */
+.rail-section[data-team] {
+  overflow-wrap: anywhere;
+}
+
+.team-note-list {
+  margin: 0 0 0.5rem;
+  padding: 0;
+  list-style: none;
+}
+
+.team-note {
+  display: grid;
+  gap: 0.25rem;
+  justify-items: start;
+  padding: 0.375rem 0;
+}
+
+.team-note + .team-note {
+  border-top: 1px solid var(--border);
+}
+
+.team-note p {
+  margin: 0;
+}
+
+.team-note-by {
+  font-size: 0.75rem;
+}
+
+.team-note-text {
+  white-space: pre-wrap;
+}
+
+/* The figure after a name written from right to left would be drawn on the name's far side. */
+.team-note-by strong,
+.rail-section[data-team] .badge {
+  unicode-bidi: isolate;
+}
+
+.team-note-by,
+.team-note-text.empty {
+  color: var(--text-secondary);
 }
 
 /* The rail's Summary, in the Mac's summary block's box. */

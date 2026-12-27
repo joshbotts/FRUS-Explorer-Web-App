@@ -331,6 +331,24 @@ enum PeopleRoutes {
                               gathering: gathering && list.entries.isEmpty)
         }
 
+        // Whom a typed name finds (PersonNames.swift, PLAN's S42a): the ones Search's Person field offers, and everyone in the
+        // list above for the People screen, which holds it.
+        router.get("/api/v1/people/matches") { request, _ -> PersonMatches in
+            let name = try PersonNames.typed(request.uri.query)
+            let served = try await provider.served()
+            let found = try await PersonNames.matching(name, among: served.persons)
+            withExtendedLifetime(served) {}
+            return PersonMatches(found)
+        }
+        router.get("/api/v1/people/filter") { request, _ -> PeopleFilter in
+            let name = try PersonNames.typed(request.uri.query)
+            let served = try await provider.served()
+            let list = try await served.people.list(served.persons)
+            let found = try await PersonNames.matching(name, limit: .max, among: served.persons)
+            withExtendedLifetime(served) {}
+            return PeopleFilter(found, in: list)
+        }
+
         router.get("/api/v1/people/:rollupId") { request, context -> PersonSheet in
             try FormQuery(request.uri.query).refuseUnknown([])
             let served = try await provider.served()

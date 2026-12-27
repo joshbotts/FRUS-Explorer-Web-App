@@ -815,16 +815,23 @@ import Testing
 
     /// Before the index has gathered anyone a search runs by no one's number, since people can be gathered between the look
     /// for its person and the search itself, and someone else be given the number it holds. It is saved and recalled as it
-    /// is, for its person to be looked for once they are.
+    /// is, for its person to be looked for once they are. An index whose volumes list no one has no one to gather, and is
+    /// told apart: they don't name the person.
     @Test func aSearchRunsByNoOnesNumberUntilPeopleAreGathered() async throws {
         let directory = try TemporaryDirectory()
-        let (people, _) = try Self.people([], in: directory)
+        let (people, url) = try Self.people([], in: directory)
         let (name, entry) = ("Khrushchev, Nikita Sergeyevich", PersonRollupAnchor(volumeId: "frus1961-63v06", ref: "p_KNS2"))
         let asked = Self.search(2, name, entry)
-        let person = try await SearchPerson.find(asked, among: people)
-        #expect(person.standing == .notGathered && person.parameters == Self.search(SearchPerson.nobody, name, entry))
-        #expect(await SearchPerson.recalling(asked, among: people) == asked)
-        #expect(await SearchPerson.saving(asked, among: people) == asked)
+        for standing in [SearchPerson.Standing.notHere, .notGathered] {
+            let person = try await SearchPerson.find(asked, among: people)
+            #expect(person.standing == standing && person.parameters == Self.search(SearchPerson.nobody, name, entry))
+            #expect(await SearchPerson.recalling(asked, among: people) == asked)
+            #expect(await SearchPerson.saving(asked, among: people) == asked)
+            // A volume's list of persons is read, and the people in it are yet to be gathered.
+            let index = try SQLiteConnection(url.path, readOnly: false)
+            try index.execute("INSERT OR IGNORE INTO persons (volume_id, ref, name) VALUES ('frus1961-63v06', 'p_KNS2', 'Khrushchev, N. S.')")
+            index.close()
+        }
     }
 
     /// Everyone is numbered again while a search runs, between its person's being found and its documents' being read: it is

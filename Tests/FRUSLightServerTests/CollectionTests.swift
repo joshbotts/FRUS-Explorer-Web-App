@@ -367,7 +367,12 @@ import Testing
             let smart = try await Self.edit(owner, "\(path)/blocks", #"{"generatedBlockType": "personsIndex"}"#)
             #expect(!smart.collection.takesHandAddedEntries && smart.entryIds.count == 1)
             #expect(smart.collection.entries.filter(\.leftOut).map(\.kind) == ["document", "document", "excerpt", "document", "excerpt"])
-            #expect(try decode(CollectionList.self, try await owner.get(Self.base)).items.first?.isSmart == true)
+            // The list says which search it is linked to, by which the question before that search is deleted names it (S42a).
+            let listed = try #require(try decode(CollectionList.self, try await owner.get(Self.base)).items.first)
+            #expect(listed.isSmart && listed.savedSearchId == Self.stranger)
+            try fixture.rows.run("UPDATE collections SET saved_search_id = NULL")
+            let byHand = try #require(try decode(CollectionList.self, try await owner.get(Self.base)).items.first)
+            #expect(!byHand.isSmart && byHand.savedSearchId == nil)
         }
     }
 
