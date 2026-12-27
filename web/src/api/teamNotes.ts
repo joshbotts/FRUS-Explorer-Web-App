@@ -32,9 +32,9 @@ export interface DocumentTeamNotes {
 /**
  * Never kept, since the reader may have been removed from a team meanwhile: asked for each time the rail is drawn, with nothing
  * of the last answer shown until this one comes, and each time the window is come back to, where what it has shown all along
- * stays until then; and a page the browser kept whole waits for it before it is drawn (leaving.ts). An answer that fails is not
- * asked for again by itself, which would keep what came before it in the rail for as long as that went on. And it is asked for
- * whatever the browser says of the network, which a server on the reader's own machine doesn't need.
+ * stays until then; and a page the browser kept whole waits for it before it is drawn, or is drawn without it (leaving.ts). An
+ * answer that fails is not asked for again by itself, which would keep what came before it in the rail for as long as that went
+ * on. And it is asked for whatever the browser says of the network, which a server on the reader's own machine doesn't need.
  */
 export function documentTeamNotesQuery(volumeId: string, documentId: string) {
   const path = `/api/v1/me/volumes/${encodeURIComponent(volumeId)}/documents/${encodeURIComponent(documentId)}/team-notes`;
