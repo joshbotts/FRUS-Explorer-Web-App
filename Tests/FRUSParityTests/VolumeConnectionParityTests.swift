@@ -231,7 +231,7 @@ import Testing
             // gives way to the one chosen as it leaves the disc; with none chosen the web's stays, to be followed to the panel.
             (view, "var displayedPartnerId: String? { hoveredPartnerId ?? selectedPartnerId }", screen, "const shown = partnerOf(hovered ?? chosen);"),
             (view, "} else if hoveredPartnerId == volumeId { hoveredPartnerId = nil }",
-             screen, "const hover = (id: string | undefined) => setHovered((last) => id ?? (chosen === undefined ? last : undefined));"),
+             screen, "setHovered((last) => id ?? (chosen === undefined ? last : undefined));"),
             (view, "selectedPartnerId = (selectedPartnerId == volumeId) ? nil : volumeId hoveredPartnerId = nil",
              screen, "const toggle = (id: string) => choose(id === chosen ? undefined : id);"),
             (view, "func clearSelection() { selectedPartnerId = nil hoveredPartnerId = nil }", screen, "const clear = () => choose(undefined);"),

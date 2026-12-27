@@ -42,9 +42,10 @@ export function GraphPicker() {
   return (
     <section className="screen">
       <h1 tabIndex={-1}>{words.title}</h1>
-      {volumes.error && !volumes.data ? (
+      {volumes.error && indexed.length === 0 ? (
         <Empty failed title={words.volumesError} detail={errorMessage(volumes.error)} />
-      ) : !volumes.data ? (
+      ) : !volumes.data || (indexed.length === 0 && volumes.isFetching && readiness?.ready !== false) ? (
+        // A list from before the index came has none indexed, and is no answer while it is read again.
         <p role="status">{copy.browse.loading}</p>
       ) : indexed.length === 0 && readiness?.ready === false ? (
         // With no index served yet, the catalogue marks none of its volumes as indexed.

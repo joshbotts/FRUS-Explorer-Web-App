@@ -5,7 +5,7 @@
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { DocumentEntry, Volume } from '../api/types';
+import type { DocumentEntry, Readiness, Volume } from '../api/types';
 import type { ConnectedPartner, ConnectedVolume, VolumeConnections } from '../api/volumeConnections';
 import { coverage, ProblemAnswer, ready, renderAt, stubServer } from '../test/renderRoute';
 
@@ -128,6 +128,31 @@ describe('a volume’s graph', () => {
     expect([dock().closest('[aria-live]'), told()]).toEqual([null, seventh]);
     fireEvent.click(screen.getByTestId('canvas'));
     await waitFor(() => expect(told()).toBe(unselected));
+    // A click there with none chosen closes nothing, so nothing is said.
+    window.document.querySelector('.announcer')!.textContent = '';
+    fireEvent.click(screen.getByTestId('canvas'));
+    await act(() => new Promise((passed) => setTimeout(passed, 50)));
+    expect(told()).toBe('');
+  });
+
+  it('leaves the panel be while the keyboard is in it, wherever the pointer rests or goes', async () => {
+    stubServer(answers);
+    renderAt('/graph/frus1961-63v06');
+    const explore = () => within(dock()).getByRole('link', { name: 'Explore connections' });
+    // The volume pointed at is chosen as the focus comes to its links, and stays as the pointer goes.
+    fireEvent.mouseOver(await screen.findByTestId('disc frus1961-63v05'));
+    act(() => explore().focus());
+    await waitFor(() => expect(told()).toMatch(/^FRUS, 1961–1963, vol\. V\. /));
+    fireEvent.pointerLeave(dock().closest('.analytics-pane')!);
+    expect([shown(), window.document.activeElement]).toEqual(['frus1961-63v05', explore()]);
+    // One the catalog doesn't list has no links, so its panel would drop the focus to the page.
+    fireEvent.mouseOver(disc('frus1961-63v13-15mSupp'));
+    expect([shown(), window.document.activeElement]).toEqual(['frus1961-63v05', explore()]);
+    fireEvent.mouseOut(disc('frus1961-63v13-15mSupp'));
+    // Once the keyboard has left it, the pointer is followed again.
+    act(() => explore().blur());
+    fireEvent.mouseOver(disc('frus1961-63v07'));
+    expect(shown()).toBe('frus1961-63v07');
   });
 
   it('has nothing to hover where the pointer can’t, as on a phone, where a tap beside the volumes does nothing', async () => {
@@ -399,6 +424,27 @@ describe('the page a graph is picked from', () => {
     renderAt('/graph');
     expect((await screen.findByRole('heading', { level: 2, name: 'The search index isn’t ready' })).nextElementSibling?.textContent).toBe('The server is opening its index.');
     expect(screen.queryByText('No Indexed Volumes')).toBeNull();
+  });
+
+  it('is loading while its list is read again as the index comes, and says so where that fails', async () => {
+    const opening: Readiness = { ready: false, step: 'opening_index', detail: 'The server is opening its index.' };
+    const none = catalogue(volumes.map((volume) => ({ ...volume, indexed: false })))['/api/v1/volumes'];
+    const problem = new ProblemAnswer(400, 'BAD', 'The catalog can’t be read.');
+    for (const answer of [catalogue(volumes)['/api/v1/volumes'], problem]) {
+      let index: Readiness = opening;
+      let give: (answer: unknown) => void = () => {};
+      stubServer({ ...answers, '/readyz': () => index, '/api/v1/volumes': () => (index.ready ? new Promise((given) => { give = given; }) : none) });
+      const { client } = renderAt('/graph');
+      await screen.findByRole('heading', { level: 2, name: 'The search index isn’t ready' });
+      index = ready;
+      void client.invalidateQueries({ queryKey: ['readyz'] });
+      expect(await screen.findByText('Loading…')).toBeTruthy();
+      expect(screen.queryByText('No Indexed Volumes')).toBeNull();
+      await act(async () => give(answer));
+      if (answer === problem) expect((await screen.findByRole('heading', { level: 2, name: 'The Volumes Didn’t Load' })).nextElementSibling?.textContent).toBe('The catalog can’t be read.');
+      else expect((await screen.findByRole('list', { name: 'Select a Volume' })).children).toHaveLength(4);
+      cleanup();
+    }
   });
 
   it('keeps its list, and what is typed over it, when the volumes can’t be read again', async () => {

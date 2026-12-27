@@ -145,11 +145,15 @@ function Connections({ answer, trail }: { answer: VolumeConnections; trail?: str
   const [active, setActive] = useState<string | undefined>(undefined);
   const [resetToken, setResetToken] = useState(0);
   const view = useRef<MoveView | null>(null);
+  const dock = useRef<HTMLDivElement>(null);
   const reducedMotion = useReducedMotion();
   const hovers = useMediaQuery('(hover: hover)');
   const partnerOf = (id: string | undefined) => partners.find((partner) => partner.volume.volumeId === id);
   const shown = partnerOf(hovered ?? chosen);
-  const hover = (id: string | undefined) => setHovered((last) => id ?? (chosen === undefined ? last : undefined));
+  const hover = (id: string | undefined) => {
+    // While the keyboard is in the panel the pointer leaves it be, so that no link changes or goes from under the focus.
+    if (!dock.current?.contains(document.activeElement)) setHovered((last) => id ?? (chosen === undefined ? last : undefined));
+  };
   /** Chooses a volume or none, and says so, since the panel, which changes with the pointer too, isn't read by itself. */
   const choose = (id: string | undefined) => {
     setHovered(undefined);
@@ -207,7 +211,8 @@ function Connections({ answer, trail }: { answer: VolumeConnections; trail?: str
             onClear={clear}
           />
         </div>
-        <div className="person-dock">
+        {/* A volume pointed at is chosen as the focus comes to its links, and stays though the pointer goes. */}
+        <div className="person-dock" ref={dock} onFocus={() => hovered !== undefined && choose(hovered)}>
           {shown ? (
             <Panel partner={shown} centre={volume} trail={trail} />
           ) : (

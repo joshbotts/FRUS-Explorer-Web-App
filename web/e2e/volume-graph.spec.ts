@@ -198,6 +198,17 @@ test('opens a volume’s graph from its page in Browse, walks it by keyboard and
   await explore.hover();
   await expect(shown).toHaveText('FRUS, 1961–1963, vol. VI');
   await expect(explore).toHaveAttribute('href', /\/graph\/frus1961-63v06\?/);
+  // While the keyboard is there, the other changes nothing as the pointer comes on it. A click on it chooses it still, and
+  // the panel follows the pointer again.
+  await explore.focus();
+  await page.mouse.move(x + 8, y + 8);
+  await page.mouse.move(x + crossed, y + height / 2);
+  await page.evaluate(() => new Promise((drawn) => requestAnimationFrame(() => requestAnimationFrame(drawn))));
+  await expect(shown).toHaveText('FRUS, 1961–1963, vol. VI');
+  await expect(explore).toBeFocused();
+  await page.mouse.click(x + crossed, y + height / 2);
+  await expect(shown).toHaveText('FRUS, 1961–1963, vol. V');
+  await alongTo('FRUS, 1961–1963, vol. VI');
   // A click beside the discs closes the panel. With none clicked, the last one pointed at can be followed to the panel, and
   // is gone when the pointer is off both.
   await page.mouse.click(x + 8, y + 8);
