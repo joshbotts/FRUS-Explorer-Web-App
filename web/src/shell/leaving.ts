@@ -22,7 +22,8 @@ const fields = new Set<{ send: () => void; refused: () => boolean }>();
 /**
  * For a field that saves what is typed in it, a moment after the typing stops or as the field is left: `send`, which sends what
  * waits, if anything does, is called as the field leaves the page, its row deleted or its screen left, and as the page itself is
- * left; and `refused` says whether the field holds words the server refused, which the way to another space stays for.
+ * left; and `refused` says, from when the field is told, whether it holds words the server refused, which the way to another
+ * space stays for.
  */
 export function useSentOnLeaving(send: () => void, refused: () => boolean): void {
   const sendNow = useEffectEvent(send);

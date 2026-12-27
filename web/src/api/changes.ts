@@ -6,8 +6,8 @@
 let unanswered = 0;
 let begun = 0;
 let refused = 0;
-/** How much had been begun as the server last refused something. */
-let refusedAt = 0;
+/** Whether the page has been busy ever since the server last refused something: what it takes meanwhile was made before that. */
+let busySince = false;
 /** What waits for the last answer. */
 let quiet: (() => void)[] = [];
 /** What is told of each change the server refuses, and of each it takes. */
@@ -29,6 +29,10 @@ export async function underWay<T>(work: () => Promise<T>): Promise<T> {
       const told = quiet;
       quiet = [];
       for (const tell of told) tell();
+      // By then a change that waited its turn behind this one is on its way.
+      setTimeout(() => {
+        if (unanswered === 0) busySince = false;
+      });
     }
   }
 }
@@ -40,16 +44,14 @@ export async function underWay<T>(work: () => Promise<T>): Promise<T> {
  */
 export function counted<T>(work: () => Promise<T>, said = true): Promise<T> {
   return underWay(async () => {
-    /** Which this is of all the page has begun. */
-    const mine = begun;
     try {
       const answer = await work();
-      if (said && mine > refusedAt) for (const tell of [...toldOfTaken]) tell();
+      if (said && !busySince) for (const tell of [...toldOfTaken]) tell();
       return answer;
     } catch (error) {
       if (said) {
         refused += 1;
-        refusedAt = begun;
+        busySince = true;
         for (const tell of [...toldOfRefused]) tell();
       }
       throw error;
@@ -79,8 +81,8 @@ export function onRefused(told: () => void): () => void {
 }
 
 /**
- * Calls `told` of each change the server takes and each file it gives, begun since it last refused one, until what this gives
- * is called. One that was on its way as another was refused says nothing of that other.
+ * Calls `told` of each change the server takes and each file it gives, made since it last refused one, until what this gives is
+ * called. One on its way as another was refused, or waiting its turn then, says nothing of that other.
  */
 export function onTaken(told: () => void): () => void {
   toldOfTaken.add(told);

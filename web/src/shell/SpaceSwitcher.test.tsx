@@ -3,7 +3,7 @@
 // and asks for nothing they didn't but whether they are in one; and a server with no sign-in is not asked that.
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { counted } from '../api/changes';
+import { counted, underWay } from '../api/changes';
 import type { ProjectHome } from '../api/research';
 import type { Me } from '../api/types';
 import { copy } from '../copy';
@@ -343,6 +343,32 @@ describe('the line that says something isn’t finished', () => {
     await act(async () => change().take());
     await pass(600);
     expect(line()).toBeNull();
+    expect(browser.open).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['sent as that one is answered', (before: Promise<unknown>, send: () => Promise<unknown>) => before.then(send, send)],
+    ['counted from when it was made', (before: Promise<unknown>, send: () => Promise<unknown>) => underWay(() => before.then(send, send))],
+  ])('is of a change refused though the one that waited its turn behind it, %s, is taken', async (_how, behind) => {
+    stubServer(answers);
+    renderAt('/settings/tags', { askSession: true });
+    const choose = await chosen();
+    for (const late of [false, true]) {
+      const [refusal, answer] = [gate(), gate()];
+      const first = counted(() => refusal.opened.then(() => Promise.reject(new Error('No.'))));
+      behind(first, () => counted(() => answer.opened)).catch(() => {});
+      choose();
+      if (late) await pass(10_100);
+      await act(async () => refusal.open());
+      await act(async () => answer.open());
+      await pass(600);
+      expect(line()).toBeTruthy();
+      await pass(600);
+      expect(line()).toBeTruthy();
+      await act(async () => change().take());
+      await pass(600);
+      expect(line()).toBeNull();
+    }
     expect(browser.open).not.toHaveBeenCalled();
   });
 
