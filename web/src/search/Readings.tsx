@@ -20,6 +20,7 @@ import type {
   SearchCollocates,
   SearchTimeline,
   TimelineDocument,
+  UserTag,
 } from '../api/types';
 import { preferencesQuery } from '../api/research';
 import { meQuery } from '../api/userData';
@@ -27,6 +28,7 @@ import { copy } from '../copy';
 import { useAnswerSaid } from '../shell/announce';
 import { useSyncedPreferences } from '../settings/syncedPreferences';
 import { pageCount, type Reading, readings, type SearchState } from './searchState';
+import { refusedForTag, searchFailure } from './tagRules';
 
 /**
  * The Reading picker, as the Mac's toolbar draws it: one control whose choices exclude each other,
@@ -54,8 +56,9 @@ export function ReadingPicker({
   );
 }
 
-/** A reading's failure, in its own words, or the server's when it gives one. */
-function failure(error: unknown, fallback: string): string {
+/** A reading's failure, in its own words, or the server's when it gives one, but for a tag that's gone, as the filter panel says it. */
+function failure(error: unknown, fallback: string, state: SearchState, tags: readonly UserTag[] | undefined): string {
+  if (refusedForTag(error)) return searchFailure(error, state.userTagIds, tags);
   if (error instanceof ApiError) return error.code === 'INDEX_NOT_READY' ? copy.search.notReady(error.problem?.detail ?? '') : error.message;
   return fallback;
 }
@@ -71,6 +74,7 @@ export type TimelineMode = 'chart' | 'list';
  */
 export function TimelineReading({
   state,
+  userTags,
   titles,
   mode,
   onMode,
@@ -78,6 +82,8 @@ export function TimelineReading({
   total,
 }: {
   state: SearchState;
+  /** The space's tags, while they are known: a reading refused for one that's gone says so, as do the other two. */
+  userTags: readonly UserTag[] | undefined;
   titles: Map<string, string>;
   mode: TimelineMode;
   onMode: (mode: TimelineMode) => void;
@@ -119,7 +125,7 @@ export function TimelineReading({
       {partial && <p className="caption">{copy.timeline.bias}</p>}
       {timeline.isError && !timeline.isFetching ? (
         <p className="error" role="alert">
-          {failure(timeline.error, copy.timeline.failed)}
+          {failure(timeline.error, copy.timeline.failed, state, userTags)}
         </p>
       ) : !shown ? (
         <p role="status">{copy.timeline.loading}</p>
@@ -331,12 +337,14 @@ function TimelineRow({ document, titles }: { document: TimelineDocument; titles:
  */
 export function ConcordanceReading({
   state,
+  userTags,
   total,
   order,
   onOrder,
   reviewed = [],
 }: {
   state: SearchState;
+  userTags: readonly UserTag[] | undefined;
   /** The match's count, which the list shows: whether the results have more than one page. */
   total: number;
   order: ConcordanceOrder;
@@ -358,7 +366,7 @@ export function ConcordanceReading({
   if (concordance.isError && !concordance.isFetching) {
     return (
       <p className="error" role="alert">
-        {failure(concordance.error, copy.concordance.failed)}
+        {failure(concordance.error, copy.concordance.failed, state, userTags)}
       </p>
     );
   }
@@ -492,9 +500,11 @@ export function storedCollocationOrder(): CollocationOrder {
  */
 export function CollocatesReading({
   state,
+  userTags,
   reviewed = [],
 }: {
   state: SearchState;
+  userTags: readonly UserTag[] | undefined;
   /** The results Checklist Mode hides (S17e), which the scan leaves out, as the Mac's reads what its checklist leaves. */
   reviewed?: readonly string[];
 }) {
@@ -560,7 +570,7 @@ export function CollocatesReading({
       </div>
       {collocates.isError && !collocates.isFetching ? (
         <p className="error" role="alert">
-          {failure(collocates.error, copy.collocates.failed)}
+          {failure(collocates.error, copy.collocates.failed, state, userTags)}
         </p>
       ) : loading ? (
         <p role="status">{copy.collocates.loading}</p>

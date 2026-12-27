@@ -6,7 +6,6 @@
 // members, and either refused with a warning, never searching unscoped, when the server holds none of it.
 import { useQuery } from '@tanstack/react-query';
 import { useId, useRef, useState } from 'react';
-import { errorMessage } from '../api/client';
 import type { EditorClient } from '../api/roles';
 import {
   previewCapture,
@@ -15,6 +14,7 @@ import {
   workingCorporaQuery,
   type WorkingCorpus,
 } from '../api/searchSets';
+import type { UserTag } from '../api/types';
 import { copy } from '../copy';
 import { announce } from '../shell/announce';
 import { HeldButton } from '../shell/HeldButton';
@@ -22,6 +22,7 @@ import { closeAtOnce, Modal } from '../shell/Modal';
 import { useEditorClient } from '../shell/role';
 import { whose } from '../shell/space';
 import { filterFields, type SearchState } from './searchState';
+import { searchFailure } from './tagRules';
 
 /** A corpus's name in a list, or Untitled Corpus, as `CorporaAxis.displayName` gives it. */
 export function corpusName(corpus: Pick<WorkingCorpus, 'name'>): string {
@@ -32,6 +33,7 @@ export function corpusName(corpus: Pick<WorkingCorpus, 'name'>): string {
 export function SaveCorpusDialog({
   editor: client,
   state,
+  userTags,
   reviewed,
   engine = 'keywords',
   within,
@@ -39,6 +41,8 @@ export function SaveCorpusDialog({
 }: {
   editor: EditorClient;
   state: SearchState;
+  /** The space's tags, while they are known: a search refused for one that's gone is said to be. */
+  userTags: readonly UserTag[] | undefined;
   reviewed: readonly string[];
   /** The engine the rows were found through: a search by meaning's list is saved as its own capture (S27d). */
   engine?: 'keywords' | 'meaning';
@@ -79,7 +83,7 @@ export function SaveCorpusDialog({
       announce(copy.said.saved(trimmed));
     } catch (error) {
       setBusy(false);
-      setFailure(errorMessage(error));
+      setFailure(searchFailure(error, state.userTagIds, userTags));
     }
   }
 
@@ -109,7 +113,7 @@ export function SaveCorpusDialog({
         <h3>{copy.corpora.captured}</h3>
         {preview.isError ? (
           <p className="error" role="alert">
-            {errorMessage(preview.error)}
+            {searchFailure(preview.error, state.userTagIds, userTags)}
           </p>
         ) : captured === undefined ? (
           <p role="status">{copy.corpora.preparing}</p>

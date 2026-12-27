@@ -6,13 +6,13 @@
 // for a search that found nothing, each term searched alone.
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useEffect, useId, useRef, useState } from 'react';
-import { errorMessage } from '../api/client';
 import { inspectQuery } from '../api/endpoints';
 import type { FormValue } from '../api/form';
-import type { InspectedTerm, QueryInspection, SearchOperand } from '../api/types';
+import type { InspectedTerm, QueryInspection, SearchOperand, UserTag } from '../api/types';
 import { copy } from '../copy';
 import { useAnswerSaid } from '../shell/announce';
 import { filterFields, type SearchState } from './searchState';
+import { searchFailure } from './tagRules';
 
 /** How long the strip waits for the text or a filter to settle before it asks again, as the Mac's controller waits. */
 export const inspectorDelay = 300;
@@ -51,10 +51,15 @@ function useSettled(value: string, delay: number): string {
  */
 export function QueryInspectorStrip({
   fields,
+  tagIds,
+  userTags,
   expanded,
   onExpandedChange,
 }: {
   fields: Record<string, FormValue>;
+  /** The tags the search filters by, and the space's, while they are known: counts refused for one that's gone say so. */
+  tagIds: readonly string[] | undefined;
+  userTags: readonly UserTag[] | undefined;
   /** Whether the term detail is shown, which the search entry keeps from search to search. */
   expanded: boolean;
   onExpandedChange: (expanded: boolean) => void;
@@ -122,7 +127,7 @@ export function QueryInspectorStrip({
               </p>
               {counting && counted.isError && !counted.isFetching && (
                 <p className="error" role="alert">
-                  {errorMessage(counted.error)}
+                  {searchFailure(counted.error, tagIds, userTags)}
                 </p>
               )}
               {!(counting && counted.isFetching) && inspection.hasUncountedOperands && (

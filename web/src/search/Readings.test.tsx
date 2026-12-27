@@ -219,6 +219,24 @@ describe('the readings', () => {
     expect(heard.filter((each) => each === line)).toHaveLength(1);
   });
 
+  it.each(['Timeline', 'Concordance', 'Collocates'])('say what it means that a tag was deleted since the search ran, with no id (S42b): %s', async (reading) => {
+    const gone = 'C0000000-0000-4000-8000-000000000001';
+    const refusal = new ProblemAnswer(404, 'TAG_NOT_FOUND', `You have no tag with the id ${gone}.`);
+    stubServer({
+      '/readyz': ready,
+      '/api/v1/volumes': volumes,
+      '/api/v1/search': threeResults,
+      '/api/v1/search/timeline': refusal,
+      '/api/v1/search/concordance': refusal,
+      '/api/v1/search/collocates': refusal,
+    });
+    renderAt(`/search?keywords=negotiating&userTagIds=${gone}`);
+    await userEvent.click(within(await screen.findByRole('group', { name: 'Reading' })).getByRole('button', { name: reading }));
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      'This search filters by a tag that has been deleted or belongs to someone else, so it finds nothing. Clear the Tags filter to search without it.',
+    );
+  });
+
   it('wait for a match, and give way to the account of a search that found nothing', async () => {
     stubServer({
       '/readyz': ready,

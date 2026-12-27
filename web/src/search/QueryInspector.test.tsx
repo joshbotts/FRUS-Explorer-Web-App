@@ -160,6 +160,18 @@ describe('the Query Inspector', () => {
     await waitFor(() => expect(said()).toBe('The counts are in the term detail.'), { timeout: 2_000 });
   });
 
+  it('says what it means that its counts are refused for a tag deleted since the search ran, with no id (S42b)', async () => {
+    const gone = 'C0000000-0000-4000-8000-000000000001';
+    server((url) => (url.searchParams.get('scopedCounts') === 'true' ? new ProblemAnswer(404, 'TAG_NOT_FOUND', `You have no tag with the id ${gone}.`) : cheap));
+    renderAt(`/search?keywords=negotiating+-canal&userTagIds=${gone}`);
+    const strip = await screen.findByRole('region', { name: 'Query Inspector' });
+    await userEvent.click(within(strip).getByRole('button', { name: 'Show term detail' }));
+    await userEvent.click(within(strip).getByRole('button', { name: 'Count each term in scope…' }));
+    expect((await within(strip).findByRole('alert')).textContent).toBe(
+      'This search filters by a tag that has been deleted or belongs to someone else, so it finds nothing. Clear the Tags filter to search without it.',
+    );
+  });
+
   it('drops the counts when the text changes, and offers them again for the same text', async () => {
     const canalx: SearchInspection = {
       inspection: inspection({ ...cheap.inspection, expression: { corpus: '"negotiating" NOT "canalx"', displayed: '"negotiating" NOT "canalx"', expressionsDiffer: false } }),

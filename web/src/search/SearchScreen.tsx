@@ -704,11 +704,13 @@ export function SearchScreen() {
       {sheet === 'saveCorpus' &&
         editor &&
         (layered ? (
-          <SaveCorpusDialog editor={editor} state={state} reviewed={reviewed} engine={engine} within={withinField(within)} onClose={closed} />
+          <SaveCorpusDialog editor={editor} state={state} userTags={userTags} reviewed={reviewed} engine={engine} within={withinField(within)}
+            onClose={closed} />
         ) : (
           <SaveCorpusDialog
             editor={editor}
             state={rowsState}
+            userTags={userTags}
             reviewed={reviewed}
             engine={rowsByMeaning ? 'meaning' : 'keywords'}
             onClose={closed}
@@ -797,7 +799,8 @@ function SearchEntry({
       />
       {/* A search by meaning compiles no expression: its strip, with the results, takes the inspector's place. */}
       {!byMeaning && (
-        <QueryInspectorStrip fields={inspectorFields(state, text)} expanded={inspectorExpanded} onExpandedChange={setInspectorExpanded} />
+        <QueryInspectorStrip fields={inspectorFields(state, text)} tagIds={state.userTagIds} userTags={userTags} expanded={inspectorExpanded}
+          onExpandedChange={setInspectorExpanded} />
       )}
     </>
   );
@@ -1363,6 +1366,7 @@ function Results({
           ) : reading === 'timeline' ? (
             <TimelineReading
               state={state}
+              userTags={userTags}
               titles={titles}
               mode={state.timelineMode ?? 'chart'}
               onMode={onTimelineMode}
@@ -1371,11 +1375,12 @@ function Results({
             />
           ) : reading === 'collocates' ? (
             // Every result kept, as the timeline reads them, so no page is past their end (S29f).
-            <CollocatesReading state={state} reviewed={reviewed} />
+            <CollocatesReading state={state} userTags={userTags} reviewed={reviewed} />
           ) : list.items.length === 0 ? (
             <p>{copy.search.pastEnd}</p>
           ) : reading === 'concordance' ? (
-            <ConcordanceReading state={state} total={list.total} order={state.align ?? 'leftContext'} onOrder={onAlign} reviewed={reviewed} />
+            <ConcordanceReading state={state} userTags={userTags} total={list.total} order={state.align ?? 'leftContext'} onOrder={onAlign}
+              reviewed={reviewed} />
           ) : (
             <>
               {/* What the rows' percentage means, above the first of them on the first page, as the app's list says it. */}

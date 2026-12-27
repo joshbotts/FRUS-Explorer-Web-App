@@ -565,6 +565,30 @@ describe('working corpora and volume scopes in Search', () => {
     await waitFor(() => expect(said()).toBe('Saved Talks 1960.'));
   });
 
+  it('says what it means that a search it would capture filters by a tag deleted since it ran, with no id (S42b)', async () => {
+    const gone = 'C0000000-0000-4000-8000-000000000001';
+    const words = 'This search filters by a tag that has been deleted or belongs to someone else, so it finds nothing. Clear the Tags filter to search without it.';
+    const refusal = new ProblemAnswer(404, 'TAG_NOT_FOUND', `You have no tag with the id ${gone}.`);
+    let counted: unknown = refusal;
+    server({ 'POST /api/v1/me/working-corpora/capture': () => counted, 'POST /api/v1/me/working-corpora': refusal });
+    renderAt(`/search?keywords=treaties&userTagIds=${gone}`);
+    const open = await screen.findByRole('button', { name: 'Save as Working Corpus…' });
+    await waitFor(() => expect(heldOff(open)).toBe(false));
+    await userEvent.click(open);
+    let dialog = await screen.findByRole('dialog', { name: 'Save Working Corpus' });
+    expect((await within(dialog).findByRole('alert')).textContent).toBe(words);
+
+    // The tag gone only as it is saved.
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    counted = { documentCount: 2, indexedVolumeCount: 3, narrowing: [] };
+    await userEvent.click(open);
+    dialog = await screen.findByRole('dialog', { name: 'Save Working Corpus' });
+    await userEvent.type(within(dialog).getByRole('textbox', { name: 'Name' }), 'Talks');
+    await waitFor(() => expect(heldOff(within(dialog).getByRole('button', { name: 'Save' }))).toBe(false));
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    expect((await within(dialog).findByRole('alert')).textContent).toBe(words);
+  });
+
   it('applies a corpus as the search’s gate, names it over the results, leaves it, and refuses one this server holds none of', async () => {
     const fetch = server({
       '/api/v1/me/working-corpora': {
