@@ -9,7 +9,7 @@
 // sections, open until they are closed, as the app's are. From S18d, below Tags, the app's Collections
 // section: the collections that hold the document, by name, and Add to Collection. From S21g, below Collections,
 // Classification, the app's control from its Document tools: the document's classification, and a curator's
-// correction of it.
+// correction of it. From S40a, after Notes, what the reader's teams have on the document, in their own space alone.
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { useEffect, useId, useRef, useState } from 'react';
@@ -40,6 +40,8 @@ import { NotesSection } from './NotesSection';
 import { noteCount, summaryPreview } from './notesRules';
 import { shownSummaries, SummarySection } from './SummarySection';
 import { TagPicker } from './TagPicker';
+import { TeamNotes } from './TeamNotes';
+import { useNamedNote } from './useNamedNote';
 import { announce } from '../shell/announce';
 import { handBack, restoreFocus } from '../shell/focus';
 
@@ -50,6 +52,7 @@ export function ResearchRail({
   undrawnHighlights = new Set(),
   pendingHighlightId,
   onPendingUsed,
+  namedNoteId,
   autoFocus,
   onClose,
   onClassificationChanged,
@@ -63,6 +66,8 @@ export function ResearchRail({
   /** The highlight made last on this document, which Add Note to Highlight makes a note for. */
   pendingHighlightId?: string | null;
   onPendingUsed?: () => void;
+  /** The note the address names, which the rail goes to (S40a). */
+  namedNoteId?: string;
   /** Whether opening it takes focus to it: when the reader opens it, not when a page loads with it open. */
   autoFocus: boolean;
   onClose: () => void;
@@ -101,6 +106,15 @@ export function ResearchRail({
   useEffect(() => {
     if (focusOnOpen) heading.current?.focus({ preventScroll: true });
   }, [focusOnOpen]);
+  const named = useNamedNote({
+    id: namedNoteId,
+    documentKey,
+    notes,
+    above: !summaries.isPending,
+    heading,
+    open: notesOpen === 'open',
+    onOpen: () => setNotesOpen('open'),
+  });
 
   return (
     <aside
@@ -196,11 +210,14 @@ export function ResearchRail({
               error={notes.error}
               pendingHighlightId={pendingHighlightId}
               onPendingUsed={onPendingUsed}
+              namedNoteId={namedNoteId}
+              namedNoteMissing={named.missing}
               toggle={notesToggle}
             />
           </div>
         )}
       </section>
+      <TeamNotes key={documentKey} volumeId={volumeId} documentId={documentId} toggle={notesToggle} />
       <section className="rail-section">
         <h3>
           <button

@@ -1883,6 +1883,26 @@ export const copy = {
     elapsed: (units: readonly string[]) => units.join(', '),
   },
   /**
+   * The notes the reader's teams have on the document, beside their own in the Research rail (PLAN's S40a), and the note that an
+   * address names. The web's own, since the app has one library, its reader's.
+   */
+  teamNotes: {
+    title: (team: string) => `Notes in ${team}`,
+    /** Over each note: who wrote it, with whoever changed it last if that was someone else. */
+    writtenAndChangedBy: (writer: string, name: string) => `${writer}, changed by ${name}`,
+    /** And for a note from before the server kept who wrote each. */
+    changedBy: (name: string) => `Changed by ${name}`,
+    writerUnknown: 'Writer not known',
+    showMore: 'Show More',
+    showLess: 'Show Less',
+    open: (team: string) => `Open in ${team}`,
+    /** The page stays, as for the header's switcher (`spaces.kept`), with what to press again to go all the same. */
+    kept: 'Something you started isn’t saved or finished, so this page is still open. Open the note again to leave without it.',
+    unread: (why: string) => `Your teams’ notes on this document could not be read. ${why}`,
+    /** At an address that names a note the document no longer has. */
+    notHere: 'The note this link leads to isn’t here. It may have been deleted.',
+  },
+  /**
    * The rail's Summary section: the Mac's summary block's label, its prompt's name and its history
    * control, and for a summary not the model's alone the headnote chips' words, the app's only words
    * for who wrote one. Writing, editing and deleting one's own are the web's own: the app writes no
