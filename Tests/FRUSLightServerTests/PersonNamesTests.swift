@@ -2,8 +2,9 @@
 // everyone in the People list it finds, and the people Person Analytics' two fields offer. Over the synthetic export with
 // people of the tests' own: a name found by a spelling a volume prints, its words in any order and without its accents,
 // with the spelling that has them; how many a cut list leaves out; what a request may ask; an index that has yet to gather
-// its people, which isn't one that finds no one; and none served. Then, over values, that the People list is filtered by
-// its own numbers once a job has numbered everyone again under it.
+// its people, which isn't one that finds no one; and none served. Then PLAN's gate for the row, over the fixture volumes: a
+// name typed without its accents, searched, saved, and found again once a volume is added. Last, over values, that the
+// People list is filtered by its own numbers once a job has numbered everyone again under it.
 
 @testable import FRUSCoreKit
 import FRUSLightTestSupport
@@ -23,7 +24,7 @@ import Testing
     /// Two people whose own names aren't as a volume prints them, one with an accent, and Gresham.
     static let zhou = Listed(number: 1, name: "Zhou Enlai", entries: [
         .init(volume: "frus1961-63v06", ref: "p_ZEL1", printed: "Chou En-lai", documents: ["d1", "d2"]),
-        .init(volume: "frus1894Nicaragua", ref: "p_ZEL2", printed: "Chow En Lai", documents: []),
+        .init(volume: "frus1894Nicaragua", ref: "p_ZEL2", printed: "Chow En Lai", documents: ["d1"]),
     ])
     static let boumediene = Listed(number: 2, name: "Boumédiene, Houari", entries: [
         .init(volume: "frus1961-63v06", ref: "p_BH1", printed: "Boumedienne, Col. Houari", documents: ["d1"]),
@@ -72,14 +73,48 @@ import Testing
             }
             // What tells one of them from another: the role, the years and the documents.
             let zhou = try #require(try decode(PersonMatches.self, try await owner.get(Self.asked(Self.routes[0], "Chou"))).people.first)
-            #expect(zhou.name == "Zhou Enlai" && zhou.role == nil && zhou.yearsAndDocuments == "2 documents")
+            #expect(zhou.name == "Zhou Enlai" && zhou.role == nil && zhou.yearsAndDocuments == "3 documents")
             let gresham = try #require(try decode(PersonMatches.self, try await owner.get(Self.asked(Self.routes[0], "Gresham"))).people.first)
             #expect(gresham.yearsAndDocuments == "1 document")
             let counted = try decode(PersonAnalyticsMatches.self, try await owner.get(Self.asked(Self.routes[2], "Chou")))
-            #expect(counted.people.map(\.mentions) == [2])
+            #expect(counted.people.map(\.mentions) == [3])
+            // Chosen, they narrow a search to every document that mentions them, in each volume, however it prints their name.
+            let search = SearchPersonTests.query(["keywords": [""], "personRollupId": [String(zhou.rollupId)], "personLabel": [zhou.name]])
+            #expect(Set(try await SearchPersonTests.found(owner, search)) == ["frus1961-63v06/d1", "frus1961-63v06/d2", "frus1894Nicaragua/d1"])
             // The filter's numbers are the list's.
             let list = try decode(PeopleList.self, try await owner.get("/api/v1/people"))
             #expect(try decode(PeopleFilter.self, try await owner.get(Self.asked(Self.routes[1], "Chou"))).version == list.version)
+        }
+    }
+
+    /// PLAN's gate for S42a, on a Standalone server over a fixture volume: a name typed without its accents finds the person,
+    /// the search narrowed to them finds as many documents as their row says, and the search, once saved, still finds the
+    /// same ones after another volume is added, which gives them another number.
+    @Test(.timeLimit(.minutes(5))) func aNameTypedWithoutItsAccentsIsSearchedSavedAndFoundAgain() async throws {
+        let server = try await CorrectionRouteTests.Standalone(volumes: [SearchPersonTests.volume]).indexed()
+        defer { withExtendedLifetime(server) {} }
+        try await server.app.test(.router) { client in
+            let owner = Browser(client: client)
+            func chosen() async throws -> PersonMatches.Person {
+                let matches = try decode(PersonMatches.self, try await owner.get(Self.asked(Self.routes[0], "houari boumediene")))
+                #expect(matches.total == 1)
+                return try #require(matches.people.first)
+            }
+            let person = try await chosen()
+            #expect(person.name == "Boumédiene, Houari" && person.printedSpelling == nil)
+            let link = SearchPersonTests.query(["keywords": [""], "personRollupId": [String(person.rollupId)], "personLabel": [person.name]])
+            let found = try await SearchPersonTests.found(owner, link)
+            #expect(!found.isEmpty && person.yearsAndDocuments.hasSuffix("\(found.count) documents"), "\(person.yearsAndDocuments), \(found.count)")
+            let saved = try await SearchSetTests.saved(owner, "Boumédiene", link)
+
+            try RepositoryFiles.mountTEI([SearchPersonTests.added], at: server.users.server.files.volumesDirectory)
+            _ = try await server.indexer.index(.asked([SearchPersonTests.added]), requestedBy: nil)
+            await server.users.jobs.waitUntilIdle()
+            let now = try await chosen()
+            #expect(now.name == person.name && now.rollupId != person.rollupId, "the volume added numbers them again")
+            let recalled = try decode(SavedSearch.self, try await owner.get("/api/v1/me/saved-searches/\(saved.id)")).search
+            #expect(recalled["personRollupId"] == [String(now.rollupId)])
+            #expect(Set(try await SearchPersonTests.found(owner, SearchPersonTests.query(recalled))) == Set(found))
         }
     }
 
