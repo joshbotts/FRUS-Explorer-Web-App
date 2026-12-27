@@ -4167,8 +4167,8 @@ export const copy = {
     actions: 'Actions',
     /** The reader's own row. */
     you: (name: string) => `${name}, you`,
-    /** Someone who can't sign in until an admin enables their account. */
-    disabled: (name: string) => `${name}, account disabled`,
+    /** Someone who can't sign in until an admin enables their account, or gives it a password. */
+    cannotSignIn: (name: string) => `${name}, can’t sign in`,
     /** A role as a sentence names it. */
     asRole: { viewer: 'a viewer', editor: 'an editor', manager: 'a manager' },
     roleSet: (name: string, role: string) => `${name} is now ${role}.`,
@@ -4193,7 +4193,7 @@ export const copy = {
     leaveConfirm: 'Leave',
     /** In place of another role and a way out, whose absence would puzzle the one who runs the team; `others`, where it has more managers, who can't sign in. */
     onlyManager: (others: boolean) =>
-      `You’re the team’s only manager${others ? ' whose account isn’t disabled' : ''}, and a team always has one. To leave, or to give yourself another role, make someone else a manager first.`,
+      `You’re the team’s only manager${others ? ' who can sign in' : ''}, and a team always has one. To leave, or to give yourself another role, make someone else a manager first.`,
     /** To what else a manager does, in Settings ▸ Data. */
     data: 'To export, import, or erase the team’s research, open',
     toData: 'Settings ▸ Data',
@@ -5102,7 +5102,7 @@ export const copy = {
       manageSave: 'Add Manager',
       managed: (name: string, team: string) => `${name} is now a manager of ${team}.`,
       managesAlready: (name: string, team: string) => `${name} is already a manager of ${team}.`,
-      /** Under a team whose managers' accounts are all disabled, as each says beside its name. */
+      /** Under a team none of whose managers can sign in, as each says beside its name. */
       noManager: 'None of this team’s managers can sign in, so no one can run it. Add another manager.',
       delete: 'Delete…',
       deleteA11y: (name: string) => `Delete ${name}`,

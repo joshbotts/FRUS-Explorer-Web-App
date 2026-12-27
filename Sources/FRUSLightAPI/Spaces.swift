@@ -7,10 +7,10 @@
 // public route that reads its reader's own words takes the space from the header `X-FRUS-Space` (`SearchUsers`), and
 // without it reads the person's own. The role a route needs is the census's (`SpaceCensus`), which the guard reads for
 // the route the router matched, so that a route the census doesn't name answers nothing. Someone outside a team is
-// answered as for a team that doesn't exist. The role is read from the store at each request, one statement, and for a
-// change with a body once more when all of it is there, so a member removed or a team deleted is refused at their next
-// request, however long its sender takes over it, and a request a deletion overtakes is answered as for a team that
-// doesn't exist.
+// answered as for a team that doesn't exist. The role is read from the store at each request, one statement, and for one
+// with a body once more when all of it is there, before a change is made or a public route's answer goes, so a member
+// removed or a team deleted is refused at their next request, however long its sender takes over it, and a request a
+// deletion overtakes is answered as for a team that doesn't exist.
 //   GET    /api/v1/me/spaces                             the teams the person is a member of, with their role in each
 //   GET    /api/v1/spaces/{spaceId}                      the team: its name, the asker's role and its members
 //   POST   /api/v1/spaces/{spaceId}/members              {"member", "role", "held"?}: a manager adds a member, or gives one a role
@@ -201,7 +201,11 @@ struct SpaceHeaderGuard: RouterMiddleware {
         let person = try await services.resolver.user(for: request, context: context)
         context.user = person
         context.access = try await SpaceGuard.team(named, for: person, store: services.store)
-        return try await next(request, context)
+        let answer = try await next(request, context)
+        // A route here reads its body itself, which its sender may take any time over: so whoever was taken out of the team
+        // meanwhile is given nothing it read (PLAN's S39c).
+        if UserDataGuard.hasBody(request) { _ = try await SpaceGuard.team(named, for: person, store: services.store) }
+        return answer
     }
 }
 
@@ -285,7 +289,7 @@ enum SpaceRoutes {
         team.get { request, context -> EditedResponse<SpaceDetail> in
             try FormQuery(request.uri.query).refuseUnknown([])
             let access = try context.requireAccess()
-            return EditedResponse(headers: [.cacheControl: "no-store"], response: try await detail(access, store: store))
+            return EditedResponse(headers: [.cacheControl: "no-store"], response: try await detail(access, services))
         }
         // A manager adds a member, or gives one another role. With accounts the member is an account the server holds;
         // behind a proxy, any name the proxy may send, whom the server makes a user then if it holds none, as their first
@@ -299,7 +303,7 @@ enum SpaceRoutes {
             guard let role = TeamRole(rawValue: body.role) else {
                 throw APIProblem(.badRequest, code: "INVALID_FIELD", detail: "role: viewer, editor or manager.")
             }
-            let asked = MemberChange(by: access.person.id, shown: try body.held.map(shown))
+            let asked = MemberChange(auth: services.auth, by: access.person.id, shown: try body.held.map(shown))
             let name: String
             switch AccountNames.checked(body.member) {
             case .success(let checked) where !SpaceIDs.isSpace(checked): name = checked
@@ -312,10 +316,10 @@ enum SpaceRoutes {
                     try store.setMember(name, role: role, in: space, makingPerson: making, at: time, asked: asked)
                 }
             } catch let error as TeamStoreError {
-                throw await problem(error, access, store: store)
+                throw await problem(error, access, services)
             }
             context.logger.info("\(access.person.id) made \(name) \(role == .editor ? "an" : "a") \(role.rawValue) of the team \(space)")
-            return EditedResponse(headers: [.cacheControl: "no-store"], response: try await detail(access, store: store))
+            return EditedResponse(headers: [.cacheControl: "no-store"], response: try await detail(access, services))
         }
         // A manager takes a member out of the team, or a member leaves it (PLAN's S39c), with what they keep in it for
         // themselves; what they added stays the team's. They are refused from their next request, and a send of theirs from
@@ -360,9 +364,9 @@ enum SpaceRoutes {
                                _ context: APIRequestContext) async throws -> Response {
         let (store, space, by) = (services.store, access.space.id, access.person.id)
         do {
-            try await Blocking.run { try store.removeMember(member, from: space, by: by) }
+            try await Blocking.run { try store.removeMember(member, from: space, by: by, auth: services.auth) }
         } catch let error as TeamStoreError {
-            throw await problem(error, access, store: store)
+            throw await problem(error, access, services)
         }
         await ZoteroRoutes.stopSends(of: PersonID(id: member), from: space, by: by, in: services.jobs)
         context.logger.info("\(by) \(member == by ? "left" : "took \(member) out of") the team \(space)")
@@ -380,18 +384,18 @@ enum SpaceRoutes {
 
     /// The store's refusal of a change to `access`'s team, naming its members by the names they show, and anyone else as
     /// the request did.
-    private static func problem(_ error: TeamStoreError, _ access: SpaceAccess, store: any UserDataStore) async -> APIProblem {
-        let space = access.space.id
+    private static func problem(_ error: TeamStoreError, _ access: SpaceAccess, _ services: UserDataServices) async -> APIProblem {
+        let (store, space) = (services.store, access.space.id)
         func named(_ who: String) async -> String {
             ((try? await Blocking.run { try store.user(who)?.displayName }) ?? nil) ?? who
         }
         switch error {
         case .lastManager(let who) where who == access.person.id:
             return APIProblem(.conflict, code: "LAST_MANAGER",
-                              detail: "You are the team's last manager\(await othersDisabled(space, store)), and a team always has one: make someone else a manager first.")
+                              detail: "You are the team's last manager\(await othersCannotSignIn(space, services)), and a team always has one: make someone else a manager first.")
         case .lastManager(let who):
             return APIProblem(.conflict, code: "LAST_MANAGER",
-                              detail: "\(await named(who)) is the team's last manager\(await othersDisabled(space, store)), and a team always has one.")
+                              detail: "\(await named(who)) is the team's last manager\(await othersCannotSignIn(space, services)), and a team always has one.")
         case .notAMember(let who, _):
             return notAMember(who)
         case .memberChanged(let who, let role?):
@@ -415,18 +419,19 @@ enum SpaceRoutes {
         APIProblem(.notFound, code: "MEMBER_NOT_FOUND", detail: "\(who) is not a member of this team.")
     }
 
-    /// Words for the last manager of a team another manages whose account is disabled, since the page shows both.
-    private static func othersDisabled(_ space: String, _ store: any UserDataStore) async -> String {
+    /// Words for the last manager of a team another manages who can't sign in, since the page shows both.
+    private static func othersCannotSignIn(_ space: String, _ services: UserDataServices) async -> String {
+        let store = services.store
         let team = (try? await Blocking.run { try store.team(space) }) ?? nil
-        return team?.members.contains { $0.role == .manager && $0.isDisabled } == true ? " whose account is not disabled" : ""
+        return team?.members.contains { $0.role == .manager && !$0.canSignIn(by: services.auth) } == true ? " who can sign in" : ""
     }
 
-    static func detail(_ access: SpaceAccess, store: any UserDataStore) async throws -> SpaceDetail {
-        let space = access.space.id
+    static func detail(_ access: SpaceAccess, _ services: UserDataServices) async throws -> SpaceDetail {
+        let (store, space) = (services.store, access.space.id)
         guard let team = try await Blocking.run({ try store.team(space) }) else { throw SpaceGuard.notFound(space) }
         let role = team.members.first { $0.id == access.person.id }?.role ?? access.role
         return SpaceDetail(id: team.id, name: team.name, kind: UserKind.team.rawValue, role: role.rawValue,
-                           members: team.members.map(AdminTeamMember.init))
+                           members: team.members.map { AdminTeamMember($0, auth: services.auth) })
     }
 }
 

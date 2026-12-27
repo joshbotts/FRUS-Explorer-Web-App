@@ -2,11 +2,11 @@
 // they are in, and a member reads the team; a manager makes a person a member and gives a member a role, a team always
 // keeping a manager, and behind a proxy someone not yet signed in is made as their first request would make them; a
 // manager takes a member out, or a member leaves, what they added staying the team's and their sends of it stopping
-// (S39c), and changes nothing after with a request they had open; a change made from a list of the members that has gone
-// out of date is refused; a record made in a team's space is addressed there; each member works in a project of their own choosing; a
-// manager erases the team's records once what it holds is confirmed; none of them is erased, nor a team deleted, while a
-// send to Zotero from its space or an import into it waits; and a member removed, a team deleted, or a request either
-// overtakes is answered as for a team that doesn't exist.
+// (S39c), and changes and reads nothing after with a request they had open; a change made from a list of the members
+// that has gone out of date is refused; a record made in a team's space is addressed there; each member works in a
+// project of their own choosing; a manager erases the team's records once what it holds is confirmed; none of them is
+// erased, nor a team deleted, while a send to Zotero from its space or an import into it waits; and a member removed, a
+// team deleted, or a request either overtakes is answered as for a team that doesn't exist.
 
 import FRUSCoreKit
 import FRUSLightCore
@@ -117,6 +117,14 @@ import Testing
             #expect(tag.status == .created && tag.headers[.location]?.hasPrefix("/api/v1/spaces/\(team)/tags/") == true)
             let named = try await maren.send(.post, "/api/v1/spaces/\(team)/members", #"{"member": "\#(team)", "role": "viewer"}"#)
             #expect(named.status == .badRequest && problemCode(named) == "INVALID_FIELD", "a team is no one")
+
+            // Whoever the proxy names signs in, with no password here, and so runs the team in Maren's place (S39c).
+            let raised = try await maren.send(.post, "/api/v1/spaces/\(team)/members", #"{"member": "eli", "role": "manager"}"#)
+            #expect(try decode(SpaceDetail.self, raised).members.map(\.cannotSignIn) == [nil, nil])
+            // With a body of no length, as a browser sends one it has nothing for; this client sends none as one of unknown length.
+            let left = try await maren.send(.post, "/api/v1/spaces/\(team)/leave", "")
+            #expect(left.status == .noContent, "\(String(buffer: left.body))")
+            #expect(try fixture.store.team(team)?.members.map { "\($0.id) \($0.role.rawValue)" } == ["eli manager"])
         }
     }
 
@@ -210,22 +218,25 @@ import Testing
         }
     }
 
-    /// A team's last manager whose account isn't disabled is told so where the page shows another beside them, whom it
-    /// marks as disabled.
-    @Test func theLastManagerIsToldOfOneWhoseAccountIsDisabled() async throws {
+    /// A team's last manager who can sign in is told so where the page shows others beside them, whom it marks: one whose
+    /// account is disabled, and one with no password, as the store's own user begins.
+    @Test func theLastManagerIsToldOfOthersWhoCannotSignIn() async throws {
         let fixture = try await CastFixture(.sqlite)
         defer { withExtendedLifetime(fixture) {} }
-        let (cuba, root) = (fixture.cuba, "/api/v1/spaces/\(fixture.cuba)")
-        try fixture.store.setMember("otis", role: .manager, in: cuba, makingPerson: false, at: CastFixture.now)
+        let root = "/api/v1/spaces/\(fixture.cuba)"
         try fixture.store.setDisabled(true, of: "otis", at: CastFixture.now)
         try await fixture.app.test(.router) { client in
-            let team = try decode(SpaceDetail.self, try await fixture.ask(client, "vida", .get, root))
-            #expect(team.members.filter { $0.disabled != nil }.map { "\($0.id) \($0.disabled!)" } == ["otis true"])
-            let left = try await fixture.ask(client, "maren", .post, "\(root)/leave")
-            #expect(left.status == .conflict && problemCode(left) == "LAST_MANAGER")
-            #expect(try decode(APIProblem.Body.self, left).detail
-                == "You are the team's last manager whose account is not disabled, and a team always has one: make someone else a manager first.")
-            #expect(try await fixture.ask(client, "maren", .delete, "\(root)/members/otis").status == .noContent)
+            for other in ["otis", "owner"] {
+                let made = try await fixture.ask(client, "maren", .post, "\(root)/members", #"{"member": "\#(other)", "role": "manager"}"#)
+                #expect(made.status == .ok, "\(String(buffer: made.body))")
+                let team = try decode(SpaceDetail.self, try await fixture.ask(client, "vida", .get, root))
+                #expect(team.members.filter { $0.cannotSignIn != nil }.map { "\($0.id) \($0.cannotSignIn!)" } == ["\(other) true"])
+                let left = try await fixture.ask(client, "maren", .post, "\(root)/leave")
+                #expect(left.status == .conflict && problemCode(left) == "LAST_MANAGER")
+                #expect(try decode(APIProblem.Body.self, left).detail
+                    == "You are the team's last manager who can sign in, and a team always has one: make someone else a manager first.")
+                #expect(try await fixture.ask(client, "maren", .delete, "\(root)/members/\(other)").status == .noContent)
+            }
         }
     }
 
@@ -302,6 +313,33 @@ import Testing
         }
         #expect(ran.value == 0, "neither reached its route")
         #expect(try await answer("nell", "/import", "{}") {}.status == .created && ran.value == 1, "and a member's does, its body read whole")
+    }
+
+    /// A public route that reads its reader's own words reads its request's body itself, once the guard has found them a
+    /// member: so someone taken out of the team as they hold a posted search open is answered as for a team that doesn't
+    /// exist, and given nothing of what it found; and a member is given it.
+    @Test func aSearchOpenAsItsSenderIsTakenOutGivesThemNothing() async throws {
+        let fixture = try await CastFixture(.sqlite)
+        defer { withExtendedLifetime(fixture) {} }
+        let (store, cuba) = (fixture.store, fixture.cuba)
+        let ran = Runs()
+        func search(_ person: String, _ meanwhile: @escaping @Sendable () throws -> Void) async throws -> TestResponse {
+            let router = Router(context: APIRequestContext.self)
+            router.add(middleware: ProblemMiddleware(logger: Logger(label: "test")))
+            router.add(middleware: Meanwhile(inTheBody: true, meanwhile: meanwhile))
+            router.add(middleware: SpaceHeaderGuard(services: fixture.services))
+            router.post("/api/v1/search") { request, context -> String in
+                _ = try await request.body.collect(upTo: 1_024)
+                ran.add()
+                return "found in \(context.access?.space.id ?? "their own")"
+            }
+            return try await Application(router: router).test(.router) { try await fixture.ask($0, person, .post, "/api/v1/search", "{}", space: cuba) }
+        }
+        let gone = try await search("vida") { try store.removeMember("vida", from: cuba) }
+        #expect(gone.status == .notFound && problemCode(gone) == "SPACE_NOT_FOUND", "\(String(buffer: gone.body))")
+        #expect(ran.value == 1, "it had read the team's words")
+        let member = try await search("eli") {}
+        #expect(member.status == .ok && String(buffer: member.body) == "found in \(cuba)", "\(String(buffer: member.body))")
     }
 
     /// A send to Zotero whose documents were still being gathered as its sender was taken out of the team is queued once the

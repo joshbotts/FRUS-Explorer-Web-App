@@ -48,7 +48,7 @@ async function play(seed: number, stayed: { count: number }): Promise<string | n
   let counts = 0;
   let busySinceRefusal = false;
   let dialog: HTMLElement | null = null;
-  const held = () => dialog !== null || fields.some(({ state }) => state.refused || (state.saysUnsent && state.unsent));
+  const held = () => dialog !== null || fields.some(({ state }) => state.refused || state.unsent);
 
   const unanswered: { what: string; answer: (taken: boolean) => void }[] = [];
   let lastAnswer = 0;
@@ -80,18 +80,18 @@ async function play(seed: number, stayed: { count: number }): Promise<string | n
     return () => counted(sent, said).then(taken, refused);
   }
 
-  /** A field that says it holds words not yet sent, as Project Home's question, or only those refused, as a visit's name. */
-  function field(saysUnsent: boolean) {
-    const state = { saysUnsent, unsent: false, refused: false, typed: 0 };
+  /** A field that saves what is typed in it, and says that it holds words no change on its way takes. */
+  function field() {
+    const state = { unsent: false, refused: false, typed: 0 };
     const send = () => {
       if (!state.unsent) return;
       state.unsent = false;
       void make('words', { onRefusal: () => void (state.refused = !state.unsent) })();
     };
-    renderHook(() => useSentOnLeaving(send, () => state.refused || (state.saysUnsent && state.unsent)));
+    renderHook(() => useSentOnLeaving(send, () => state.refused || state.unsent));
     return { state, send };
   }
-  const fields = [field(true), field(false)];
+  const fields = [field(), field()];
   const putBack = () => fields.forEach(({ state }) => Object.assign(state, { unsent: false, refused: false }));
   const close = () => {
     dialog?.remove();

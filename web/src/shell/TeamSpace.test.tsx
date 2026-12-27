@@ -18,7 +18,7 @@ import { copy } from '../copy';
 import { summaryLabel } from '../research/SummarySection';
 import { checklistStore } from '../search/checklist';
 import { heldList, holdList } from '../search/heldLists';
-import { hearing } from '../test/access';
+import { hearing, said } from '../test/access';
 import { gate } from '../test/held';
 import { exportContents, me, renderWithClient } from '../test/notes';
 import { preferences } from '../test/research';
@@ -26,6 +26,7 @@ import { coverage, ProblemAnswer, ready, renderAt, stubServer } from '../test/re
 import { announce } from './announce';
 import { browser } from './leaving';
 import { useEditorClient, useManagerClient, useRole } from './role';
+import { wordsLeft } from './unsaved';
 
 const cuba = vi.hoisted(() => {
   const id = 'team-6f1d2c3b-4a59-4687-9a0b-1c2d3e4f5061';
@@ -73,6 +74,8 @@ const asked = (fetch: ReturnType<typeof stubServer>) =>
     space: new Headers(init?.headers).get('X-FRUS-Space'),
     body: typeof init?.body === 'string' ? (JSON.parse(init.body) as unknown) : undefined,
   }));
+/** Has the browser's clipboard take a text as `writeText` does. */
+const clipboard = (writeText: (text: string) => Promise<void>) => vi.stubGlobal('navigator', Object.assign(Object.create(window.navigator) as Navigator, { clipboard: { writeText } }));
 const settle = (time = 50) => act(() => new Promise<void>((done) => setTimeout(done, time)));
 /** The window is come back to `after` milliseconds from now, when what was read more than a minute before is read again. */
 const cameBack = (after = 61_000) => {
@@ -192,7 +195,6 @@ describe('a team lost while its page is open', () => {
   const title = copy.spaces.goneTitle('Cuba Desk');
   /** The words the page keeps, by the name each is under. */
   const kept = () => within(screen.getByRole('main')).queryAllByRole<HTMLTextAreaElement>('textbox').map((field) => [field.labels![0]!.textContent, field.value, field.readOnly]);
-  const clipboard = (writeText: (text: string) => Promise<void>) => vi.stubGlobal('navigator', Object.assign(Object.create(window.navigator) as Navigator, { clipboard: { writeText } }));
   /** Whether the browser asks before the page goes. */
   const asksFirst = () => !window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
 
@@ -261,6 +263,10 @@ describe('a team lost while its page is open', () => {
     text.setSelectionRange(0, 3);
     fireEvent.copy(text);
     expect(asksFirst()).toBe(true);
+    // A page brought back that isn't its reader's is loaded anew before it is drawn, and asks whoever is there nothing.
+    document.documentElement.classList.add('undrawn');
+    expect(asksFirst()).toBe(false);
+    document.documentElement.classList.remove('undrawn');
     text.select();
     fireEvent.copy(text);
     expect(asksFirst()).toBe(false);
@@ -335,17 +341,34 @@ describe('a team lost while its page is open', () => {
     expect(document.querySelector('.announcer')!.textContent).toBe('');
   });
 
-  it('has the focus at its heading where a header’s link had it, which goes with the team', async () => {
+  it('says its heading to one whose focus is on what stays in the header', async () => {
+    let lost = false;
+    stubServer({ ...answers, '/api/v1/me/spaces': () => ({ spaces: lost ? [] : [desk] }) });
+    renderAt('/settings/tags', { askSession: true });
+    await screen.findByRole('button', { name: /^Missiles/ });
+    const button = screen.getByRole('button', { name: copy.app.signOut });
+    button.focus();
+    const heard = hearing();
+    lost = true;
+    cameBack();
+    await waitFor(() => expect(heard).toEqual([title]));
+    expect(document.activeElement).toBe(button);
+  });
+
+  it('has the focus at its heading where a header’s link had it, which goes with the team, and keeps nothing on the page that was said of it', async () => {
     let lost = false;
     stubServer({ ...answers, '/api/v1/me/spaces': () => ({ spaces: lost ? [] : [desk] }) });
     renderAt('/settings/tags', { askSession: true });
     await screen.findByRole('button', { name: /^Missiles/ });
     const link = within(screen.getByRole('navigation', { name: copy.app.navigation })).getByRole('link', { name: copy.app.research });
     link.focus();
+    act(() => announce('Moved Missiles to the top.'));
+    await waitFor(() => expect(said()).toBe('Moved Missiles to the top.'));
     lost = true;
     cameBack();
     const heading = await screen.findByRole('heading', { level: 1, name: title });
     await waitFor(() => expect(document.activeElement).toBe(heading));
+    expect(said()).toBe('');
   });
 
   it('asks before a sign-out takes the words with it, until they are copied', async () => {
@@ -610,6 +633,44 @@ describe('a team lost while its page is open', () => {
   });
 });
 
+describe('words still to be saved', () => {
+  it('are never offered to whoever signs in next', async () => {
+    let session = { auth: 'local', signedIn: true };
+    let [who, role] = [eli, 'editor'];
+    stubServer({
+      ...answers,
+      '/api/v1/auth/session': () => session,
+      '/api/v1/me': () => who,
+      '/api/v1/me/spaces': () => ({ spaces: [{ ...desk, role }] }),
+      [`PATCH ${space}/projects/${projectId}`]: new ProblemAnswer(503, 'USER_STORE_BUSY', 'The server is busy.'),
+      'POST /api/v1/auth/sign-out': () => {
+        session = { auth: 'local', signedIn: false };
+        return null;
+      },
+      'POST /api/v1/auth/sign-in': () => {
+        who = { ...eli, userId: 'nell', displayName: 'Nell' };
+        session = { auth: 'local', signedIn: true };
+        return who;
+      },
+    });
+    const { router } = renderAt(`/projects/${projectId}`, { askSession: true });
+    fireEvent.change(await screen.findByRole('textbox', { name: 'Research question' }), { target: { value: 'Who proposed it, and when?' } });
+    await act(() => router.navigate({ to: '/settings/tags' }));
+    await settle();
+    expect(wordsLeft()).toEqual(['Who proposed it, and when?']);
+    fireEvent.click(screen.getByRole('button', { name: copy.app.signOut }));
+    fireEvent.change(await screen.findByLabelText(copy.signIn.name), { target: { value: 'nell' } });
+    fireEvent.change(screen.getByLabelText(copy.signIn.password), { target: { value: 'a made-up password' } });
+    fireEvent.click(screen.getByRole('button', { name: copy.signIn.submit }));
+    await screen.findByRole('button', { name: /^Missiles/ });
+    role = 'viewer';
+    cameBack();
+    expect(await screen.findByText(copy.spaces.roleNow.viewer('Cuba Desk'))).toBeTruthy();
+    expect(screen.queryByText(copy.spaces.roleWords)).toBeNull();
+    expect(wordsLeft()).toEqual([]);
+  });
+});
+
 describe('a role changed while a page is open', () => {
   /** The server's refusal of a change that needs an editor, from someone made a viewer since. */
   const needsEditor = new ProblemAnswer(403, 'ROLE_REQUIRED', 'You are a viewer in this team, and this needs an editor.', { teamRole: { held: 'viewer', needed: 'editor' } });
@@ -720,6 +781,64 @@ describe('a role changed while a page is open', () => {
     expect(asked(fetch).filter(({ method }) => method === 'PATCH')).toHaveLength(1);
   });
 
+  /** An editor's two texts, each of a field that has gone, refused together because they are a viewer now; and what is offered of them. */
+  async function twoTexts() {
+    const now = { role: 'editor', lost: false };
+    const { opened, open } = gate();
+    const refused = () => opened.then(() => needsEditor);
+    stubServer({
+      ...answers,
+      '/api/v1/me/spaces': () => ({ spaces: now.lost ? [] : [{ ...desk, role: now.role }] }),
+      '/api/v1/volumes': { total: 0, items: [] },
+      [`${space}/volume-scopes/${blockade}`]: { id: blockade, name: 'Kennedy', volumeIds: [] },
+      [`PATCH ${space}/projects/${projectId}`]: refused,
+      [`PATCH ${space}/volume-scopes/${blockade}`]: refused,
+    });
+    const { router } = renderAt(`/projects/${projectId}`, { askSession: true });
+    fireEvent.change(await screen.findByRole('textbox', { name: 'Research question' }), { target: { value: 'Who proposed it, and when?' } });
+    await act(() => router.navigate({ to: '/browse/scopes/$scopeId/edit', params: { scopeId: blockade } }));
+    fireEvent.change(await screen.findByRole('textbox', { name: copy.scopes.nameHeader }), { target: { value: 'Kennedy, 1961' } });
+    await act(() => router.navigate({ to: '/settings/tags' }));
+    now.role = 'viewer';
+    await act(async () => open());
+    await screen.findByText(copy.spaces.roleNow.viewer('Cuba Desk'));
+    const offered = () => screen.queryAllByRole<HTMLTextAreaElement>('textbox').filter((field) => field.readOnly).map(({ value }) => value);
+    expect(offered()).toEqual(['Who proposed it, and when?', 'Kennedy, 1961']);
+    return { now, router, offered };
+  }
+
+  it('offers those words again where the role changes once more, or the team is theirs no longer, but none that are copied', async () => {
+    clipboard(async () => {});
+    const { now, offered } = await twoTexts();
+    fireEvent.click(screen.getByRole('button', { name: 'Copy: Text 1 of 2' }));
+    expect(await screen.findByText('Copied')).toBeTruthy();
+    now.role = 'editor';
+    cameBack();
+    expect(await screen.findByText(copy.spaces.roleNow.editor('Cuba Desk'))).toBeTruthy();
+    expect(offered()).toEqual(['Kennedy, 1961']);
+    expect(screen.getByText(copy.spaces.roleWords)).toBeTruthy();
+    // For which the browser asks before the page goes, though what stood first has been copied.
+    expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBe(false);
+    now.lost = true;
+    cameBack(200_000);
+    expect(await screen.findByRole('heading', { level: 1, name: copy.spaces.goneTitle('Cuba Desk') })).toBeTruthy();
+    expect(offered()).toEqual(['Kennedy, 1961']);
+  });
+
+  it('offers them no more once the reader has gone on to another page', async () => {
+    const { now, router, offered } = await twoTexts();
+    await act(() => router.navigate({ to: '/settings/projects' }));
+    expect(offered()).toEqual([]);
+    now.role = 'editor';
+    cameBack();
+    expect(await screen.findByText(copy.spaces.roleNow.editor('Cuba Desk'))).toBeTruthy();
+    expect(offered()).toEqual([]);
+    now.lost = true;
+    cameBack(200_000);
+    expect(await screen.findByRole('heading', { level: 1, name: copy.spaces.goneTitle('Cuba Desk') })).toBeTruthy();
+    expect(offered()).toEqual([]);
+  });
+
   const planId = 'F0000000-0000-4000-8000-000000000000';
   const plan = {
     id: planId,
@@ -776,6 +895,35 @@ describe('a role changed while a page is open', () => {
     expect(screen.queryByRole('textbox', { name: label })).toBeNull();
   });
 
+  it('lets the packet’s sheet close where it is the role that refuses its topic, whose words the page then offers', async () => {
+    let role = 'editor';
+    const visit = `${space}/visits/${planId}`;
+    const documents = [{ key: 'frus1961-63v06/d10', volumeId: 'frus1961-63v06', documentId: 'd10', label: 'Document 10', includeSource: true, includeExternalRefs: false }];
+    let refusal = new ProblemAnswer(503, 'USER_STORE_BUSY', 'The server is busy.');
+    stubServer({
+      ...answers,
+      '/api/v1/me/spaces': () => ({ spaces: [{ ...desk, role }] }),
+      '/api/v1/pdf': { available: false },
+      [visit]: { ...plan, name: 'Berlin', displayName: 'Berlin', inquiryText: 'What did Khrushchev want?', documents, documentCount: 1, indexedDocumentCount: 1 },
+      [`${visit}/packet`]: { text: 'The packet', day: '2026-12-27', repository: null, repositories: [], drafts: [], topic: '', topicPlaceholder: '', researchQuestion: null, title: 'Berlin', fileName: 'b.pdf', textFileName: 'b.txt', deliverables: plan.deliverables },
+      [`PATCH ${visit}`]: () => refusal,
+    });
+    renderAt(`/visits/${planId}`, { askSession: true });
+    await userEvent.click(await screen.findByRole('button', { name: copy.visits.exportPacket }));
+    const sheet = await screen.findByRole('dialog', { name: copy.visits.packetTitle });
+    const topic = await within(sheet).findByRole('textbox', { name: copy.visits.packetTopicHeader });
+    await userEvent.type(topic, ' And when?');
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Done' }));
+    // For any other reason the sheet stays, with the words in their field.
+    expect(await within(sheet).findByText('The server is busy.')).toBeTruthy();
+    expect(screen.queryByRole('dialog')).toBe(sheet);
+    [role, refusal] = ['viewer', needsEditor];
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Done' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(await screen.findByText(copy.spaces.roleNow.viewer('Cuba Desk'))).toBeTruthy();
+    expect(screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Your text' }).value).toBe('What did Khrushchev want? And when?');
+  });
+
   it('waits for the answer to a change', async () => {
     let role = 'editor';
     const { opened, open } = gate();
@@ -817,6 +965,25 @@ describe('a role changed while a page is open', () => {
     fireEvent.blur(field);
     expect(await screen.findByText(copy.spaces.roleNow.viewer('Cuba Desk'))).toBeTruthy();
     expect(screen.queryByRole('textbox', { name: copy.scopes.nameHeader })).toBeNull();
+  });
+
+  it('waits for a name typed in a form of the page, until it is cleared', async () => {
+    let role = 'manager';
+    const members = () => [
+      { id: 'eli', displayName: 'Eli', role },
+      { id: 'maren', displayName: 'Maren', role: 'manager' },
+    ];
+    stubServer({ ...answers, '/api/v1/me/spaces': () => ({ spaces: [{ ...desk, role }] }), [space]: () => ({ ...desk, role, members: members() }) });
+    renderAt('/settings/members', { askSession: true });
+    const name = await screen.findByRole<HTMLInputElement>('textbox', { name: 'Name' });
+    await userEvent.type(name, 'vida');
+    role = 'viewer';
+    cameBack();
+    await knows();
+    expect([name.isConnected, name.value]).toEqual([true, 'vida']);
+    await userEvent.clear(name);
+    expect(await screen.findByText(copy.spaces.roleNow.viewer('Cuba Desk'))).toBeTruthy();
+    expect(name.isConnected).toBe(false);
   });
 
   it('waits for a dialog that nothing has been typed in', async () => {

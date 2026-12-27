@@ -56,7 +56,7 @@ export function wordsLeft(): string[] {
   return [...new Set(untaken.values())].filter((words) => words.trim() !== '');
 }
 
-/** Has none held: they have been handed to the reader, or whoever reads next isn't who typed them. */
+/** Has none held, as at a sign-out: whoever reads next isn't who typed them. */
 export function forgetWords(): void {
   untaken.clear();
 }

@@ -373,7 +373,8 @@ import Testing
         defer { withExtendedLifetime(test) {} }
         let team = try store.makeTeam(named: "Cuba Desk", manager: "erin", makingManager: false, at: Self.created).id
         func set(_ person: String, _ role: TeamRole, by asker: String? = nil, shown: MemberChange.Shown? = nil, makingPerson: Bool = false) throws {
-            try store.setMember(person, role: role, in: team, makingPerson: makingPerson, at: Self.later, asked: MemberChange(by: asker, shown: shown))
+            try store.setMember(person, role: role, in: team, makingPerson: makingPerson, at: Self.later,
+                                asked: MemberChange(auth: .local, by: asker, shown: shown))
         }
         func held() throws -> [String] { try #require(try store.team(team)).members.map { "\($0.id) \($0.role.rawValue)" } }
         try set("frank", .manager, by: "erin", shown: .outside)
@@ -381,11 +382,11 @@ import Testing
 
         // Erin, an editor now, and then no member, asks as a manager still.
         for (role, members) in [(TeamRole?.some(.editor), ["erin editor", "frank manager"]), (nil, ["frank manager"])] {
-            if let role { try set("erin", role, by: "frank") } else { try store.removeMember("erin", from: team, by: "frank") }
+            if let role { try set("erin", role, by: "frank") } else { try store.removeMember("erin", from: team, by: "frank", auth: .local) }
             #expect(throws: TeamStoreError.notAManager("erin")) { try set("erin", .manager, by: "erin") }
             #expect(throws: TeamStoreError.notAManager("erin")) { try set("owner", .viewer, by: "erin") }
             #expect(throws: TeamStoreError.notAManager("erin")) { try set("grace", .viewer, by: "erin", makingPerson: true) }
-            #expect(throws: TeamStoreError.notAManager("erin")) { try store.removeMember("frank", from: team, by: "erin") }
+            #expect(throws: TeamStoreError.notAManager("erin")) { try store.removeMember("frank", from: team, by: "erin", auth: .local) }
             #expect(try held() == members)
         }
         #expect(try store.user("grace") == nil, "and no one is made")
@@ -401,29 +402,44 @@ import Testing
         #expect(try held() == ["erin editor", "frank manager"] && store.user("grace") == nil)
         try set("erin", .viewer, by: "frank", shown: .member(.editor))
         #expect(try held() == ["erin viewer", "frank manager"])
-        try store.removeMember("erin", from: team, by: "erin")
+        try store.removeMember("erin", from: team, by: "erin", auth: .local)
         #expect(try held() == ["frank manager"], "a viewer leaves")
     }
 
-    /// A manager whose account is disabled can't sign in, so the team's last one who can stays, though another holds the
-    /// role; the disabled one may go; and enabled again, they count again. A team's members say who is disabled.
-    @Test(arguments: UserStoreKind.available) func aDisabledManagerIsNoTeamsLast(_ kind: UserStoreKind) async throws {
+    /// A team's manager is one who can sign in. With accounts, someone whose account is disabled, or who has no password, as
+    /// one a proxy made has none, isn't one, though they hold the role: the last who can stays, and they may go; and once
+    /// they can sign in, they count. Behind a proxy, which keeps the accounts, whoever it names signs in, and so each counts.
+    @Test(arguments: UserStoreKind.available) func aManagerWhoCannotSignInIsNoTeamsLast(_ kind: UserStoreKind) async throws {
         let (store, _, test) = try await Self.open(kind)
         defer { withExtendedLifetime(test) {} }
-        let team = try store.makeTeam(named: "Cuba Desk", manager: "erin", makingManager: false, at: Self.created).id
-        try store.setMember("frank", role: .manager, in: team, makingPerson: false, at: Self.created)
-        try store.setDisabled(true, of: "frank", at: Self.later)
-        #expect(try store.team(team)?.members.map(\.isDisabled) == [false, true])
-        #expect(throws: TeamStoreError.lastManager("erin")) { try store.removeMember("erin", from: team) }
-        #expect(throws: TeamStoreError.lastManager("erin")) {
-            try store.setMember("erin", role: .viewer, in: team, makingPerson: false, at: Self.later)
+        try store.setDisabled(true, of: "frank", at: Self.created)
+        for other in ["frank", "grace"] {
+            let team = try store.makeTeam(named: "With \(other)", manager: "erin", makingManager: false, at: Self.created).id
+            func members() throws -> [TeamMember] { try #require(try store.team(team)).members }
+            func managers() throws -> [String] { try members().filter { $0.role == .manager }.map(\.id) }
+            func manage(_ person: String) throws { try store.setMember(person, role: .manager, in: team, makingPerson: true, at: Self.created) }
+            func stepDown(_ auth: ServerConfiguration.Auth) throws {
+                try store.setMember("erin", role: .viewer, in: team, makingPerson: false, at: Self.later, asked: MemberChange(auth: auth))
+            }
+            try manage(other)
+            #expect(try members().map { $0.canSignIn(by: .local) } == [true, false] && members().map { $0.canSignIn(by: .header) } == [true, true], "\(other)")
+            #expect(throws: TeamStoreError.lastManager("erin"), "\(other)") { try store.removeMember("erin", from: team) }
+            #expect(throws: TeamStoreError.lastManager("erin"), "\(other)") { try stepDown(.local) }
+            try store.removeMember(other, from: team)
+            #expect(try managers() == ["erin"], "one who can't sign in may go")
+
+            try manage(other)
+            try stepDown(.header)
+            #expect(try managers() == [other], "behind a proxy")
+            try manage("erin")
+            try store.removeMember("erin", from: team, by: "erin", auth: .header)
+            #expect(try managers() == [other], "behind a proxy")
+
+            try manage("erin")
+            if other == "frank" { try store.setDisabled(false, of: other, at: Self.later) } else { try store.setPasswordHash("h", of: other) }
+            try stepDown(.local)
+            #expect(try managers() == [other], "once they can sign in")
         }
-        try store.setDisabled(false, of: "frank", at: Self.later)
-        try store.setMember("erin", role: .viewer, in: team, makingPerson: false, at: Self.later)
-        try store.setMember("erin", role: .manager, in: team, makingPerson: false, at: Self.later)
-        try store.setDisabled(true, of: "frank", at: Self.later)
-        try store.removeMember("frank", from: team)
-        #expect(try store.team(team)?.members.map(\.id) == ["erin"], "one who can't sign in may go")
     }
 
     /// Two managers who leave at once, or who each give up the role as the other leaves, leave one of them: each change

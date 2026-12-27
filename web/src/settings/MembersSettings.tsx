@@ -31,7 +31,7 @@ type Feedback = { kind: 'done' | 'failed'; message: string } | null;
 /** A member as the lists name them. */
 const named = (member: TeamMember) => copy.admin.teams.named(member.displayName, member.id);
 /** Whether they are a manager who can sign in, as the server counts the managers a team always has one of. */
-const runsIt = ({ role, disabled }: TeamMember) => role === 'manager' && !disabled;
+const runsIt = ({ role, cannotSignIn }: TeamMember) => role === 'manager' && !cannotSignIn;
 
 export function MembersSettingsScreen() {
   const me = useQuery(meQuery);
@@ -84,7 +84,7 @@ export function MembersSettingsScreen() {
             {words.data} <Link to="/settings/data">{words.toData}</Link>.
           </p>
         )}
-        <LeaveTeam name={team.data.name} isOnly={isOnly} othersDisabled={others.some((member) => member.role === 'manager')} />
+        <LeaveTeam name={team.data.name} isOnly={isOnly} others={others.some((member) => member.role === 'manager')} />
       </>
     );
   }
@@ -159,7 +159,7 @@ function MemberTable({
         <tbody>
           {team.members.map((member) => (
             <tr key={member.id}>
-              <th scope="row">{member.id === reader ? words.you(named(member)) : member.disabled ? words.disabled(named(member)) : named(member)}</th>
+              <th scope="row">{member.id === reader ? words.you(named(member)) : member.cannotSignIn ? words.cannotSignIn(named(member)) : named(member)}</th>
               <td>
                 {manager && !(isOnly && member.id === reader) ? (
                   <RoleChoice
@@ -309,8 +309,8 @@ function AddMember({
   );
 }
 
-/** Leave the Team, after a question; or, for its only manager, or the only one whose account isn't disabled, why there is no leaving. */
-function LeaveTeam({ name, isOnly, othersDisabled }: { name: string; isOnly: boolean; othersDisabled: boolean }) {
+/** Leave the Team, after a question; or, for its only manager, or the only one of several (`others`) who can sign in, why there is no leaving. */
+function LeaveTeam({ name, isOnly, others }: { name: string; isOnly: boolean; others: boolean }) {
   const client = useQueryClient();
   const [asking, setAsking] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
@@ -322,7 +322,7 @@ function LeaveTeam({ name, isOnly, othersDisabled }: { name: string; isOnly: boo
         {words.leave}
       </h2>
       {isOnly ? (
-        <p>{words.onlyManager(othersDisabled)}</p>
+        <p>{words.onlyManager(others)}</p>
       ) : (
         <>
           <p>{words.leaveLead}</p>

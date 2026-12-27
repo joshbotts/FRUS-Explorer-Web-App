@@ -2,12 +2,12 @@
 // of them; a manager's adding, setting a role and taking one out, each refusal said; the only manager, who has neither another
 // role nor a way out, and is told why; leaving, which takes all of the team's off the page; and what the team holds erased, after
 // a question. This file's page is in the team's space from the first, as a page is for as long as it lives.
-import { cleanup, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ResearchHoldings } from '../api/admin';
-import type { SpaceRole } from '../api/spaces';
-import type { Team, TeamMember } from '../api/team';
+import { type SpaceRole, spacesQuery } from '../api/spaces';
+import { type Team, type TeamMember, teamQuery } from '../api/team';
 import type { Me } from '../api/types';
 import { copy } from '../copy';
 import { heldOff } from '../test/access';
@@ -131,6 +131,28 @@ describe('Settings ▸ Members', () => {
     expect(document.activeElement).toBe(field);
   });
 
+  it('keeps a name begun while the one before it is on its way', async () => {
+    const answer = gate();
+    const { kept } = serving(maren!, [maren!], {
+      [`POST ${space}/members`]: async () => {
+        await answer.opened;
+        kept.members = [eli!, maren!];
+        return { id: cuba, name: 'Cuba Desk', kind: 'team', role: 'manager', members: kept.members };
+      },
+    });
+    renderAt('/settings/members', { askSession: true });
+    await list();
+    const add = within(screen.getByRole('region', { name: 'Add a Member' }));
+    const field = add.getByLabelText<HTMLInputElement>('Name');
+    await userEvent.selectOptions(add.getByLabelText('Role'), 'Editor');
+    await userEvent.type(field, 'eli{Enter}');
+    await userEvent.clear(field);
+    await userEvent.type(field, 'otis');
+    answer.open();
+    expect(await screen.findByText('Added eli as an editor.')).toBeTruthy();
+    expect([field.value, add.getByLabelText<HTMLSelectElement>('Role').value]).toEqual(['otis', 'editor']);
+  });
+
   it('says why someone can’t be added, whom the server doesn’t hold or who is in the team, and changes nothing', async () => {
     const detail = 'member: There is no account named otis.';
     const { fetch } = serving(maren!, [maren!, vida!], { [`POST ${space}/members`]: new ProblemAnswer(400, 'INVALID_FIELD', detail) });
@@ -229,17 +251,70 @@ describe('Settings ▸ Members', () => {
     expect(heldOff(within(table).getByRole('button', { name: 'Set Role of eli' }))).toBe(true);
   });
 
-  it('counts no manager whose account is disabled, whom it marks, as another who runs the team, and says so', async () => {
-    serving(maren!, [{ ...eli!, role: 'manager', disabled: true }, maren!, { ...vida!, disabled: true }]);
+  it('drops what was chosen for a member, and not yet set, once another manager has given them another role', async () => {
+    const { fetch, kept } = serving(maren!, [eli!, maren!]);
+    const { client } = renderAt('/settings/members', { askSession: true });
+    const table = await list();
+    const menu = () => within(table).getByRole<HTMLSelectElement>('combobox', { name: 'Role of eli' });
+    await userEvent.selectOptions(menu(), 'Manager');
+    expect(heldOff(within(table).getByRole('button', { name: 'Set Role of eli' }))).toBe(false);
+    kept.members = [{ ...eli!, role: 'viewer' }, maren!];
+    await act(() => client.invalidateQueries({ queryKey: teamQuery.queryKey }));
+    await waitFor(() => expect(menu().value).toBe('viewer'));
+    expect(heldOff(within(table).getByRole('button', { name: 'Set Role of eli' }))).toBe(true);
+    expect(sent(fetch)).toEqual([]);
+  });
+
+  it('reads the members again once the reader’s own role is found to have changed', async () => {
+    const { kept } = serving(maren!, [{ ...eli!, role: 'manager' }, maren!]);
+    const { client } = renderAt('/settings/members', { askSession: true });
+    const table = await list();
+    kept.members = [{ ...eli!, role: 'manager' }, { ...maren!, role: 'viewer' }];
+    // By the list of teams alone, which every screen's requests have read again.
+    await act(() => client.invalidateQueries({ queryKey: spacesQuery.queryKey }));
+    await waitFor(() => expect(rows(table)).toEqual([['eli', 'Manager'], ['Maren Voss (maren), you', 'Viewer']]));
+  });
+
+  it('shows a removal, a role of the reader’s own and their leaving from the server’s answer on, whatever the lists read after it take', async () => {
+    const answer = gate();
+    let slow = false;
+    const later = async <Answer,>(give: () => Answer) => {
+      if (slow) await answer.opened;
+      return give();
+    };
+    const two: TeamMember[] = [{ ...eli!, role: 'manager' }, maren!, vida!];
+    const { kept } = serving(maren!, two, {
+      [space]: () => later(() => ({ id: cuba, name: 'Cuba Desk', kind: 'team', role: kept.members.find(({ id }) => id === 'maren')!.role, members: kept.members })),
+      '/api/v1/me/spaces': () => later(() => ({ spaces: [{ id: cuba, name: 'Cuba Desk', kind: 'team', role: kept.members.find(({ id }) => id === 'maren')?.role ?? 'viewer' }] })),
+    });
+    renderAt('/settings/members', { askSession: true });
+    const table = await list();
+    slow = true;
+    await userEvent.click(within(table).getByRole('button', { name: 'Remove Vida Ray (vida)' }));
+    await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Remove' }));
+    await waitFor(() => expect(rows(table).map(([name]) => name)).toEqual(['eli', 'Maren Voss (maren), you']));
+
+    await userEvent.selectOptions(within(table).getByRole('combobox', { name: 'Role of Maren Voss (maren)' }), 'Viewer');
+    await userEvent.click(within(table).getByRole('button', { name: 'Set Role of Maren Voss (maren)' }));
+    expect(await screen.findByText(copy.spaces.roleNow.viewer('Cuba Desk'))).toBeTruthy();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Leave Cuba Desk' }));
+    await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Leave' }));
+    expect(await screen.findByRole('heading', { level: 1, name: copy.spaces.goneTitle('Cuba Desk') })).toBeTruthy();
+    answer.open();
+  });
+
+  it('counts no manager who can’t sign in, whom it marks, as another who runs the team, and says so', async () => {
+    serving(maren!, [{ ...eli!, role: 'manager', cannotSignIn: true }, maren!, { ...vida!, cannotSignIn: true }]);
     renderAt('/settings/members', { askSession: true });
     const table = await list();
     expect(rows(table)).toEqual([
-      ['eli, account disabled', '[Manager]', 'Remove…'],
+      ['eli, can’t sign in', '[Manager]', 'Remove…'],
       ['Maren Voss (maren), you', 'Manager', ''],
-      ['Vida Ray (vida), account disabled', '[Viewer]', 'Remove…'],
+      ['Vida Ray (vida), can’t sign in', '[Viewer]', 'Remove…'],
     ]);
     expect(screen.queryByRole('button', { name: 'Leave Cuba Desk' })).toBeNull();
-    expect(screen.getByText(words.onlyManager(true)).textContent).toMatch(/^You’re the team’s only manager whose account isn’t disabled, /);
+    expect(screen.getByText(words.onlyManager(true)).textContent).toMatch(/^You’re the team’s only manager who can sign in, and a team always has one\. /);
   });
 
   it('takes a member out after a question, the focus then on the list, and back on the button where the manager thinks again', async () => {
@@ -323,6 +398,17 @@ describe('Settings ▸ Members', () => {
     // The team isn't asked again once it is left: a browser's console would say it was refused.
     const left = fetch.mock.calls.findIndex(([url]) => String(url).endsWith('/leave'));
     expect(fetch.mock.calls.slice(left + 1).map(([url]) => String(url)).filter((url) => url.includes(space))).toEqual([]);
+    cleanup();
+
+    // Whoever is taken out of it on that page later, having been added again, is told so.
+    const { kept } = serving(vida!, [maren!, vida!]);
+    const { client } = renderAt('/settings/members', { askSession: true });
+    await list();
+    kept.members = [maren!];
+    await act(() => client.invalidateQueries({ queryKey: spacesQuery.queryKey }));
+    await screen.findByRole('heading', { level: 1, name: copy.spaces.goneTitle('Cuba Desk') });
+    expect(screen.getByRole('main').textContent).toContain(copy.spaces.goneBody);
+    expect(screen.getByRole('main').textContent).not.toContain(copy.spaces.leftBody);
   });
 
   it('says why a manager can’t leave whose last fellow manager went first, and has the page say so from then on', async () => {

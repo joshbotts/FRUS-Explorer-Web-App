@@ -24,13 +24,16 @@ public struct AdminTeamMember: Codable, Equatable, Sendable {
     public var displayName: String
     /// `viewer`, `editor` or `manager`.
     public var role: String
-    /// True for someone whose account an admin has disabled, who can't sign in, and absent for anyone else (PLAN's S39c).
-    public var disabled: Bool?
+    /// True for someone who can't sign in to this server, whose account is disabled or has no password, and absent for
+    /// anyone else (PLAN's S39c).
+    public var cannotSignIn: Bool?
 }
 
 extension AdminTeamMember {
-    init(_ member: TeamMember) {
-        self.init(id: member.id, displayName: member.displayName, role: member.role.rawValue, disabled: member.isDisabled ? true : nil)
+    /// `member`, on a server that signs people in by `auth`.
+    init(_ member: TeamMember, auth: ServerConfiguration.Auth) {
+        self.init(id: member.id, displayName: member.displayName, role: member.role.rawValue,
+                  cannotSignIn: member.canSignIn(by: auth) ? nil : true)
     }
 }
 
@@ -76,7 +79,7 @@ enum AdminTeamRoutes {
         admin.get("teams") { request, _ -> EditedResponse<AdminTeamList> in
             try FormQuery(request.uri.query).refuseUnknown([])
             let teams = try await Blocking.run { try store.teams() }
-            let list = AdminTeamList(auth: services.auth.rawValue, teams: teams.map(team))
+            let list = AdminTeamList(auth: services.auth.rawValue, teams: teams.map { team($0, services) })
             return EditedResponse(headers: [.cacheControl: "no-store"], response: list)
         }
 
@@ -104,7 +107,7 @@ enum AdminTeamRoutes {
             let by = try context.requireUser().id
             context.logger.info("\(by) made the team \(made.id), with \(manager) its manager")
             let location = context.basePath.prefixing("/api/v1/admin/teams/\(made.id)")
-            return EditedResponse(status: .created, headers: [.location: location, .cacheControl: "no-store"], response: team(made))
+            return EditedResponse(status: .created, headers: [.location: location, .cacheControl: "no-store"], response: team(made, services))
         }
 
         admin.patch("teams/:teamId") { request, context -> EditedResponse<AdminTeam> in
@@ -120,7 +123,7 @@ enum AdminTeamRoutes {
             }
             let by = try context.requireUser().id
             context.logger.info("\(by) renamed the team \(id)")
-            return EditedResponse(headers: [.cacheControl: "no-store"], response: team(renamed))
+            return EditedResponse(headers: [.cacheControl: "no-store"], response: team(renamed, services))
         }
 
         // Another manager beside those the team has: a member given the role, or someone who joins with it.
@@ -133,7 +136,9 @@ enum AdminTeamRoutes {
             let time = now()
             let managed: Team
             do {
-                managed = try await Blocking.run { try store.setMember(manager, role: .manager, in: id, makingPerson: making, at: time) }
+                managed = try await Blocking.run {
+                    try store.setMember(manager, role: .manager, in: id, makingPerson: making, at: time, asked: MemberChange(auth: services.auth))
+                }
             } catch TeamStoreError.noSuchMember(let name) {
                 throw noAccount(name)
             } catch let error as TeamStoreError {
@@ -141,7 +146,7 @@ enum AdminTeamRoutes {
             }
             let by = try context.requireUser().id
             context.logger.info("\(by) made \(manager) a manager of the team \(id)")
-            return EditedResponse(headers: [.cacheControl: "no-store"], response: team(managed))
+            return EditedResponse(headers: [.cacheControl: "no-store"], response: team(managed, services))
         }
 
         admin.get("teams/:teamId/research") { request, context -> EditedResponse<ResearchHoldings> in
@@ -176,9 +181,9 @@ enum AdminTeamRoutes {
 
     // MARK: Parts
 
-    static func team(_ team: Team) -> AdminTeam {
+    static func team(_ team: Team, _ services: UserDataServices) -> AdminTeam {
         AdminTeam(id: team.id, name: team.name, createdAt: team.createdAt.map(UserStoreDate.text),
-                  members: team.members.map(AdminTeamMember.init))
+                  members: team.members.map { AdminTeamMember($0, auth: services.auth) })
     }
 
     /// The team a route names, by its id, which has no character a path's segment encodes.

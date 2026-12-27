@@ -180,7 +180,7 @@ import Testing
             (Self.editor, #"plan.replaceInquiryTopic(with: pending.question)"#,
              Self.screen, #"onReplace={() => editVisit(editor, plan.id, { inquiryText: dialog.question })}"#),
             (Self.editor, #"let name = ArchiveVisitPlanWrites.name(fromDraft: nameDraft) if name == nil { nameDraft = plan.name }"#,
-             Self.screen, #"if (trimmed === '') { putBack();"#),
+             Self.screen, #"needless: (draft) => draft.trim() === '',"#),
             // The tiers' sheet: each tier's members, the stored targets it holds.
             (Self.editor, #"let members = (plan.targets ?? []).filter { $0.tierId == tier.id }.count"#,
              Self.server, #"members: plan.targets.filter { $0.tierId == tier.id }.count)"#),

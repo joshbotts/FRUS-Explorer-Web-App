@@ -72,7 +72,7 @@ function savingOf<T extends Typed>(save: Save<T>, to: SavedTo<T>) {
   let refusal: { error: unknown; said: string; stale: boolean } | null = null;
   /** After a refusal because the record had changed: what was typed waits for the reader's next keystroke. */
   let heldBack = false;
-  /** The pause was over, or the field left, with a save still on its way: what was typed meanwhile goes once that is answered. */
+  /** The pause was over, or the field left, with a save still on its way: what was typed since goes once that is answered. */
   let due = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
   /** Whether the field is on the page: one gone before its save was refused says so through the page's announcer. */
@@ -108,9 +108,10 @@ function savingOf<T extends Typed>(save: Save<T>, to: SavedTo<T>) {
   /** Saves what was typed: the pause is over, or the field left. */
   function send(): void {
     clearTimeout(timer);
-    due = onItsWay !== null;
+    // What is on its way itself isn't sent again at once, should it be refused.
+    due = onItsWay !== null && typed !== onItsWay;
     if (onItsWay || !typed || heldBack) return;
-    if (to.needless?.(typed.value) || isHeld(typed.value)) settle();
+    if (to.needless?.(typed.value)) settle();
     else {
       onItsWay = typed;
       answered = attempt(typed);
@@ -135,8 +136,6 @@ function savingOf<T extends Typed>(save: Save<T>, to: SavedTo<T>) {
       if (!onPage && said !== refusal?.said) announce(said);
       refusal = { error, said, stale: record !== null };
       heldBack = record !== null;
-      // Never sent again at once.
-      due = false;
     }
     onItsWay = null;
     // What was typed meanwhile may be what the record now has, or has still.

@@ -154,11 +154,16 @@ import Testing
                                                                   AdminTeamMember(id: "bob", displayName: "bob", role: "manager")])
             #expect(try await alice.send(.post, "/api/v1/spaces/\(made.id)/leave").status == .noContent)
 
-            // bob is disabled, so no one can act for the team; owner, a member who could only read it, is made a manager.
+            // bob is disabled, so no one can act for the team; owner, a member who could only read it, is made a manager, and
+            // can act for it once they have a password too. The list says who can't sign in.
+            func listed(_ answer: TestResponse) throws -> [String] {
+                try decode(AdminTeam.self, answer).members.map { "\($0.id) \($0.role)\($0.cannotSignIn == true ? ", can't sign in" : "")" }
+            }
             #expect(try await alice.send(.patch, "/api/v1/admin/users/bob", #"{"disabled":true}"#).status == .ok)
             try fixture.store.setMember("owner", role: .viewer, in: made.id, makingPerson: false, at: Self.now)
-            let raised = try await alice.send(.post, path, #"{"manager":"owner"}"#)
-            #expect(try decode(AdminTeam.self, raised).members.map { "\($0.id) \($0.role)" } == ["bob manager", "owner manager"])
+            #expect(try listed(try await alice.send(.post, path, #"{"manager":"owner"}"#)) == ["bob manager, can't sign in", "owner manager, can't sign in"])
+            try fixture.store.setPasswordHash("h", of: "owner")
+            #expect(try listed(try await alice.send(.post, path, #"{"manager":"owner"}"#)) == ["bob manager, can't sign in", "owner manager"])
             try fixture.store.removeMember("bob", from: made.id)
 
             for (body, said) in [(#"{"manager":"grace"}"#, "There is no account named grace: make it in Administration ▸ Users first."),

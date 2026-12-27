@@ -20,7 +20,7 @@ import { useSettledRole } from './role';
 import { addressIn, samePageElsewhere, SpaceContext } from './space';
 import type { Standing } from './standing';
 import { forgetMemories } from './tabMemory';
-import { forgetWords, letGoWords, unsavedWords, wordsLeft } from './unsaved';
+import { letGoWords, unsavedWords, wordsLeft } from './unsaved';
 import { useDocumentTitle } from './useDocumentTitle';
 
 const words = copy.spaces;
@@ -131,9 +131,7 @@ const notTheTeams = new Set<unknown>([sessionQuery, meQuery, spacesQuery, readin
 /** Has the page hold nothing it read of the team, kept of it or said of it. */
 function forgetTheTeam(client: QueryClient): void {
   client.removeQueries({ predicate: ({ queryKey }) => !notTheTeams.has(queryKey[0]) });
-  client.getMutationCache().clear();
   forgetMemories();
-  forgetWords();
   sayNoMore();
 }
 

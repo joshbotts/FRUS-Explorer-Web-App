@@ -470,7 +470,7 @@ struct UserDataGuard: RouterMiddleware {
     private static func length(_ request: Request) -> Int? { request.headers[.contentLength].flatMap { Int($0) } }
 
     /// Whether `request` has a body, by the headers that must say so.
-    private static func hasBody(_ request: Request) -> Bool {
+    static func hasBody(_ request: Request) -> Bool {
         (length(request) ?? 0) > 0 || request.headers[.transferEncoding] != nil
     }
 }

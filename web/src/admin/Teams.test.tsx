@@ -215,8 +215,8 @@ describe('Administration ▸ Teams', () => {
     await waitFor(() => expect(screen.getAllByRole('listitem').map((item) => item.textContent)).toEqual(expect.arrayContaining(['Frank Hill (frank), Manager'])));
   });
 
-  it('marks a member whose account is disabled, and says where none of a team’s managers can sign in (S39c)', async () => {
-    const bob = { id: 'bob', displayName: 'Bob', role: 'manager', disabled: true } as const;
+  it('marks a member who can’t sign in, and says where none of a team’s managers can (S39c)', async () => {
+    const bob = { id: 'bob', displayName: 'Bob', role: 'manager', cannotSignIn: true } as const;
     const teams = [
       team(berlin, 'Berlin Desk', [bob, { id: 'grace', displayName: 'Grace', role: 'manager' }]),
       team(cuba, 'Cuba Desk', [{ id: 'alice', displayName: 'Alice', role: 'editor' }, bob]),
@@ -227,9 +227,9 @@ describe('Administration ▸ Teams', () => {
       const row = within((await screen.findByRole('rowheader', { name })).closest('tr')!);
       return [row.getAllByRole('listitem').map((item) => item.textContent), row.queryByText(/can sign in/)?.textContent];
     };
-    expect(await of('Berlin Desk')).toEqual([['Bob (bob), Manager, account disabled', 'Grace (grace), Manager'], undefined]);
+    expect(await of('Berlin Desk')).toEqual([['Bob (bob), Manager, can’t sign in', 'Grace (grace), Manager'], undefined]);
     expect(await of('Cuba Desk')).toEqual([
-      ['Alice (alice), Editor', 'Bob (bob), Manager, account disabled'],
+      ['Alice (alice), Editor', 'Bob (bob), Manager, can’t sign in'],
       'None of this team’s managers can sign in, so no one can run it. Add another manager.',
     ]);
   });

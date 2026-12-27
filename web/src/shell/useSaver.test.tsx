@@ -4,7 +4,9 @@
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../api/client';
-import { gate } from '../test/held';
+import { hearing } from '../test/access';
+import { framesPass, gate } from '../test/held';
+import { unfinishedHere } from './leaving';
 import { forgetWords, wordsLeft } from './unsaved';
 import { useSavedText } from './useSaver';
 
@@ -122,6 +124,91 @@ describe('a field of plain text that saves itself', () => {
     await field.leave();
     await act(async () => answer.open());
     expect([field.shows(), field.failure(), field.sent(), wordsLeft()]).toEqual([['A', false], null, [['B', 1]], []]);
+  });
+
+  it('sends what is on its way once, though the field is left again, and once more only as it is left after a refusal', async () => {
+    const field = name('A');
+    const answer = gate();
+    field.save.mockImplementationOnce(async () => {
+      await answer.opened;
+      throw new Error('Busy.');
+    });
+    field.type('B');
+    await field.leave();
+    await field.leave();
+    await act(async () => answer.open());
+    expect([field.shows(), field.failure(), field.sent()]).toEqual([['B', true], 'Busy.', [['B', 1]]]);
+    await field.leave();
+    expect([field.shows(), field.failure(), field.sent()]).toEqual([['B', false], null, [['B', 1], ['B', 1]]]);
+  });
+
+  it('sends what was typed and left meanwhile once that save is answered, though it was refused', async () => {
+    const field = name('A');
+    const answer = gate();
+    field.save.mockImplementationOnce(async () => {
+      await answer.opened;
+      throw new Error('Busy.');
+    });
+    field.type('B');
+    await field.leave();
+    field.type('C');
+    await field.leave();
+    await act(async () => answer.open());
+    expect([field.shows(), field.failure(), field.sent()]).toEqual([['C', false], null, [['B', 1], ['C', 1]]]);
+  });
+
+  it('says what its record reads now only where that is why it was refused', async () => {
+    const field = name('A');
+    field.save.mockRejectedValueOnce(new Error('Busy.')).mockRejectedValueOnce(changed(2));
+    field.type('B');
+    await field.leave();
+    field.recordReads('X', 2);
+    expect([field.failure(), field.nowReads()]).toEqual(['Busy.', null]);
+    await field.leave();
+    expect(field.nowReads()).toBe('X');
+  });
+
+  it('keeps the page unfinished for words typed since the save on its way, which nothing has refused', async () => {
+    const field = name('A');
+    const answer = gate();
+    field.save.mockReturnValueOnce(answer.opened);
+    expect(unfinishedHere()).toBe(false);
+    field.type('B');
+    expect(unfinishedHere()).toBe(true);
+    await field.leave();
+    expect(unfinishedHere()).toBe(false);
+    field.type('B1');
+    expect([unfinishedHere(), field.failure()]).toEqual([true, null]);
+    await act(async () => answer.open());
+    await field.leave();
+    expect(unfinishedHere()).toBe(false);
+  });
+
+  it('is refused aloud by the page only once it has gone, and not in the words it said itself', async () => {
+    const region = document.body.appendChild(document.createElement('p'));
+    region.className = 'announcer';
+    const heard = hearing();
+    const refusals = async () => {
+      await framesPass();
+      return heard.splice(0);
+    };
+    const told = name('A', 20);
+    told.save.mockRejectedValue(new Error('Busy.'));
+    told.type('B');
+    await waitFor(() => expect(told.failure()).toBe('Busy.'));
+    expect(await refusals()).toEqual([]);
+    // It tries once more as it goes, and the reader has read why it wasn't saved.
+    told.unmount();
+    await waitFor(() => expect(told.sent()).toHaveLength(2));
+    expect(await refusals()).toEqual([]);
+
+    const untold = name('A', 20);
+    untold.save.mockRejectedValue(new Error('Busy.'));
+    untold.type('B');
+    untold.unmount();
+    await waitFor(() => expect(untold.sent()).toHaveLength(1));
+    expect(await refusals()).toEqual(['Busy.']);
+    region.remove();
   });
 
   it('leaves what is typed after a save alone until the field is left again', async () => {

@@ -430,16 +430,16 @@ export function ProseRow({ entry, actions, autoFocus }: { entry: CollectionEntry
   const editButton = useRef<HTMLButtonElement>(null);
   // What was typed last, over the block as the page then held it, until the block is read with it, or it is put back to that.
   const [typed, setTyped] = useState<{ text: string; runs: NoteRun[] | null; over: CollectionEntry } | null>(null);
+  const reads = (body: { text: string; runs: NoteRun[] | null }) => readsAs(body, { text: entry.text ?? '', runs: entry.runs ?? null });
   // The editor takes the block's text as it opens: its saves name the collection's version then (S38d).
   const saver = useSaver(
     (body: { text: string; runs: NoteRun[] | null }, read: number | undefined) => actions.onChange(body, read),
     {
       version: actions.version,
       shown: !editing && typed === null,
-      holds: (body) => !entry.formattingKept && readsAs(body, { text: entry.text ?? '', runs: entry.runs ?? null }),
+      holds: (body) => !entry.formattingKept && reads(body),
     },
   );
-  const reads = (body: { text: string; runs: NoteRun[] | null }) => readsAs(body, { text: entry.text ?? '', runs: entry.runs ?? null });
   if (typed !== null && !editing && !saver.pending && (typed.over !== entry || reads(typed))) setTyped(null);
   const save = (body: { text: string; runs: NoteRun[] | null }) => {
     setTyped({ ...body, over: entry });

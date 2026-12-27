@@ -64,10 +64,10 @@ export function TeamsScreen() {
 
 type Dialog = { kind: 'rename' | 'manage' | 'delete'; team: AdminTeam } | null;
 
-/** A member as the list has them: their name, their role, and that their account is disabled, if it is. */
+/** A member as the list has them: their name, their role, and that they can't sign in, if they can't. */
 function listed(member: AdminTeamMember): string {
   const line = words.member(words.named(member.displayName, member.id), words.roles[member.role]);
-  return member.disabled ? copy.members.disabled(line) : line;
+  return member.cannotSignIn ? copy.members.cannotSignIn(line) : line;
 }
 
 function TeamTable({ teams, auth, onFeedback }: { teams: AdminTeam[]; auth: string; onFeedback: (feedback: Feedback) => void }) {
@@ -109,7 +109,7 @@ function TeamTable({ teams, auth, onFeedback }: { teams: AdminTeam[]; auth: stri
                       <li key={member.id}>{listed(member)}</li>
                     ))}
                   </ul>
-                  {!team.members.some(({ role, disabled }) => role === 'manager' && !disabled) && <p className="note">{words.noManager}</p>}
+                  {!team.members.some(({ role, cannotSignIn }) => role === 'manager' && !cannotSignIn) && <p className="note">{words.noManager}</p>}
                 </td>
                 <td>
                   <div className="actions">

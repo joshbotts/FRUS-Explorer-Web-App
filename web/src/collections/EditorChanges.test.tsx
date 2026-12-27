@@ -8,7 +8,7 @@
 // collection opened by its id in lower case; a note block the formatting editor cannot show edited
 // plain; a note block's delete asked of the text typed, before the server has it (#1941); and a reader
 // who has gone on before an answer comes left where they are (S36c).
-import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useRef, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -478,6 +478,29 @@ describe('the collection editor', () => {
     prose = { ...prose, text: 'Read this one first.' };
     await client.invalidateQueries({ queryKey: ['collection'] });
     await waitFor(() => expect(atRest()!.textContent).toBe('Read this one first.'));
+  });
+
+  it('sends what is typed in a note block next from the collection as it now stands, one put back as it was having changed nothing (S39c)', async () => {
+    fake.unreadable = true;
+    const prose = entry({ id: 'E3', kind: 'prose', text: 'Read these together.' });
+    let version = 11;
+    const fetch = server({
+      [path]: () => detail({ entries: [prose], version: { number: version, madeBy: null, madeAt: null, changedBy: null, changedAt: null } }),
+      [`PATCH ${path}/entries/E3`]: (_url: URL, init?: RequestInit) => detail({ entries: [{ ...prose, text: sent(init).body.text }] }),
+    });
+    const { client } = renderAt(`/collections/${berlinId}`);
+    const write = async (words: string) => {
+      await userEvent.click(await screen.findByRole('button', { name: 'Edit: Note block' }));
+      await userEvent.type(await screen.findByRole('textbox', { name: 'Note block' }), words);
+      await userEvent.click(screen.getByRole('button', { name: 'Done' }));
+    };
+    await write('!{Backspace}');
+    // Someone else changes another of its entries, which leaves this one as it is.
+    version = 12;
+    await act(() => client.invalidateQueries({ queryKey: ['collection'] }));
+    await write(' Then the reply.');
+    const patches = () => fetch.mock.calls.filter(([, init]) => init?.method === 'PATCH').map(([, init]) => [sent(init).body.text, sent(init).version]);
+    await waitFor(() => expect(patches()).toEqual([['Read these together. Then the reply.', '12']]));
   });
 
   it('asks before a note block goes with text the server has not yet answered for, reading it as typed (FRUS-Explorer#1941)', async () => {

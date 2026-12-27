@@ -130,8 +130,8 @@ export interface AdminTeamMember {
   id: string;
   displayName: string;
   role: TeamRole;
-  /** Whether their account is disabled (S39c), who can't sign in, and so isn't the manager a team always has; absent otherwise. */
-  disabled?: boolean;
+  /** Whether they can't sign in (S39c), their account disabled or with no password, and so aren't the manager a team always has; absent otherwise. */
+  cannotSignIn?: boolean;
 }
 
 /** A team, as the Teams list shows it: its id, `team-` and a UUID, its name and its members, by name. */
