@@ -328,6 +328,25 @@ Not started: `PLAN.md`'s row S42b. The session that does it replaces this line, 
 
 Not started: `PLAN.md`'s row S40c. The session that does it replaces this line, keeping the heading (PLAN, How sessions run beside each other).
 
+## CI follow-up: the compose job in two parts
+
+27 December 2026 · branch `claude/quizzical-pare-cb5647` · [#248](https://github.com/joshbotts/FRUS-Explorer-Web-App/pull/248) · upstream `c43039b7`, unchanged
+
+This follow-up is not one of PLAN's rows. The orchestrator started it because CI's `compose` job was nearing its limit of 120 minutes: its 17 full runs of 26 and 27 December took 52 to 99, and at least five rows are still to add browser specs. Its browser steps now run in two parts, on two runners at once.
+
+It changes `ci.yml`, `scripts/ci-paths`, `scripts/compose-smoke`, `CLAUDE.md`'s line on it and this log. It changes no source, no test, no spec and no image.
+
+**What a session runs:**
+- **`scripts/compose-smoke --e2e`** is whole, as it was.
+- **`--e2e root`** takes the browser suite at the root, the longest browser step. **`--e2e others`** takes every other: the suite under the path, the teams' specs there and again at the root, and the Standalone server's, the accounts' and the sign-in's.
+- **Each part runs every step that has no browser,** about 3 minutes of them on CI, since later steps stand on what earlier ones left.
+- **A row adds its spec where it did before.** A new browser step stands in an `if` that asks for its part, `$e2e_others` as its kin's do.
+
+**What CI runs:**
+- **`smoke`,** a matrix of the two parts, takes the old job's steps. Both read the images' build cache, and `root` writes it. A failure in one leaves the other to finish, and each keeps a report of its own.
+- **`compose`,** the last job, waits for both, and is still the check `main` requires. It passes only if both passed.
+- **The trap.** GitHub skips a job that needs a failed one, and counts a required check that was skipped as passed, so a pull request whose specs fail could merge. So `compose` runs under `always()`, whatever became of the parts, and is skipped only where they are, when the `paths` job found nothing but records.
+
 ## Session 39b: copies and the inbox
 
 27 December 2026 · branch `claude/s39b-copies-and-inbox-da5caf` · [#246](https://github.com/joshbotts/FRUS-Explorer-Web-App/pull/246) · upstream `c43039b7`, unchanged
