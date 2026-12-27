@@ -45,6 +45,21 @@ export async function keepsAPageToItsReader(page: Page, first: Person, second: P
   const run = crypto.randomUUID().slice(0, 8);
   const tag = (name: string) => `Kept by ${name}, ${run}`;
   const makeTag = async (tab: Page, name: string) => ((await send(tab, 'POST', 'api/v1/me/tags', { name: tag(name) })) as { id: string }).id;
+  /**
+   * `person` signs in in the other tab over whoever is there. As one session has ended and the next is yet to reach the browser no
+   * one is signed in, and a page that asks just then is told so and loads itself anew for them: this one asks once they are there.
+   */
+  const signsInOver = async (person: Person) => {
+    let there = () => {};
+    const isThere = new Promise<void>((done) => (there = done));
+    await page.route(/\/api\/v1\/(?:auth\/session|me)$/, async (route) => {
+      await isThere;
+      await route.continue();
+    });
+    await person.signInOver(other);
+    there();
+    await page.unrouteAll({ behavior: 'wait' });
+  };
   const shows = (name: string) => expect(textIn(page.locator('main'), tag(name))).toBeVisible();
   const showsNothingOf = (name: string) => expect(textIn(page.locator('body'), tag(name))).toHaveCount(0);
 
@@ -96,21 +111,21 @@ export async function keepsAPageToItsReader(page: Page, first: Person, second: P
 
     // It is the second person's page now, and the first signs in again in the other tab. Whoever comes back to it is told, their
     // list as it was read; and it goes on once the second is the one signed in.
-    await first.signInOver(other);
+    await signsInOver(first);
     expect(await said(other)).toEqual(before);
     await laterOn(page);
     await comeBack(page);
     await expect(notice(second.name)).toBeVisible();
     await shows(second.name);
     await showsNothingOf(first.name);
-    await second.signInOver(other);
+    await signsInOver(second);
     await comeBack(page);
     await expect(notice(second.name)).toHaveCount(0);
     await expect(signedInAs(second.name)).toBeVisible();
     await send(other, 'DELETE', `api/v1/me/tags/${seconds}`);
 
     // At a press it is the first's again; whose file it saves no one else.
-    await first.signInOver(other);
+    await signsInOver(first);
     await comeBack(page);
     await notice(second.name).getByRole('button', { name: 'Reload Page' }).click();
     await expect(signedInAs(first.name)).toBeVisible();
@@ -118,7 +133,7 @@ export async function keepsAPageToItsReader(page: Page, first: Person, second: P
     await expect(page.getByRole('heading', { level: 1, name: 'Tags' })).toBeFocused();
     await page.goto('settings/data');
     await expect(file).toBeVisible();
-    await second.signInOver(other);
+    await signsInOver(second);
     await file.click();
     await expect(textIn(page.locator('main'), refused)).toBeVisible();
     expect(downloads).toEqual([]);

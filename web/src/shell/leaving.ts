@@ -220,6 +220,7 @@ async function broughtBack(client: QueryClient, signedSince: boolean): Promise<v
   // What the way to another space had the tab keep, the page holds itself.
   if (!anothers) dropMemories();
   owed.everything = true;
+  // Its reader's again, it lets go before what their teams have goes from it, or a team's own page does, for the focus to go on from there.
   const release = inert();
   // Taken away again first, it is held anew as it comes back, from where the focus was.
   window.addEventListener('pagehide', release, { once: true });
@@ -234,6 +235,7 @@ async function broughtBack(client: QueryClient, signedSince: boolean): Promise<v
   const untold = async () => {
     if (goneAgain() || !undrawn()) return;
     if (theirs) {
+      release();
       await dropOfTeams(client, reading);
       if (!goneAgain()) draws();
       // What the tab keeps says whose it is, which the next page goes by.
@@ -268,6 +270,7 @@ async function broughtBack(client: QueryClient, signedSince: boolean): Promise<v
       if (stay !== stayNow()) await untold();
       else {
         noteWhoIsThere(now.me.userId);
+        release();
         reading = owed.everything;
         const ofTheirTeams = reading ? Promise.all([askWhichTeams(client, goneAgain), readOfTeams(client)]) : undefined;
         // The rest at once too, though it isn't waited for.

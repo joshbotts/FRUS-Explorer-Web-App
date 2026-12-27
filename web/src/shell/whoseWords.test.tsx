@@ -649,6 +649,26 @@ describe('words that may be someone else’s, in a field its reader has come bac
     }
   });
 
+  it('go as Escape closes the sheet, a packet’s topic that wasn’t saved since the plan had changed, which the sheet says already', async () => {
+    const { fetch: answers, dialog, typed, sent } = await opened(byName.get('a packet’s topic')!, { auth: 'local' });
+    const version = { number: 2, changedBy: { id: 'cleo', name: 'Cleo' }, changedAt: '2026-12-27T10:00:00Z', madeBy: null, madeAt: null };
+    const changed = JSON.stringify({ status: 409, code: 'RECORD_CHANGED', detail: 'Changed since.', record: { kind: 'visitPlan', id, version } });
+    const refusal = () => new Response(changed, { status: 409, headers: { 'content-type': 'application/problem+json' } });
+    vi.stubGlobal('fetch', async (input: string, init?: RequestInit) => (init?.method === 'PATCH' ? answers(input, init).then(refusal) : answers(input, init)));
+    await typed('The words there');
+    const says = () => screen.queryAllByRole('alert').some((alert) => alert.textContent?.includes('Cleo') && alert.textContent.endsWith(copy.recordChanged.keptTyped));
+    expect([says(), sent()]).toEqual([true, 1]);
+    // Someone has signed in and out again in another tab, or he has.
+    await goesAway();
+    countedElsewhere();
+    await comesBack();
+    expect([says(), sheetOpen(dialog!)]).toEqual([true, true]);
+    escape(dialog!);
+    await waitFor(() => expect(sheetOpen(dialog!)).toBe(false));
+    await settle();
+    expect(sent()).toBe(1);
+  });
+
   it('are his to save by Done, a collection’s note, while Escape closes the sheet without them, which is said', async () => {
     for (const way of ['Done', 'Escape']) {
       const { dialog, taken, sent } = await held('a collection’s note');

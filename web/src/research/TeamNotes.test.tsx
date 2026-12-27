@@ -636,6 +636,16 @@ describe('on a page the browser kept whole and brings back, what the reader’s 
     expect(gone()).toBe(false);
   });
 
+  it('has the focus go on from a note of a team they were taken out of meanwhile, which the page had it on', async () => {
+    await open();
+    within(rows(await section('Cuba Desk'))[0]!).getByRole('link').focus();
+    await page('pagehide');
+    [spaces, given] = [() => ({ spaces: [berlin] }), () => answer(berlins)];
+    await page('pageshow');
+    await waitFor(() => expect(drawn()).toBe(true));
+    expect(document.activeElement).toBe(await section('Berlin Desk'));
+  });
+
   it.each([
     ['', true],
     [', though the browser says there is no network, which the list of their teams waits for', false],
@@ -673,7 +683,7 @@ describe('on a page the browser kept whole and brings back, what the reader’s 
     ['won’t say', () => new ProblemAnswer(403, 'HOST_NOT_ALLOWED', 'This server is at http://localhost:8080.'), 0],
   ])('has gone from a page drawn because the server %s who is reading, until it is read again', async (_how, unsaid, after) => {
     await open();
-    await section('Cuba Desk');
+    within(rows(await section('Cuba Desk'))[0]!).getByRole('link').focus();
     await page('pagehide');
     who = unsaid;
     given = () => new ProblemAnswer(503, 'USER_DATA_UNAVAILABLE', 'Busy.');
@@ -686,6 +696,7 @@ describe('on a page the browser kept whole and brings back, what the reader’s 
     await wait(200);
     expect(drawn()).toBe(true);
     expect(screen.queryByText('The wall.')).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Notes' }));
     // Nor is it asked for whoever is there, before the server has said that it is its reader.
     expect(reads()).toBe(1);
     given = () => answer(berlins);

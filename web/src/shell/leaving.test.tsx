@@ -286,6 +286,26 @@ describe('a page the browser kept, and brings back', () => {
     expect(browser.reload).not.toHaveBeenCalled();
   });
 
+  it('keeps what is on it, though what it had asked by then is answered that no one is signed in, as no one was', async () => {
+    const [asked, askedSince] = [gate(), gate()];
+    let session: () => unknown = () => answers['/api/v1/auth/session'];
+    stubServer({ ...answers, '/api/v1/auth/session': () => session() });
+    const field = await question();
+    await settle();
+    session = () => asked.opened.then(() => ({ auth: 'local', signedIn: false }));
+    window.dispatchEvent(new Event('focus'));
+    await settle(100);
+    await page('pagehide', true);
+    session = () => askedSince.opened.then(() => answers['/api/v1/auth/session']);
+    await page('pageshow', true);
+    await act(async () => asked.open());
+    await settle();
+    await act(async () => askedSince.open());
+    await settle();
+    expect([drawn(), field.isConnected]).toEqual([true, true]);
+    expect(browser.reload).not.toHaveBeenCalled();
+  });
+
   it('stays undrawn once Sign Out has it loaded anew, though it is told of its reader only then', async () => {
     const asked = gate();
     let who: () => unknown = () => eli;

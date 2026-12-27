@@ -34,26 +34,27 @@ export function watchTyping(): () => void {
 
 /**
  * The words of each field that saves what is typed in it (useSaver.ts), from their typing until its record has them, whether or
- * not the field is still on the page.
+ * not the field is still on the page, and whether someone else may have typed them by now (whoseWords.ts).
  */
-const untaken = new Map<object, string>();
+const untaken = new Map<object, { words: string; inDoubt: () => boolean }>();
 
 /** Two texts as one, however a field or a record breaks their lines. */
 const plainly = (words: string) => words.replace(/\s+/g, ' ').trim();
 
-/** Notes what was typed last in `field`, an object of the field's own, until `letGoWords` is given it. */
-export function holdWords(field: object, words: string): void {
-  untaken.set(field, words);
+/** Notes what was typed last in `field`, an object of the field's own, until `letGoWords` is given it; offered to no one while it is `inDoubt`. */
+export function holdWords(field: object, words: string, inDoubt: () => boolean = () => false): void {
+  untaken.set(field, { words, inDoubt });
 }
 
 /** Holds `words` no more, whatever field they were typed in: a record has them, or their writer does. */
 export function letGoWords(words: string): void {
-  for (const [field, held] of [...untaken]) if (plainly(held) === plainly(words)) untaken.delete(field);
+  for (const [field, held] of [...untaken]) if (plainly(held.words) === plainly(words)) untaken.delete(field);
 }
 
 /** The words still to be saved whose field has gone, once no field on the page has any. */
 export function wordsLeft(): string[] {
-  return [...new Set(untaken.values())].filter((words) => words.trim() !== '');
+  const theirs = [...untaken.values()].filter(({ inDoubt }) => !inDoubt()).map(({ words }) => words);
+  return [...new Set(theirs)].filter((words) => words.trim() !== '');
 }
 
 /** Has none held, as at a sign-out: whoever reads next isn't who typed them. */

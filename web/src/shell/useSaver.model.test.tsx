@@ -61,6 +61,7 @@ const met = {
   keptThenSaved: 0,
   goneKept: 0,
   goneHeldForNoOne: 0,
+  goneThenDoubted: 0,
   goneByDone: 0,
 };
 
@@ -331,7 +332,8 @@ async function play(seed: number, kind: 'typed' | 'left'): Promise<string | null
     if (nowReads !== null && (drawn.version < told || !same(nowReads, drawn.held))) fault(`it says the record now reads ${JSON.stringify(nowReads)}, which the page has yet to read`);
     if (nowReads === null && unsaved && cameOfIt === 'stale' && drawn.version >= told && !same(text, drawn.held)) fault('it was refused as the record had changed, and doesn’t say what it now reads');
     if (!unsaved && wordsLeft().length > 0) fault(`it holds ${JSON.stringify(wordsLeft())}, with nothing unsaved`);
-    if (unsaved && !blank(text) && !wordsLeft().includes(text)) fault(`it doesn't hold ${JSON.stringify(text)}, which is unsaved`);
+    if (unsaved && !blank(text) && !doubtful() && !wordsLeft().includes(text)) fault(`it doesn't hold ${JSON.stringify(text)}, which is unsaved`);
+    if (doubtful() && wordsLeft().length > 0) fault(`it offers ${JSON.stringify(wordsLeft())}, which someone else may have typed`);
   }
 
   for (let step = 0; step < steps && wrong === null; step += 1) {
@@ -385,6 +387,13 @@ async function play(seed: number, kind: 'typed' | 'left'): Promise<string | null
       announced.length = 0;
     }
     const saved = last === null || (theirs.held !== null && same(theirs.held, last));
+    // Whoever may have been there by then, long after the field went.
+    if (!doubtful() && random() < 0.2) {
+      if (!saved) met.goneThenDoubted += 1;
+      done.push('someone else may have been there');
+      turns += 1;
+      noteOthersMayHaveBeen();
+    }
     if (doubtful()) {
       // It went with its field, and the page has said so, once, unless it was sent before that, or had been refused as the record had
       // changed, which was said of it.

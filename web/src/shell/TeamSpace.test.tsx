@@ -20,11 +20,12 @@ import { summaryLabel } from '../research/SummarySection';
 import { checklistStore } from '../search/checklist';
 import { heldList, holdList } from '../search/heldLists';
 import { hearing, said } from '../test/access';
+import { ownClock, passes, theirClock } from '../test/clock';
 import { gate } from '../test/held';
 import { asEditor, exportContents, me, renderWithClient } from '../test/notes';
 import { preferences } from '../test/research';
 import { coverage, ProblemAnswer, ready, renderAt, stubServer } from '../test/renderRoute';
-import { nextPage, pageGone, readerNamed, sharedBrowser, vida } from '../test/sharedBrowser';
+import { countedElsewhere, nextPage, pageGone, readerNamed, sharedBrowser, vida } from '../test/sharedBrowser';
 import { announce } from './announce';
 import { browser } from './leaving';
 import { useEditorClient, useManagerClient, useRole } from './role';
@@ -584,8 +585,9 @@ describe('a team lost while its page is open', () => {
     let lost = false;
     const fetch = stubServer({ ...answers, '/api/v1/me/spaces': () => ({ spaces: lost ? [] : [desk] }), [`${space}/tags`]: () => (lost ? gone : answers[`${space}/tags`]) });
     renderAt('/settings/tags', { askSession: true });
-    await screen.findByRole('button', { name: /^Missiles/ });
+    const tag = await screen.findByRole('button', { name: /^Missiles/ });
     const page = (type: 'pagehide' | 'pageshow') => act(async () => void window.dispatchEvent(Object.assign(new Event(type), { persisted: true })));
+    act(() => tag.focus());
     await page('pagehide');
     expect(document.documentElement.classList.contains('undrawn')).toBe(true);
     lost = true;
@@ -604,6 +606,7 @@ describe('a team lost while its page is open', () => {
     expect(drawnWith).toHaveLength(1);
     expect(drawnWith[0]).toContain(title);
     expect(drawnWith[0]).not.toContain('Missiles');
+    expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1 }));
     // What it showed was asked for again at once, and of the team nothing since.
     const ofTheTeam = () => asked(fetch).slice(before).filter(({ path, space: named }) => named !== null || path.startsWith('/api/v1/spaces'));
     expect(ofTheTeam().map(({ path }) => path)).toEqual([`${space}/projects`, `${space}/tags`]);
@@ -763,6 +766,74 @@ describe('words still to be saved', () => {
     cameBack();
     expect(await screen.findByLabelText(copy.signIn.name)).toBeTruthy();
     expect(wordsLeft()).toEqual([]);
+  });
+
+  describe.each(['local', 'header'] as const)('where people sign in, auth %s', (auth) => {
+    const typedThere = 'Who proposed it, and when?';
+    beforeEach(ownClock);
+    afterEach(() => {
+      pageGone();
+      theirClock();
+    });
+    /** Eli's page of the team's, and a way for him to go to another window, and to come back a moment later or once its lists are out of date. */
+    async function opened(more: Parameters<typeof stubServer>[0] = {}) {
+      const team = { role: 'editor' };
+      const server = sharedBrowser({ ...answers, '/api/v1/auth/session': { auth, signedIn: true }, '/api/v1/me': () => ({ ...server.at.who!, auth }), '/api/v1/me/spaces': () => ({ spaces: [{ ...desk, role: team.role }] }), ...more }, { auth });
+      const { router } = renderAt(`/projects/${projectId}`, { askSession: true });
+      const field = await screen.findByRole<HTMLTextAreaElement>('textbox', { name: 'Research question' });
+      await passes(100);
+      const types = async () => {
+        act(() => field.focus());
+        fireEvent.change(field, { target: { value: typedThere } });
+        await passes(700);
+      };
+      const leaves = async () => {
+        const focused = vi.spyOn(document, 'hasFocus').mockReturnValue(false);
+        act(() => void window.dispatchEvent(new Event('blur')));
+        await passes(100);
+        focused.mockRestore();
+      };
+      const comesBack = async (after = 0) => {
+        await passes(after);
+        act(() => void window.dispatchEvent(new Event('focus')));
+        await passes(300);
+      };
+      return { ...server, team, router, types, leaves, comesBack };
+    }
+    const offered = () => screen.queryAllByRole<HTMLTextAreaElement>('textbox', { name: 'Your text' }).map(({ value }) => value);
+
+    it('are offered to no one, typed by someone else while the server was out of reach, in a field that has gone since', async () => {
+      const { team, router, types, leaves, comesBack, fetch } = await opened();
+      await leaves();
+      vi.stubGlobal('fetch', () => Promise.reject(new TypeError('Failed to fetch')));
+      await comesBack();
+      await types();
+      await act(() => router.navigate({ to: '/settings/tags' }));
+      await passes(200);
+      expect(wordsLeft()).toEqual([typedThere]);
+      await leaves();
+      // Its reader is back, and is an editor no longer.
+      if (auth === 'local') countedElsewhere();
+      vi.stubGlobal('fetch', fetch);
+      team.role = 'viewer';
+      await comesBack(61_000);
+      expect(await screen.findByText(copy.spaces.roleNow.viewer('Cuba Desk'))).toBeTruthy();
+      expect([offered(), wordsLeft()]).toEqual([[], []]);
+    });
+
+    it('are their reader’s to copy, refused for their role in the team, though they went to another window before they left the field', async () => {
+      const { team, router, types, leaves, comesBack } = await opened({ [`PATCH ${space}/projects/${projectId}`]: () => (team.role === 'editor' ? project : new ProblemAnswer(403, 'ROLE_REQUIRED', 'You are a viewer.', { teamRole: { held: 'viewer', needed: 'editor' } })) });
+      team.role = 'viewer';
+      await types();
+      expect(await screen.findByText(copy.spaces.viewersOnly('Cuba Desk'))).toBeTruthy();
+      await leaves();
+      await comesBack();
+      await act(() => router.navigate({ to: '/settings/tags' }));
+      await passes(200);
+      expect(await screen.findByText(copy.spaces.roleNow.viewer('Cuba Desk'))).toBeTruthy();
+      expect(offered()).toEqual([typedThere]);
+      expect(said()).not.toContain(copy.whosePage.goneTyped);
+    });
   });
 });
 

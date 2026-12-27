@@ -109,7 +109,8 @@ describe('who the server last said is there', () => {
     return page;
   }
   const json = { headers: { Accept: 'application/json' } };
-  const type = (contentType: string, status = 200) => () => new Response('{}', { status, headers: { 'content-type': contentType } });
+  const type = (contentType: string, status = 200, body = '{}') => () => new Response(body, { status, headers: { 'content-type': contentType } });
+  const refuses = (code: string) => type('application/problem+json', 403, JSON.stringify({ code }));
 
   it.each<[string, () => Response, object?]>([
     ['answers', type('application/json'), json],
@@ -117,6 +118,7 @@ describe('who the server last said is there', () => {
     ['gives a file', type('text/csv')],
     ['gives a file that is named, asked to say why where there is none', () => new Response('a,b', { headers: { 'content-type': 'text/csv', 'content-disposition': 'attachment; filename="FRUS-Analytics.csv"' } }), json],
     ['refuses it', type('application/problem+json', 422), json],
+    ['refuses it for what they are in the team, which it looks at once it knows who asks', refuses('ROLE_REQUIRED'), json],
     ['is asked no more', () => {
       throw new DOMException('Asked no more.', 'AbortError');
     }, json],
@@ -132,7 +134,9 @@ describe('who the server last said is there', () => {
     ['something else answers in its place', type('text/html'), json],
     ['something else says that there is no such page', type('text/plain', 404)],
     ['it is sent on elsewhere', () => Object.defineProperty(type('application/json')(), 'redirected', { value: true }), json],
-    ['the server refuses it to whoever is there', type('application/problem+json', 403), json],
+    ['the server refuses it to whoever is there', refuses('CSRF_TOKEN_INVALID'), json],
+    ['a refusal comes that can’t be read', type('application/problem+json', 403, '<'), json],
+    ['something else refuses it', type('application/json', 403, '{"code":"ROLE_REQUIRED"}'), json],
   ])('may be so no more once %s, until it says so again', async (_what, given, init) => {
     const page = await asked(given, init);
     expect(page.isSureWhoIsThere()).toBe(false);

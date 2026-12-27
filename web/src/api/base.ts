@@ -143,25 +143,32 @@ function sent(path: string, init: Init, headers: Record<string, string>): Promis
   const doubts = noteAsked(path);
   const answer = Object.keys(headers).length === 0 ? fetch(url, init) : fetch(url, { ...init, headers: { ...init.headers, ...headers } });
   // Before whoever asked is told of it.
-  answer.then(
-    (given) => {
-      if (!isTheirs(given, init.headers?.Accept === 'application/json')) doubts();
+  return answer.then(
+    async (given) => {
+      if (!(await isTheirs(given, init.headers?.Accept === 'application/json'))) doubts();
+      return given;
     },
     (error: unknown) => {
       if (!(error instanceof DOMException && error.name === 'AbortError')) doubts();
+      throw error;
     },
   );
-  return answer;
 }
 
 /**
  * Whether `answer` is what the server gives the page's reader, or anyone, as it does what is in the volumes: and not a refusal to whoever
- * is there, who may be someone else or no one (`ApiError.from`), nor that it can't answer, nor what a proxy answers in its place, as a
- * page to sign in on, or the way to one, where `json` was asked for, or a file, which says that it is one.
+ * is there, who may be someone else or no one (`ApiError.from`), but for one because of their role in the team, which it looks at once it
+ * knows that they are the reader; nor that it can't answer, nor what a proxy answers in its place, as a page to sign in on, or the way to
+ * one, where `json` was asked for, or a file, which says that it is one.
  */
-function isTheirs(answer: Response, json: boolean): boolean {
-  if (answer.redirected || answer.status >= 500 || answer.status === 403) return false;
+async function isTheirs(answer: Response, json: boolean): Promise<boolean> {
+  if (answer.redirected || answer.status >= 500) return false;
   const type = answer.headers.get('Content-Type') ?? '';
-  if (!answer.ok) return type.startsWith('application/problem+json');
+  const refuses = type.startsWith('application/problem+json');
+  if (answer.status === 403) {
+    const problem = refuses ? ((await answer.clone().json().catch(() => null)) as { code?: string } | null) : null;
+    return problem?.code === 'ROLE_REQUIRED';
+  }
+  if (!answer.ok) return refuses;
   return !json || answer.status === 204 || type.includes('json') || answer.headers.has('Content-Disposition');
 }

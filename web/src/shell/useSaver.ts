@@ -171,7 +171,6 @@ function savingOf<T extends Typed>(save: Save<T>, to: SavedTo<T>) {
         answered = attempt(typed);
       }
     }
-    letGoDoubtful();
     tell();
   }
 
@@ -181,11 +180,6 @@ function savingOf<T extends Typed>(save: Save<T>, to: SavedTo<T>) {
     refusal = { of: doubtful, error, said: error.message, stale: false };
     // It goes with its field, which has nowhere of its own to say so.
     if (!onPage) announce(copy.whosePage.goneTyped);
-  }
-
-  /** Holds such words for no one, once their field has gone. */
-  function letGoDoubtful(): void {
-    if (typed && !onPage && inDoubt()) letGoWords(wordsOf(typed.value));
   }
 
   async function attempt(sent: { value: T }): Promise<void> {
@@ -212,7 +206,6 @@ function savingOf<T extends Typed>(save: Save<T>, to: SavedTo<T>) {
     // What was typed meanwhile may be what the record now has, or has still.
     if (typed && isHeld(typed.value)) settle();
     else if (due) send();
-    letGoDoubtful();
     tell();
   }
 
@@ -252,7 +245,7 @@ function savingOf<T extends Typed>(save: Save<T>, to: SavedTo<T>) {
       // The same as is on its way needs no save of its own.
       typed = onItsWay && isSame(onItsWay.value, value) ? onItsWay : { value };
       claim();
-      holdWords(field, wordsOf(value));
+      holdWords(field, wordsOf(value), inDoubt);
       heldBack = false;
       due = false;
       if (!onItsWay && isHeld(value)) settle();
@@ -277,7 +270,7 @@ function savingOf<T extends Typed>(save: Save<T>, to: SavedTo<T>) {
     /** The field goes, or its page: what was typed is sent, but not a name just as the server refused it a moment ago. */
     sendAsItGoes(): void {
       if (goesByDone()) claim();
-      if (to.pause !== null || refusal?.of !== typed || mayBeTaken(refusal?.error) || inDoubt()) send();
+      if (to.pause !== null || refusal?.of !== typed || mayBeTaken(refusal?.error)) send();
     },
     /** Whether what is still to be saved may be someone else's, so that it waits for whoever is there. */
     inDoubt: () => typed !== null && inDoubt(),

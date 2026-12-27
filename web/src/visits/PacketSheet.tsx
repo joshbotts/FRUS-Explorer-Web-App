@@ -85,7 +85,7 @@ export function PacketSheet({ editor, plan, onClose }: { editor: EditorClient | 
    * cannot be saved keeps the sheet open, saying why. But where it is the reader's role in the team, or that they are in it no
    * more, that keeps it from being saved, no press of Done would close the sheet: it closes, and the page then offers the words
    * to be copied, as it does any that lost their field so. Escape, which isn't `asked` for them, does the same, but for a topic that
-   * someone else may have typed, which it says isn't saved, and then, pressed again, closes without.
+   * someone else may have typed: the sheet says that it isn't saved, if it hasn't yet, and Escape then closes without.
    */
   async function finish(asked = false) {
     if (!topic.unsaved) {
@@ -93,7 +93,8 @@ export function PacketSheet({ editor, plan, onClose }: { editor: EditorClient | 
       return;
     }
     if (!asked && topic.inDoubt()) {
-      if (topic.failure === copy.whosePage.keptTyped) close();
+      // One refused since the plan had changed says so already, and goes on saying what it changed to.
+      if (topic.failure === copy.whosePage.keptTyped || topic.failure?.endsWith(copy.recordChanged.keptTyped)) close();
       else topic.leave();
       return;
     }
