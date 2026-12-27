@@ -119,12 +119,12 @@ describe('a document an update changed, in a team’s space', () => {
     expect(within(sheet).queryByText(copy.spaces.teams.reviewFooter)).toBeNull();
     expect(within(sheet).queryByText(copy.spaces.teams.reviewHighlightsFooter)).toBeNull();
     expect(within(sheet).getByText(copy.spaces.viewer.reviewExcerptsFooter)).toBeTruthy();
-    // Its note opens to be read.
+    // Its note opens to be read, and copied, which changes nothing here (S39b).
     await user.click(within(sheet).getByRole('button', { name: 'Gresham’s telegram' }));
     const reading = await screen.findByRole('dialog', { name: copy.notes.note });
     expect(await within(reading).findByText('Received on the 4th.')).toBeTruthy();
     expect(within(reading).queryByRole('textbox')).toBeNull();
-    expect(within(reading).getAllByRole('button').map((button) => button.textContent)).toEqual([copy.spaces.viewer.done]);
+    expect(within(reading).getAllByRole('button').map((button) => button.textContent)).toEqual([`${copy.copies.menu} ▾`, copy.spaces.viewer.done]);
     expect(fetch.mock.calls.filter(([, init]) => init?.method && init.method !== 'GET')).toEqual([]);
   });
 

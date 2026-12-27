@@ -70,13 +70,13 @@ it('asks before a team’s saved search is deleted for everyone in the team, nam
   ]);
 });
 
-it('lists a team’s saved searches to a viewer, who can run one and has nothing to rename or delete it by (S39c)', async () => {
+it('lists a team’s saved searches to a viewer, who can run or copy one and has nothing to rename or delete it by (S39c)', async () => {
   const fetch = stubServer({ ...answersTo('viewer'), [`${space}/saved-searches`]: { total: 1, items: [blockade] } });
   renderAt('/search', { askSession: true });
   await userEvent.click(await screen.findByRole('button', { name: 'Saved searches' }));
   const sheet = within(await screen.findByRole('dialog', { name: 'Saved Searches' }));
   const row = await sheet.findByRole('button', { name: /^Blockade/ });
-  expect(sheet.getAllByRole('button')).toEqual([row, sheet.getByRole('button', { name: 'Done' })]);
+  expect(sheet.getAllByRole('button')).toEqual([row, sheet.getByRole('button', { name: 'Copy Blockade' }), sheet.getByRole('button', { name: 'Done' })]);
   // The team's collections are read for the question before a deletion, which a viewer is never asked.
   expect(fetch.mock.calls.map(([url]) => new URL(url, 'http://localhost').pathname)).not.toContain(`${space}/collections`);
 });
