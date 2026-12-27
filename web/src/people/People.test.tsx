@@ -491,6 +491,32 @@ describe('the People screen', () => {
     expect(fetch.mock.calls.some(([url]) => String(url).endsWith('/api/v1/me/people/separations'))).toBe(false);
   });
 
+  it('sends no correction for a row of the last list, opened in the moment before the list read again is drawn (S42a)', async () => {
+    const fetch = server(curator, { '/api/v1/people/1': { ...adenauer, version: 'v2' } });
+    const { client } = renderAt('/people');
+    const row = await screen.findByRole('button', { name: /^Adenauer, Conrad/ });
+    // Number 1 is Dean Acheson's in the new list, and Adenauer's on the row still on screen.
+    act(() => {
+      client.setQueryData(['people'], added);
+      fireEvent.click(row);
+    });
+    const sheet = await screen.findByRole('dialog', { name: 'Adenauer, Conrad' });
+    await userEvent.click(await within(sheet).findByRole('button', { name: 'Separate Adenauer, Konrad into its own identity' }));
+    expect(await screen.findByText('The people have been rebuilt since this page was loaded, so they have been loaded again: choose once more.')).toBeTruthy();
+    expect(fetch.mock.calls.some(([url]) => String(url).endsWith('/api/v1/me/people/separations'))).toBe(false);
+  });
+
+  it('gives no one the spelling found for whoever had their number in the last list (S42a)', async () => {
+    server(reader, { '/api/v1/people/filter': finds([1], { 1: 'Adenauer, Konrad' }) });
+    const { client } = renderAt('/people');
+    fireEvent.change(await screen.findByRole('searchbox', { name: 'Search people' }), { target: { value: 'konrad' } });
+    expect(await screen.findByText('Also printed as “Adenauer, Konrad”')).toBeTruthy();
+    const drawn = vi.spyOn(rules, 'rowLabel');
+    act(() => client.setQueryData(['people'], added));
+    expect(await screen.findByRole('button', { name: /^Acheson, Dean/ })).toBeTruthy();
+    expect(drawn.mock.calls.filter(([row, spelling]) => row.name === 'Acheson, Dean' && spelling !== undefined)).toEqual([]);
+  });
+
   it('lists the corrections for a curator, with Undo, and says a correction an Import server keeps for its next export', async () => {
     const corrections: PersonCorrections = {
       items: [{ id: 'C1', kind: 'merge', nameA: 'Adenauer, Conrad', nameB: 'Adzhubei, Aleksei I.', madeBy: 'Owner', madeAt: '2026-11-14T13:00:00.000Z', applied: false }],

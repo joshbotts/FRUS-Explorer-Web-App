@@ -82,8 +82,9 @@ export function PeopleScreen() {
   useDocumentTitle(copy.people.title);
   useHeadingReady(!people.isPending);
   const [query, setQuery] = useState('');
-  // The sheet open, and the row that opened it, which focus goes back to, unless a correction rebuilt the list.
-  const [open, setOpen] = useState<PersonRow | null>(null);
+  // The sheet open, with the version of the list its row was drawn from; and the row's button, which focus goes back to,
+  // unless a correction rebuilt the list.
+  const [open, setOpen] = useState<{ row: PersonRow; version: string | undefined } | null>(null);
   const [showCorrections, setShowCorrections] = useState(false);
   const [status, setStatus] = useState('');
   const heading = useRef<HTMLHeadingElement>(null);
@@ -97,10 +98,14 @@ export function PeopleScreen() {
   // The list is drawn a moment after its people are found, and only then, so that typing stays quick over a full corpus's people.
   const shown = useDeferredValue(found);
   const sections = useMemo(() => (list ? displaySections(list, shown) : []), [list, shown]);
-  const openPerson = useCallback((row: PersonRow, button: HTMLButtonElement) => {
-    opener.current = button;
-    setOpen(row);
-  }, []);
+  const version = list?.version;
+  const openPerson = useCallback(
+    (row: PersonRow, button: HTMLButtonElement) => {
+      opener.current = button;
+      setOpen({ row, version });
+    },
+    [version],
+  );
   useAnswerSaid(
     name,
     name === '' ? '' : !answered || !found ? undefined : found.gathering ? copy.people.gatheringTitle : copy.said.matches(found.rollupIds.length),
@@ -187,14 +192,16 @@ export function PeopleScreen() {
               <p>{copy.people.noResultsDetail}</p>
             </div>
           ) : (
-            <PeopleRows sections={sections} spellings={shown?.printedSpellings} onOpen={openPerson} />
+            // The spellings go by the numbers of the list they were found in, and of no other.
+            <PeopleRows sections={sections} spellings={shown?.version === version ? shown?.printedSpellings : undefined} onOpen={openPerson} />
           )}
         </>
       )}
       {open && list && (
         <PersonSheet
-          key={open.rollupId}
-          row={open}
+          key={open.row.rollupId}
+          row={open.row}
+          opened={open.version}
           list={list}
           curator={curator}
           onSaid={setStatus}

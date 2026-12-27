@@ -375,8 +375,11 @@ export function SearchScreen() {
   // encoder off, another user's corpus.
   const heldError = heldSummary.error instanceof ApiError ? heldSummary.error : undefined;
   const layerError = layerResults.error instanceof ApiError ? layerResults.error : undefined;
+  // One refused for a tag that is gone is kept, with what was asked inside it: the refusal shows in place of the results, and
+  // its button holds the list again without the tag (S42a). A server that keeps no tags has no button to give, and lets go.
+  const listRefusal = held && refusedForTag(heldError) && (me.isPending || keepsUserData) ? heldError : undefined;
   const refusal =
-    held && heldError && heldError.status >= 400 && heldError.status < 500
+    held && heldError && !listRefusal && heldError.status >= 400 && heldError.status < 500
       ? heldError
       : held && layerError?.code === 'HELD_LIST_CHANGED'
         ? layerError
@@ -561,6 +564,7 @@ export function SearchScreen() {
             titles={titles}
             userTags={userTags}
             results={results}
+            listRefusal={listRefusal}
             byMeaning={rowsByMeaning && !layered}
             layer={layer}
             held={held !== undefined}
@@ -1136,6 +1140,7 @@ function Results({
   titles,
   userTags,
   results,
+  listRefusal,
   byMeaning,
   layer,
   held,
@@ -1157,6 +1162,8 @@ function Results({
   titles: Map<string, string>;
   userTags: UserTag[] | undefined;
   results: UseQueryResult<SearchResultList, unknown>;
+  /** Why the held list is refused, where that shows in place of its rows, which can be from before. */
+  listRefusal: ApiError | undefined;
   /** Whether the rows are a search by meaning's, a `MeaningSearchResult` with the run's account (S27d). */
   byMeaning: boolean;
   /** A layer's account, when the rows are a layer's inside a held list (S27e). */
@@ -1189,8 +1196,8 @@ function Results({
   // The last page stays on screen while the next loads, so the pager keeps its focus and the
   // count stays one live region.
   const list = results.data;
-  const failed = results.isError && !results.isFetching;
-  const error = results.error;
+  const failed = listRefusal !== undefined || (results.isError && !results.isFetching);
+  const error = listRefusal ?? results.error;
   const first = list && list.items.length > 0 ? list.offset + 1 : 0;
   const last = list ? list.offset + list.items.length : 0;
   // A search by meaning's account of its run, and its rows read as a list alone: the readings read a keyword match.

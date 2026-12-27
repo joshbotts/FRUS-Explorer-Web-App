@@ -38,12 +38,15 @@ export function outcomeLine(done: string, outcome: CorrectionOutcome, undone = f
 
 export function PersonSheet({
   row,
+  opened,
   list,
   curator,
   onClose,
   onSaid,
 }: {
   row: PersonRow;
+  /** The version of the list the row was drawn from. The list can have been read again since, and number everyone otherwise. */
+  opened: string | undefined;
   list: PeopleList;
   curator: boolean;
   /** Called once it has closed, with what a correction did, or nothing. */
@@ -56,8 +59,6 @@ export function PersonSheet({
 }) {
   const client = useQueryClient();
   const sheet = useQuery(personQuery(row.rollupId));
-  // The list the row came from. It can be read again while the sheet is open, and may then number everyone otherwise.
-  const [opened] = useState(list.version);
   const headingId = useId();
   const body = useRef<HTMLDivElement>(null);
   const mergeButton = useRef<HTMLButtonElement>(null);

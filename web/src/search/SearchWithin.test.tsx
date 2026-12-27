@@ -403,6 +403,7 @@ describe('search within these results', () => {
       '/api/v1/me/tags': () => ({ items: tags }),
       'POST /api/v1/me/history/searches': { outcome: 'inserted', anchor: { entryId: 'R1', queryText: 'q' } },
       '/api/v1/search': (url: URL) => (refused(url) ? refusal : list(keywordRows)),
+      '/api/v1/search/held': (url: URL) => (refused(url) ? refusal : held()),
       '/api/v1/search/within': (url: URL) => (refused(url) ? refusal : ranked),
     });
     const { router } = renderAt(foundByIt ? `/search?keywords=treaties&userTagIds=${berlin}` : '/search?keywords=treaties');
@@ -421,6 +422,61 @@ describe('search within these results', () => {
     // A list held again is asked for by its search alone, the server having said nothing of its members yet.
     expect(query(calls(fetch, 'GET', '/api/v1/search/within').at(-1)![0]).get('within')).toBe(foundByIt ? 'keywords=treaties' : 'keywords=treaties&members=abc');
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('searchbox', { name: 'Search the documents' })));
+  });
+
+  describe('where the server refuses the list itself for a tag that is gone (S42a)', () => {
+    const berlin = 'C0000000-0000-4000-8000-000000000001';
+    const refusal = new ProblemAnswer(404, 'TAG_NOT_FOUND', `You have no tag with the id ${berlin}.`);
+    const byBerlin = `keywords=treaties&userTagIds=${berlin}`;
+    /** A server whose reader has `tags()`, and which refuses each search by another. */
+    function tagged(tags: () => { id: string; name: string }[], userData = true) {
+      const refused = (url: URL) => tags().length === 0 && url.search.includes(berlin);
+      return server({
+        '/api/v1/me': { ...me, userData },
+        '/api/v1/me/tags': () => ({ items: tags() }),
+        'POST /api/v1/me/history/searches': { outcome: 'inserted', anchor: { entryId: 'R1', queryText: 'q' } },
+        '/api/v1/search': (url: URL) => (refused(url) ? refusal : list(keywordRows)),
+        '/api/v1/search/held': (url: URL) => (refused(url) ? refusal : held()),
+        '/api/v1/search/within': (url: URL) => (refused(url) ? refusal : ranked),
+      });
+    }
+    const gone = 'This search filters by a tag that has been deleted or belongs to someone else, so it finds nothing.';
+
+    it('keeps what was asked inside it, opened from a link, and holds it without the tag', async () => {
+      tagged(() => []);
+      const { router } = renderAt(`/search?keywords=the+Soviet+note+on+Berlin&by=meaning&within=${encodeURIComponent(byBerlin)}`);
+      const search = () => router.state.matches.at(-1)?.search as SearchState;
+      const button = await screen.findByRole('button', { name: 'Search Without It' });
+      expect(screen.getByRole('alert').textContent).toBe(gone);
+      expect(search()).toMatchObject({ keywords: 'the Soviet note on Berlin', within: byBerlin });
+      await userEvent.click(button);
+      expect(await screen.findByText('2 results · 1 ranked · 1 not ranked', { exact: false })).toBeTruthy();
+      expect(search()).toMatchObject({ keywords: 'the Soviet note on Berlin', by: 'meaning', within: 'keywords=treaties' });
+      expect(await screen.findByText('Within 2 results for “treaties”')).toBeTruthy();
+    });
+
+    it('says so in place of rows found before the tag was deleted, as the list is held, and holds it without the tag', async () => {
+      let tags = [{ id: berlin, name: 'Berlin' }];
+      tagged(() => tags);
+      const { router } = renderAt(`/search?${byBerlin}`);
+      await screen.findByRole('link', { name: 'Telegram From the Embassy' });
+      tags = [];
+      await userEvent.click(screen.getByRole('button', { name: 'Rank These Results by a Question' }));
+      const button = await screen.findByRole('button', { name: 'Search Without It' });
+      expect(screen.getByRole('alert').textContent).toBe(gone);
+      expect(screen.queryByRole('link', { name: 'Telegram From the Embassy' })).toBeNull();
+      await userEvent.click(button);
+      expect(await screen.findByText('Within 2 results for “treaties”')).toBeTruthy();
+      expect(await screen.findByRole('link', { name: 'Telegram From the Embassy' })).toBeTruthy();
+      expect(router.state.matches.at(-1)?.search).toMatchObject({ within: 'keywords=treaties', by: 'meaning' });
+    });
+
+    it('lets go of it on a server that keeps no tags, which has no button to give', async () => {
+      tagged(() => [], false);
+      const { router } = renderAt(`/search?keywords=the+Soviet+note+on+Berlin&by=meaning&within=${encodeURIComponent(byBerlin)}`);
+      await waitFor(() => expect(router.state.matches.at(-1)?.search).toMatchObject({ keywords: 'treaties', within: undefined }));
+      expect(screen.queryByRole('button', { name: 'Search Without It' })).toBeNull();
+    });
   });
 
   it('recalls a saved search through the list’s own engine, letting go of the list', async () => {

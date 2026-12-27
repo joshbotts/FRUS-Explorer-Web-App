@@ -1,4 +1,4 @@
-import { cleanup, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CollectionListItem } from '../api/collections';
@@ -320,6 +320,7 @@ describe('saved searches in Search', () => {
     await userEvent.click(remove());
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
     expect(calls(fetch, 'DELETE', '/api/v1/me/saved-searches/S1')).toHaveLength(1);
+    await waitFor(() => expect(heard).toEqual([berlin, 'Deleted Treaties.']));
 
     // Where they can't be read the question says so, and the reader decides.
     await userEvent.click(sheet.getByRole('button', { name: 'Done' }));
@@ -328,12 +329,63 @@ describe('saved searches in Search', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Saved searches' }));
     await userEvent.click(await within(await screen.findByRole('dialog', { name: 'Saved Searches' })).findByRole('button', { name: 'Delete Suez' }));
     question = await screen.findByRole('alertdialog', { name: 'Delete “Suez”?' });
-    await waitFor(() =>
-      expect(message()).toBe(
-        `${stays} The app couldn’t check which smart collections this search supplies. Any it supplies will have no documents without it.`,
-      ),
-    );
+    const unread = 'The app couldn’t check which smart collections this search supplies. Any it supplies will have no documents without it.';
+    await waitFor(() => expect(message()).toBe(`${stays} ${unread}`));
     expect(heldOff(remove())).toBe(false);
+    // Each once, and nothing else.
+    await waitFor(() => expect(heard).toEqual([berlin, 'Deleted Treaties.', unread]));
+  });
+
+  it('reads the collections again as the question opens, and says when the search supplies none (S42a)', async () => {
+    const linked = (savedSearchId: string) => ({
+      total: 1,
+      items: [{ id: 'C1', name: 'Berlin', listName: 'Berlin', documentCount: 0, countLine: '', isSmart: true, savedSearchId, projectIds: [] }],
+    });
+    let reading = gate();
+    let answer = linked('S1');
+    server({
+      '/api/v1/me/saved-searches': { total: 2, items: [saved({ id: 'S1', name: 'Treaties' }), saved({ id: 'S2', name: 'Suez' })] },
+      '/api/v1/me/collections': async () => {
+        await reading.opened;
+        return answer;
+      },
+    });
+    const { client } = renderAt('/search?keywords=x');
+    // Read a minute ago, when nothing was linked to either.
+    client.setQueryData(['collections'], { total: 0, items: [] }, { updatedAt: Date.now() - 60_000 });
+    await userEvent.click(await screen.findByRole('button', { name: 'Saved searches' }));
+    const sheet = within(await screen.findByRole('dialog', { name: 'Saved Searches' }));
+    const heard = hearing();
+    await userEvent.click(await sheet.findByRole('button', { name: 'Delete Treaties' }));
+    const question = await screen.findByRole('alertdialog', { name: 'Delete “Treaties”?' });
+    const stays = 'The saved search is deleted. The documents it finds are not.';
+    const message = () => document.getElementById(screen.getByRole('alertdialog').getAttribute('aria-describedby')!)?.textContent;
+    const remove = () => screen.getByRole('button', { name: 'Delete' });
+    expect(message()).toBe(`${stays} Checking which smart collections this search supplies…`);
+    expect(heldOff(remove())).toBe(true);
+    reading.open();
+    const berlin = `${stays} This search supplies the documents for the smart collection “Berlin,” which will have none without it.`;
+    await waitFor(() => expect(message()).toBe(berlin));
+    // Read again behind the question, as when the reader comes back to the window, they leave what it says as it is.
+    answer = linked('S2');
+    await act(() => client.invalidateQueries({ queryKey: ['collections'] }));
+    expect(client.getQueryData(['collections'])).toEqual(answer);
+    await framesPass();
+    expect(message()).toBe(berlin);
+    expect(heldOff(remove())).toBe(false);
+    await userEvent.click(within(question).getByRole('button', { name: 'Cancel' }));
+
+    // Out of date again, and the one linked to this search let go of since: the question ends with nothing to add, and says so.
+    reading = gate();
+    void client.invalidateQueries({ queryKey: ['collections'] });
+    answer = linked('S1');
+    await userEvent.click(sheet.getByRole('button', { name: 'Delete Suez' }));
+    await screen.findByRole('alertdialog', { name: 'Delete “Suez”?' });
+    expect(message()).toBe(`${stays} Checking which smart collections this search supplies…`);
+    reading.open();
+    await waitFor(() => expect(message()).toBe(stays));
+    expect(heldOff(remove())).toBe(false);
+    await waitFor(() => expect(heard.at(-1)).toBe('This search supplies no smart collections.'));
   });
 
   it('takes a saved search that is already gone, deleted by a teammate or in another window, as deleted (S42a)', async () => {

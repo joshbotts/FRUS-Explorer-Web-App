@@ -399,8 +399,9 @@ export const copy = {
       `This search supplies the documents for the smart collection “${name}”, which will have none without it.`,
     deleteCollections: (count: number) =>
       `This search supplies the documents for ${count.toLocaleString('en-US')} smart collections, which will have none without it.`,
-    /** The web's own, whose question can come before the collections are read. */
+    /** The web's own, whose question can come before the collections are read. That there are none is said aloud alone, once they are. */
     deleteReading: 'Checking which smart collections this search supplies…',
+    deleteSuppliesNone: 'This search supplies no smart collections.',
     deleteUnread: 'The app couldn’t check which smart collections this search supplies. Any it supplies will have no documents without it.',
     deleteConfirm: 'Delete',
     deleteCancel: 'Cancel',

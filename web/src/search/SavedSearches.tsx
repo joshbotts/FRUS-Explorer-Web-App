@@ -138,7 +138,7 @@ export function SavedSearchesDialog({ onRecall, onClose }: { onRecall: (search: 
   // The search whose Delete asks, as it was when it was pressed; and the collections, asked for as the sheet opens, so that
   // the question has at once those the search supplies.
   const [deleting, setDeleting] = useState<SavedSearch | null>(null);
-  const collections = useQuery(collectionsQuery);
+  useQuery(collectionsQuery);
 
   // Each row's watermark, one after another, as the Mac evaluates them: a cold count can take a while,
   // and one request per row at once would contend the index. Stopped when the list changes or the sheet
@@ -322,12 +322,7 @@ export function SavedSearchesDialog({ onRecall, onClose }: { onRecall: (search: 
         </div>
       </div>
       {deleting && (
-        <DeleteSavedSearch
-          search={deleting}
-          supplies={collections.data?.items.filter((collection) => collection.savedSearchId === deleting.id).map((collection) => collection.listName)}
-          unread={collections.isError}
-          onClose={(deleted) => answered(deleting, deleted)}
-        />
+        <DeleteSavedSearch search={deleting} onClose={(deleted) => answered(deleting, deleted)} />
       )}
     </Modal>
   );
@@ -346,19 +341,7 @@ function suppliedLine(supplies: string[]): string {
  * before the question can say which those are, or that they can't be read. One changed since the list was read is not deleted, and
  * the question says who changed it and when.
  */
-function DeleteSavedSearch({
-  search,
-  supplies,
-  unread,
-  onClose,
-}: {
-  search: SavedSearch;
-  /** The smart collections linked to it, by the names their rows print, once they are read. */
-  supplies: string[] | undefined;
-  /** Whether they couldn't be. */
-  unread: boolean;
-  onClose: (deleted: boolean) => void;
-}) {
+function DeleteSavedSearch({ search, onClose }: { search: SavedSearch; onClose: (deleted: boolean) => void }) {
   const client = useQueryClient();
   const headingId = useId();
   const messageId = useId();
@@ -367,11 +350,20 @@ function DeleteSavedSearch({
   const [failure, setFailure] = useState<string | null>(null);
   const [version, refused] = useVersionRead(search.version?.number);
   const words = copy.savedSearches;
-  // Undefined while they are read.
-  const supplied = supplies ? suppliedLine(supplies) : unread ? words.deleteUnread : undefined;
-  // A question that opens before they are read is read out without them, so they are said as they come.
-  const [early] = useState(supplied === undefined);
-  useAnswerSaid('', supplied, { fromTheFirst: early });
+  // The smart collections linked to it, by the names their rows print. The question reads them again unless they were just
+  // read, since one can have been linked meanwhile: undefined until then.
+  const collections = useQuery(collectionsQuery);
+  const supplies =
+    collections.isFetching || collections.isError
+      ? undefined
+      : collections.data?.items.filter((collection) => collection.savedSearchId === search.id).map((collection) => collection.listName);
+  const read = supplies ? suppliedLine(supplies) : collections.isError && !collections.isFetching ? words.deleteUnread : undefined;
+  // What it has said of them stands, though they are read again behind it.
+  const [supplied, setSupplied] = useState(read);
+  if (supplied === undefined && read !== undefined) setSupplied(read);
+  // A question that opens before they are read is read out without them, so they are said as they come, and that there are none.
+  const [early] = useState(read === undefined);
+  useAnswerSaid('', supplied === '' ? words.deleteSuppliesNone : supplied, { fromTheFirst: early });
 
   async function remove() {
     if (busy || supplied === undefined) return;
