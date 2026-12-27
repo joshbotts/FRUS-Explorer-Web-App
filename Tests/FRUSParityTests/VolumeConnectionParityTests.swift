@@ -152,7 +152,10 @@ import Testing
         NoteViewParityTests.expect(try Self.app("CrossReference/CrossReferenceGraphView.swift"), holds: [
             "return MacDocumentTitle.windowTitle(for: centre, volume: volume(centre.volumeId))", ".navigationSubtitle(centreSubtitle)",
         ], file: "CrossReferenceGraphView.swift")
-        // The rule's answers, the app's own tests' among them.
+    }
+
+    /// What the title's rule answers, the app's own tests' cases among them, and what each graph's page calls a volume.
+    @Test func aGraphNamesItsDocumentAndItsVolumes() throws {
         let resources = try ServerResources.load(from: ServedFixture.resources)
         func titled(_ volumeId: String, _ documentId: String, _ number: String?) -> String {
             GraphNames.document(volumeId: volumeId, documentId: documentId, number: number, resources: resources)

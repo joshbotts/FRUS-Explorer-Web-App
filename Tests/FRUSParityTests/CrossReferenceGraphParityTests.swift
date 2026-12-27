@@ -367,9 +367,11 @@ import Testing
             if graph.nodes.contains(where: { $0.kind.hasPrefix("cluster") }) { tally.clusters += 1 }
             if graph.nodes.contains(where: { $0.kind == "extended" }) { tally.extended += 1 }
             if !graph.undownloadedCitingVolumeIds.isEmpty { tally.undownloaded += 1 }
-            // No node is named by its volume's file, in any of the words a reader meets (FRUS-Explorer#2384).
+            // No node is named by its volume's file, in any of the words a reader meets (FRUS-Explorer#2384). A row's title is
+            // one for a document or a page alone: any other node's is its id, which no page shows.
             for node in graph.nodes + (graph.timeline?.dateClusters ?? []) {
-                let words = [node.label, node.title, node.rowTitle, node.header, node.volumeName].compactMap { $0 }
+                let hasRow = ["central", "inbound", "outbound", "extended"].contains(node.kind)
+                let words = [node.label, node.title, hasRow ? node.rowTitle : nil, node.header, node.volumeName].compactMap { $0 }
                 #expect(!words.contains { $0.range(of: "frus[0-9]", options: .regularExpression) != nil }, "\(document.compositeString) \(ask): \(words)")
                 if node.documentId != nil, node.header == nil { headless += 1 }
             }
