@@ -382,20 +382,27 @@ import Testing
         // The summary the app's list of the regions opens with, in three sentences since FRUS-Explorer#2185: its counts the
         // web's grouped numbers, in the singular for one, and its last what a point's position means, the kit's sentence on
         // the map, or on a slice, whose two ends it names by their short citations, the server's.
-        let onASlice = #"On this slice, left to right is how far each document leans from \(SemanticMapExport.closed(ends.from)) toward \(ends.to). Up and down is the middle year each document’s volume covers, with later years higher, not the document’s own date."#
+        // On a slice of the documents' own dates (S42b) it gives the years the ticks give a reader who sees them, and what
+        // the strip holds.
+        let onASlice = #"On this slice, left to right is how far each document leans from \(SemanticMapExport.closed(ends.from)) toward \(ends.to). Up and down is each document’s date, from \(first) to \(last), with later dates higher."#
+        let byVolumeYears = #"On this slice, left to right is how far each document leans from \(SemanticMapExport.closed(ends.from)) toward \(ends.to). Up and down is the middle year each document’s volume covers, with later years higher, not the document’s own date."#
         for (key, words) in [
             ("semanticMap.a11y.summary.regions.one", "%@ region"),
             ("semanticMap.a11y.summary.regions.many", "%@ regions"),
             ("semanticMap.a11y.summary.counts", #"Semantic map: \(regionCount) covering \(CountCopy.documents(covered))."#),
             ("semanticMap.a11y.summary.between.one", "Not listed: %@ document that sits between regions."),
             ("semanticMap.a11y.summary.between.many", "Not listed: %@ documents that sit between regions."),
-            ("semanticMap.a11y.summary.position.slice", onASlice),
+            ("semanticMap.a11y.summary.position.slice.dates", onASlice),
+            ("semanticMap.a11y.summary.position.slice", byVolumeYears),
         ] {
             #expect(NoteViewParityTests.writes(view, key, words), "the app writes \(key)")
         }
-        #expect(tools.contains(#"position: appWords("semanticMap.a11y.summary.position.slice", "\#(onASlice)"))"#))
-        #expect(tools.contains("let ends = sliceNames(from: from, to: to)"))
+        #expect(tools.contains(#"appWords("semanticMap.a11y.summary.position.slice.dates", "\#(onASlice)"), SemanticMapExport.sliceStrip(scale, locale: SearchItem.locale),"#))
+        #expect(tools.contains(#"return appWords("semanticMap.a11y.summary.position.slice", "\#(byVolumeYears)")"#))
+        #expect(tools.contains("let ends = sliceNames(from: from, to: to)") && tools.contains("position: Self.position(ends, scale: scale))"))
         NoteViewParityTests.expect(view, holds: [
+            "let first = String(scale.minYear), last = String(scale.maxYear)",
+            #"SemanticMapExport.sliceStrip(scale, locale: locale), ].compactMap { $0 }.joined(separator: " ")"#,
             #"return Self.spokenSummary(regions: listed.count, covered: coverage.inRegions, between: coverage.between, slice: sliceNames, scale: model.sliceScale)"#,
             #"} ?? SemanticMapExport.mapPosition return [counts, unlisted, position].joined(separator: " ")"#,
             // Under the map, the same sentence.

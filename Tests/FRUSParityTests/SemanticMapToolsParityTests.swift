@@ -168,7 +168,8 @@ import Testing
 
     // MARK: The slice
 
-    /// The kit's slice for two poles over the bundled tier, each volume's year from the catalogue, or its refusal.
+    /// The kit's slice for two poles over the bundled tier, each document at its own date from the series maps' files
+    /// (the app's L179, PLAN's S42b), or its refusal.
     static func poles(_ kit: Kit, from: String, to: String) -> SemanticMapPoles.Resolution {
         SemanticMapPoles.resolve(negative: from, positive: to, isReady: true) {
             SemanticAxis.centroid(forVolume: $0, index: kit.index, corpus: kit.tiers.corpus)
@@ -177,8 +178,7 @@ import Testing
 
     static func slice(_ kit: Kit, from: String, to: String) throws -> SemanticMapSlice.Layout {
         guard case .axis(let axis) = poles(kit, from: from, to: to) else { throw APIParityError("\(from) and \(to) draw no slice") }
-        return SemanticMapSlice.layout(along: axis, map: kit.map.vectors, index: kit.index, corpus: kit.tiers.corpus,
-                                       yearForVolume: { SemanticMapVolumes.coverageYear(of: kit.catalogue[$0]) })
+        return SemanticMapSlice.layout(along: axis, map: kit.map.vectors, corpus: kit.tiers.corpus, dates: kit.series.dates)
     }
 
     @Test func aSliceAndItsRefusalsAreTheKits() async throws {
@@ -205,14 +205,19 @@ import Testing
                 #expect(answer.ticks == SemanticMapSlice.tickYears(for: layout.scale).map {
                     .init(year: $0, y: SemanticMapSlice.y(forYear: $0, scale: layout.scale) * extent)
                 })
-                #expect(answer.gutterY == (layout.scale.undatedCount > 0 ? SemanticMapSlice.gutterY * extent : nil))
+                // The strip holds the documents dated before 1860, on its label and in a sentence.
+                let strip = try #require(SemanticMapSlice.stripContents(layout.scale, locale: Self.locale))
+                let sentence = try #require(SemanticMapExport.sliceStrip(layout.scale, locale: Self.locale))
+                #expect(answer.gutterY == SemanticMapSlice.gutterY * extent && answer.strip == .init(label: strip, sentence: sentence))
+                #expect(strip == "\(layout.scale.earlyCount) dated before 1860" && layout.scale.earlyCount > 0 && layout.scale.undatedCount == 0, "\(strip)")
+                #expect(answer.ticks?.map(\.year) == [1875, 1900, 1925, 1950, 1975])
                 // Each end by its short citation, and the sentences by the names the kit gives the pair, the second without
                 // what the first has said.
                 #expect(answer.fromName == kit.volumeName(from) && answer.toName == kit.volumeName(to))
                 let ends = SemanticMapExport.sliceVolumeNames(negative: (from, kit.catalogue[from]), positive: (to, kit.catalogue[to]))
                 #expect(answer.caveat == SemanticMapSlice.caveat(from: ends.from, to: ends.to, height: layout.scale.height))
                 #expect(answer.caveat?.contains("from \(SemanticMapExport.closed(ends.from)) toward \(ends.to).") == true, "\(answer.caveat ?? "")")
-                #expect(answer.position == "On this slice, left to right is how far each document leans from \(SemanticMapExport.closed(ends.from)) toward \(ends.to). Up and down is the middle year each document’s volume covers, with later years higher, not the document’s own date.")
+                #expect(answer.position == "On this slice, left to right is how far each document leans from \(SemanticMapExport.closed(ends.from)) toward \(ends.to). Up and down is each document’s date, from \(layout.scale.minYear) to \(layout.scale.maxYear), with later dates higher. \(sentence)")
                 // Every point at the kit's place, with its region from the map, six bytes a point.
                 let points = try await SemanticMapReadingParityTests.get(client, "/api/v1/semantic/map/slice/points", "from=\(from)&to=\(to)")
                 var expected = [UInt8]()
@@ -225,6 +230,10 @@ import Testing
                     }
                 }
                 #expect(Array(points.body.readableBytesView) == expected, "\(from) → \(to)'s points are the kit's")
+                // Two documents of one volume stand apart by their own dates, where their volume's year put them side by side:
+                // the exchanges begin in November 1960 and end in November 1963.
+                let volume = try #require(kit.index.rows(forVolume: "frus1961-63v06"))
+                #expect(Set(volume.map { layout.positions[$0].y }).count > 50, "the volume's documents stand at their own dates")
                 // A pick on the slice scans the slice's places, under a scope as the map's does.
                 for scope in try SemanticMapReadingParityTests.scopes(kit).prefix(3) {
                     let mask = SemanticMapReadingParityTests.mask(kit, scope)

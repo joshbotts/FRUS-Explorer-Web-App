@@ -13,10 +13,10 @@
 //   POST /api/v1/me/working-corpora/region?…          a region's card saved the same way (`SemanticMapCapture.region`)
 //   GET  /api/v1/semantic/map/slice?from=&to=         two volumes as the axis's poles (`SemanticAxis.centroid`,
 //                                                     `SemanticMapPoles.resolve`): the app's refusals, or the slice's
-//                                                     scale, ticks and caveat (`SemanticMapSlice`), with each volume named
-//                                                     by its short citation
+//                                                     scale, ticks, strip and caveat (`SemanticMapSlice`), with each volume
+//                                                     named by its short citation
 //   GET  /api/v1/semantic/map/slice/points?from=&to=  the slice's points, six bytes a point as the map's are, each at its
-//                                                     projection and its volume's year (`SemanticMapSlice.layout`), with
+//                                                     projection and its own date (`SemanticMapSlice.layout`, S42b), with
 //                                                     its region from the map
 //   GET  /api/v1/semantic/map/slice/pick?…            the point nearest a point of the slice's grid, as the map's pick is
 //   GET  /api/v1/semantic/map/nearest?document=       Nearest in meaning, a point's card's ten: the semantic source S26d
@@ -32,8 +32,10 @@
 //                                                     set is owed when it is chosen (S34b)
 // Each takes a scope as the reading does, one of the reader's own sets among them (`SemanticMapSets.swift`).
 // A slice is the map laid out again, so whatever is drawn on it is asked of it: the lasso and a pick take its poles, and
-// scan its positions, as the app's scan the positions on screen. A slice whose volumes have no coverage year is laid out
-// too, every document in its gutter, as the kit lays it out since FRUS-Explorer#2030 (#1986).
+// scan its positions, as the app's scan the positions on screen. Its height is each document's own date, which the series
+// maps' files hold (FRUS-Explorer#2343, PLAN's S42b). Where those files are refused it is the middle year the document's
+// volume covers, as every slice's was before, and each sentence says which. A slice whose volumes have no coverage year
+// is laid out then too, every document in its gutter, as the kit lays it out since FRUS-Explorer#2030 (#1986).
 
 import FRUSCoreKit
 import FRUSLightCore
@@ -91,14 +93,23 @@ public struct SemanticMapSliceAnswer: Codable, Equatable, Sendable, ResponseEnco
         public var notice: String
     }
 
-    /// The years the slice's height spans, and the documents of volumes with none (`SemanticMapSlice.Scale`).
+    /// The years the slice's height spans, and the documents with no date, their own or their volume's
+    /// (`SemanticMapSlice.Scale`).
     public struct Scale: Codable, Equatable, Sendable {
         public var minYear: Int
         public var maxYear: Int
         public var undatedCount: Int
-        /// Whether any volume on the slice has a year: without one every document is in the gutter, the years are 0
+        /// Whether anything on the slice has a year: without one every document is in the gutter, the years are 0
         /// and 0, which name none, and the side names no year (FRUS-Explorer#1986, #2030).
         public var hasDatedYears: Bool
+    }
+
+    /// What the strip under a slice of the documents' own dates holds: those dated before its first year, and any with none.
+    public struct Strip: Codable, Equatable, Sendable {
+        /// The strip's label, "455 dated before 1860" (`SemanticMapSlice.stripContents(_:locale:)`).
+        public var label: String
+        /// The same in a sentence, for a reader the picture is hidden from (`SemanticMapExport.sliceStrip(_:locale:)`).
+        public var sentence: String
     }
 
     /// A year the slice's side names (`tickYears`), at its place on the slice's grid (`y(forYear:scale:)`).
@@ -118,12 +129,15 @@ public struct SemanticMapSliceAnswer: Codable, Equatable, Sendable, ResponseEnco
     public var gridExtent: Int?
     public var scale: Scale?
     public var ticks: [Tick]?
-    /// The undated volumes' row on the slice's grid (`gutterY`), when any document is in it.
+    /// The row under every dated one on the slice's grid (`gutterY`), when any document is in it.
     public var gutterY: Float?
+    /// What that row holds on a slice of the documents' own dates; absent where it holds nothing, and on a slice of the
+    /// volumes' years, whose row holds the `undatedCount` of the scale.
+    public var strip: Strip?
     /// What a place on the slice means and what it does not (`SemanticMapSlice.caveat(from:to:height:)`), under the map.
     public var caveat: String?
     /// The same in the opening line of the regions' list, for a reader the picture is hidden from
-    /// (`semanticMap.a11y.summary.position.slice`).
+    /// (`semanticMap.a11y.summary.position.slice.dates`, or `….slice` for the volumes' years).
     public var position: String?
 }
 
@@ -219,9 +233,11 @@ actor SemanticMapTools {
             guard case .success(let tiers) = await vectors.tiers() else {
                 return .failure(SemanticMapFiles.malformed("the bundled vectors are refused"))
             }
+            // The documents' dates are the series maps', which are refused apart from the map: a slice is drawn without them.
+            let dates = try? await reading.series.loaded().get().maps.dates
             do {
                 return try await Blocking.run {
-                    Self.laidOut(from: from, to: to, plane: plane, corpus: tiers.corpus,
+                    Self.laidOut(from: from, to: to, plane: plane, corpus: tiers.corpus, dates: dates,
                                  yearForVolume: { SemanticMapVolumes.coverageYear(of: resources.volume($0)) })
                 }
             } catch {
@@ -238,10 +254,11 @@ actor SemanticMapTools {
     /// The slices kept: each 1.9 MB of points beside its 1.3 MB of positions.
     static let keptSlices = 4
 
-    /// The kit's rule for two poles, as the app's `setPole` applies it, and the slice it lays out: each point by its
-    /// sign bits' projection onto the axis and its volume's year, the coverage midpoint the catalogue gives it.
+    /// The kit's rule for two poles, as the app's `setPole` applies it, and the slice it lays out, as the app's `setSlice`
+    /// lays it: each point by its sign bits' projection onto the axis and its own date; or, with no dates to read, its
+    /// volume's year, the coverage midpoint the catalogue gives it.
     static func laidOut(from: String, to: String, plane: SemanticMapReading.Plane, corpus: SemanticCorpusVectors,
-                        yearForVolume: (String) -> Int?) -> Result<Poles, APIProblem> {
+                        dates: SeriesDates?, yearForVolume: (String) -> Int?) -> Result<Poles, APIProblem> {
         let index = plane.index
         // The server's plane is read before it is asked, so the pair is never deferred for a load.
         let resolution = SemanticMapPoles.resolve(negative: from, positive: to, isReady: true) { volume in
@@ -256,10 +273,13 @@ actor SemanticMapTools {
         case .incomplete, .deferred:
             return .failure(SemanticMapFiles.malformed("the poles \(from) and \(to) were neither refused nor resolved"))
         }
-        // A slice with no volume dated is laid out too, every document in the gutter, as the kit lays it out since
-        // FRUS-Explorer#2030 (#1986).
-        let layout = SemanticMapSlice.layout(along: axis, map: plane.map.vectors, index: index, corpus: corpus,
-                                             yearForVolume: yearForVolume)
+        let layout = if let dates {
+            SemanticMapSlice.layout(along: axis, map: plane.map.vectors, corpus: corpus, dates: dates)
+        } else {
+            // With no volume dated either, every document is in the gutter, as the kit lays it out since FRUS-Explorer#2030
+            // (#1986).
+            SemanticMapSlice.layout(along: axis, map: plane.map.vectors, index: index, corpus: corpus, yearForVolume: yearForVolume)
+        }
         var points = ByteBufferAllocator().buffer(capacity: layout.positions.count * SemanticMapArtifacts.bytesPerDocument)
         for (row, position) in layout.positions.enumerated() {
             points.writeInteger(UInt16(bitPattern: position.x), endianness: .little)
@@ -286,6 +306,7 @@ actor SemanticMapTools {
             let scale = slice.layout.scale
             let extent = Float(SemanticAxis.sliceExtent)
             let ends = sliceNames(from: from, to: to)
+            let strip = SemanticMapSlice.stripContents(scale, locale: SearchItem.locale)
             return SemanticMapSliceAnswer(
                 from: from, to: to, fromName: fromName, toName: toName, gridExtent: SemanticAxis.sliceExtent,
                 scale: .init(minYear: scale.minYear, maxYear: scale.maxYear, undatedCount: scale.undatedCount,
@@ -293,10 +314,24 @@ actor SemanticMapTools {
                 ticks: SemanticMapSlice.tickYears(for: scale).map {
                     .init(year: $0, y: SemanticMapSlice.y(forYear: $0, scale: scale) * extent)
                 },
-                gutterY: scale.undatedCount > 0 ? SemanticMapSlice.gutterY * extent : nil,
+                gutterY: strip != nil || scale.undatedCount > 0 ? SemanticMapSlice.gutterY * extent : nil,
+                strip: strip.map { .init(label: $0, sentence: SemanticMapExport.sliceStrip(scale, locale: SearchItem.locale) ?? $0) },
                 caveat: SemanticMapSlice.caveat(from: ends.from, to: ends.to, height: scale.height),
-                position: appWords("semanticMap.a11y.summary.position.slice", "On this slice, left to right is how far each document leans from \(SemanticMapExport.closed(ends.from)) toward \(ends.to). Up and down is the middle year each document’s volume covers, with later years higher, not the document’s own date."))
+                position: Self.position(ends, scale: scale))
         }
+    }
+
+    /// What a point's place on a slice means, the last of what the app says before its list of regions (`spokenSummary`): on
+    /// one of the documents' own dates, with the years its ticks give a reader who sees them, and what its strip holds.
+    static func position(_ ends: (from: String, to: String), scale: SemanticMapSlice.Scale) -> String {
+        guard case .documentDates = scale.height else {
+            return appWords("semanticMap.a11y.summary.position.slice", "On this slice, left to right is how far each document leans from \(SemanticMapExport.closed(ends.from)) toward \(ends.to). Up and down is the middle year each document’s volume covers, with later years higher, not the document’s own date.")
+        }
+        let (first, last) = (String(scale.minYear), String(scale.maxYear))
+        return [
+            appWords("semanticMap.a11y.summary.position.slice.dates", "On this slice, left to right is how far each document leans from \(SemanticMapExport.closed(ends.from)) toward \(ends.to). Up and down is each document’s date, from \(first) to \(last), with later dates higher."),
+            SemanticMapExport.sliceStrip(scale, locale: SearchItem.locale),
+        ].compactMap { $0 }.joined(separator: " ")
     }
 
     /// The slice a request's `from` and `to` name, which must draw one; none for a request that names neither.

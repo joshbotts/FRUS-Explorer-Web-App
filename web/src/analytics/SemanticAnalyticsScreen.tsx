@@ -15,7 +15,7 @@
 //
 // Since S28e, the map's tools: with Lasso on, a drag draws a lasso, whose card says what it caught and saves it as a
 // working corpus; a region's card saves its region the same way; a point's card sets the axis's poles, its volume as the
-// low end or the high, and the two lay the corpus out as a slice, each point by its projection and its volume's year,
+// low end or the high, and the two lay the corpus out as a slice, each point by its projection and its own date (S42b),
 // which the address carries, both poles or neither, as the request does, until Back to the map; a point's card lists its
 // nearest in meaning; and Export writes the regions' CSV with the kit's method block, or draws the figure as PNG with
 // the kit's caption band, as the analytics' are. On a slice, a pick, a lasso and a document shown find their points
@@ -336,6 +336,7 @@ export function SemanticAnalyticsScreen() {
         ...sliceEnds,
         ticks: sliced.answer.ticks ?? [],
         gutterY: sliced.answer.gutterY,
+        strip: sliced.answer.strip?.label,
         undatedCount: sliced.answer.scale?.undatedCount ?? 0,
       }
     : undefined;
@@ -1077,6 +1078,7 @@ export function SemanticAnalyticsScreen() {
                       <AxisCard
                         slice={sliceEnds}
                         scale={sliced?.answer.scale}
+                        strip={sliced?.answer.strip}
                         pole={pole && (pole.name ?? pole.volume)}
                         notice={axisNotice}
                         laying={laying}

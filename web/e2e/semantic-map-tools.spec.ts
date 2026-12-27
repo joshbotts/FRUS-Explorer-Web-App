@@ -116,7 +116,15 @@ test('sets the axis’s two poles from points’ cards and resets them, by keybo
   expect(high.x).toBeGreaterThanOrEqual(middle);
   expect(high.x + high.width).toBeLessThanOrEqual(frame.x + frame.width);
   expect(Math.max(low.y + low.height, high.y + high.height)).toBeLessThanOrEqual(frame.y + frame.height);
-  await expect(page.locator('.semantic-slice-tick').first()).toHaveText(/^\d{4}$/);
+  // Each document at its own date (S42b): a year each quarter-century up the side, and over the strip at the foot, clear of
+  // the two ends' names, how many are dated before them.
+  await expect(page.locator('.semantic-slice-tick')).toHaveText(['1875', '1900', '1925', '1950', '1975']);
+  await expect(page.locator('.semantic-map-caveat')).toContainText('Up and down is each document’s date, with later dates higher.');
+  const strip = page.locator('.semantic-slice-strip');
+  await expect(strip).toHaveText(/^\d{3} dated before 1860$/);
+  const label = (await strip.boundingBox())!;
+  expect(label.y + label.height).toBeLessThanOrEqual(Math.min(low.y, high.y));
+  expect(Math.abs(label.x + label.width / 2 - middle)).toBeLessThanOrEqual(1);
   await expect(textIn(other, /^On the map no direction has a meaning\./)).toHaveCount(0);
   await axeCheck(page);
 

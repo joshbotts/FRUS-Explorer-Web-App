@@ -3421,6 +3421,7 @@ dialog.cross-volume {
 
 .semantic-slice-tick,
 .semantic-slice-pole,
+.semantic-slice-strip,
 .semantic-slice-gutter {
   font-size: 0.6875rem;
   line-height: 1.2;
@@ -3428,9 +3429,16 @@ dialog.cross-volume {
   forced-color-adjust: none;
 }
 
-.semantic-slice-tick {
+.semantic-slice-tick,
+.semantic-slice-strip {
   color: rgba(255, 255, 255, 0.7);
   font-variant-numeric: tabular-nums;
+}
+
+/* What the strip under a slice's dated rows holds, placed from the two volumes' names (S42b), which it stands over. */
+.semantic-slice-strip {
+  position: absolute;
+  white-space: nowrap;
 }
 
 /* A slice's two volumes along the foot of the map, side by side, half the width each and two lines at most, as the app's. */

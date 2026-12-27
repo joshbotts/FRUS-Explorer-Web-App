@@ -192,17 +192,24 @@ import Testing
             (Self.view, #"return SemanticAxis.centroid(forVolume: volumeID, index: index, corpus: vectors)"#,
              Self.tools, #"SemanticAxis.centroid(forVolume: volume, index: index, corpus: corpus)"#),
             (Self.view, #"poles = (nil, nil) requestedPoles = (nil, nil) axisNotice = nil"#, Self.screen, #"setPoles({}); setNotice(undefined);"#),
-            // The layout, each volume's year the middle of the years it covers: the app's where it has no dates to read. Its
-            // other layout places each document by its own date (its L179), which the web leaves for later (PLAN's S38a).
+            // The layout, each document at its own date (the app's L179, PLAN's S42b), which the series maps' files hold; and
+            // where they are refused, the middle of the years its volume covers.
             (Self.view, #"""
+             let layout = if let dates = sliceDates.days() {
+                 SemanticMapSlice.layout(along: axis, map: map, corpus: vectors, dates: dates)
              } else {
                  SemanticMapSlice.layout(along: axis, map: map, index: index, corpus: vectors, yearForVolume: yearForVolume)
              }
              """#,
              Self.tools, #"""
-             let layout = SemanticMapSlice.layout(along: axis, map: plane.map.vectors, index: index, corpus: corpus,
-                                                  yearForVolume: yearForVolume)
+             let layout = if let dates {
+                 SemanticMapSlice.layout(along: axis, map: plane.map.vectors, corpus: corpus, dates: dates)
+             } else {
              """#),
+            (Self.view, #"SemanticMapSlice.layout(along: axis, map: map, index: index, corpus: vectors, yearForVolume: yearForVolume)"#,
+             Self.tools, #"SemanticMapSlice.layout(along: axis, map: plane.map.vectors, index: index, corpus: corpus, yearForVolume: yearForVolume)"#),
+            (Self.view, #"days: { BundledSeriesMaps.maps?.dates })"#,
+             Self.tools, #"let dates = try? await reading.series.loaded().get().maps.dates"#),
             (Self.view, #"SemanticMapVolumes.coverageYear(of: appState.manifestStore.entry(forVolumeId: volumeID))"#,
              Self.tools, #"yearForVolume: { SemanticMapVolumes.coverageYear(of: resources.volume($0)) })"#),
             // Only a complete axis travels in the request, as the address carries both poles or neither.
@@ -244,7 +251,6 @@ import Testing
              .lineLimit(2)
              """#,
              Self.map, #"""
-             <span className="semantic-slice-poles">
                <span className="semantic-slice-pole">{words.axis.low(slice.from)}</span>
                <span className="semantic-slice-pole">{words.axis.high(slice.to)}</span>
              </span>
@@ -255,12 +261,21 @@ import Testing
              Self.styles, #".semantic-slice-pole { display: -webkit-box; flex: 1 1 0; min-width: 0;"#),
             (Self.view, #".font(.caption2.weight(.medium)) .lineLimit(2) .foregroundStyle(.white.opacity(0.85))"#,
              Self.styles, #"-webkit-line-clamp: 2; line-clamp: 2; color: rgba(255, 255, 255, 0.85); font-weight: 500;"#),
-            // The strip's label. A slice of the documents' own dates, which the app draws, names first what it holds there
-            // (`stripContents`); one of their volumes' years, as the web's are, has the undated alone.
+            // The strip's label. A slice of the documents' own dates names what it holds there (`stripContents`), over the
+            // strip's middle, in the ticks' color; the web's stands over the two volumes' names besides, where the app's keeps
+            // clear of its axis card, which the web's page has under the map. One of their volumes' years has the undated alone.
+            (Self.view, #"if let holds = SemanticMapSlice.stripContents(scale) { let above = gutterAt.y - 14"#,
+             Self.tools, #"let strip = SemanticMapSlice.stripContents(scale, locale: SearchItem.locale)"#),
+            (Self.view, #"if let holds = SemanticMapSlice.stripContents(scale) { let above = gutterAt.y - 14"#,
+             Self.map, #"const above = gutter === undefined ? undefined : gutter - 14;"#),
+            (Self.view, #"SIMD2<Float>(0, SemanticMapModel.sliceGutterY * extent),"#,
+             Self.map, #"viewPoint(camera, size, [0, slice.gutterY]);"#),
+            (Self.view, #"if above > 8, above < proxy.size.height - 8 { Text(verbatim: holds) .font(.caption2) .foregroundStyle(.white.opacity(0.7))"#,
+             Self.map, #"{slice.strip !== undefined && above !== undefined && inView(above) && ("#),
+            (Self.view, #"if above > 8, above < proxy.size.height - 8 { Text(verbatim: holds) .font(.caption2) .foregroundStyle(.white.opacity(0.7))"#,
+             Self.styles, #".semantic-slice-tick, .semantic-slice-strip { color: rgba(255, 255, 255, 0.7);"#),
             (Self.view, #"} else if scale.undatedCount > 0, gutterAt.y > 8, gutterAt.y < proxy.size.height - 8 {"#,
-             Self.map, #"const gutter = slice.undatedCount > 0 && slice.gutterY !== undefined"#),
-            (Self.view, #"} else if scale.undatedCount > 0, gutterAt.y > 8, gutterAt.y < proxy.size.height - 8 {"#,
-             Self.map, #"{gutter !== undefined && inView(gutter) && ("#),
+             Self.map, #"{slice.strip === undefined && slice.undatedCount > 0 && gutter !== undefined && inView(gutter) && ("#),
             (Self.view, #".position(x: 44, y: gutterAt.y)"#, Self.map, #"style={{ left: '44px', top: `${gutter}px` }}"#),
             // The names are drawn on the map alone; a tap on one is a slice's no more.
             (Self.view, #"let labels = model.slice == nil ? SemanticMapLabelLayout.labels("#, Self.screen, #"names={!sliced}"#),

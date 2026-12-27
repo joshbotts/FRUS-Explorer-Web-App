@@ -400,7 +400,7 @@ export interface SemanticMapPoleRefusal {
   notice: string;
 }
 
-/** `GET /api/v1/semantic/map/slice`: two poles' slice, its scale, its ticks and its caveat; or their refusal. */
+/** `GET /api/v1/semantic/map/slice`: two poles' slice, its scale, its ticks, its strip and its caveat; or their refusal. */
 export interface SemanticMapSlice {
   from: string;
   to: string;
@@ -410,15 +410,23 @@ export interface SemanticMapSlice {
   refusal?: SemanticMapPoleRefusal;
   /** Half the slice's grid. */
   gridExtent?: number;
-  /** The slice's years, 0 and 0 when no volume on it has one (`hasDatedYears` false), and its undated documents. */
+  /** The slice's years, 0 and 0 when nothing on it has one (`hasDatedYears` false), and its undated documents. */
   scale?: { minYear: number; maxYear: number; undatedCount: number; hasDatedYears: boolean };
   /** Each year the side names, at its place on the slice's grid. */
   ticks?: { year: number; y: number }[];
-  /** The undated volumes' row on the grid, when any document is in it. */
+  /** The row under every dated one on the grid, when any document is in it. */
   gutterY?: number;
+  /** What that row holds on a slice of the documents' own dates (S42b), as its label and in a sentence. */
+  strip?: SemanticMapStrip;
   /** What a place on the slice means, under the map, and in the opening line of the regions' list. */
   caveat?: string;
   position?: string;
+}
+
+/** What the strip under a slice's dated rows holds, in the kit's words: "455 dated before 1860", and as a sentence. */
+export interface SemanticMapStrip {
+  label: string;
+  sentence: string;
 }
 
 /** A slice's poles as a request's parameters, none for the map's own plane. */

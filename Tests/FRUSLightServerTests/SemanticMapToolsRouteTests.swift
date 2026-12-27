@@ -100,14 +100,22 @@ import Testing
             #expect(again.status == .notModified)
             let slice = try decode(SemanticMapSliceAnswer.self, try await client.execute(
                 uri: "/api/v1/semantic/map/slice?from=frus1961-63v06&to=frus1969-76ve09p1", method: .get))
-            #expect(slice.refusal == nil && slice.gridExtent == 30_000 && slice.scale?.undatedCount == 0 && slice.gutterY == nil)
+            // Each document at its own date (S42b): the years of the series' chronology up the side, and the documents dated
+            // before them in the strip below.
+            #expect(slice.refusal == nil && slice.gridExtent == 30_000)
+            #expect(slice.scale == .init(minYear: 1860, maxYear: 1991, undatedCount: 0, hasDatedYears: true), "\(String(describing: slice.scale))")
+            #expect(slice.ticks?.map(\.year) == [1875, 1900, 1925, 1950, 1975] && slice.gutterY == -28_800, "\(String(describing: slice.ticks))")
+            #expect(slice.strip == .init(label: "455 dated before 1860", sentence: "The strip at the bottom holds the 455 dated before 1860."),
+                    "\(String(describing: slice.strip))")
             // Each volume by its short citation, the second of the two in a sentence without the names the first has given.
             #expect(slice.fromName == "FRUS, 1961–1963, vol. VI" && slice.toName == "FRUS, 1969–1976, vol. E–9, pt. 1", "\(slice.fromName), \(slice.toName)")
             let ends = SemanticMapExport.sliceVolumeNames(negative: ("frus1961-63v06", fixture.resources.volume("frus1961-63v06")),
                                                           positive: ("frus1969-76ve09p1", fixture.resources.volume("frus1969-76ve09p1")))
             #expect(slice.caveat == "Left to right is how far each document leans in meaning from \(ends.from), toward \(ends.to). "
-                    + "Positions are approximate, so a small gap means little. Up and down is the middle year each document’s volume covers, "
-                    + "with later years higher, not the document’s own date.", "\(slice.caveat ?? "none")")
+                    + "That distance is approximate, so a small gap means little. Up and down is each document’s date, with later dates higher. "
+                    + "One dated to a span sits at the middle of its span.", "\(slice.caveat ?? "none")")
+            #expect(slice.position?.hasSuffix("Up and down is each document’s date, from 1860 to 1991, with later dates higher. "
+                                              + "The strip at the bottom holds the 455 dated before 1860.") == true, "\(slice.position ?? "none")")
             // The figure of the whole map names its regions, and its method, for the image's metadata, says that it is the whole
             // map; one of a part of it counts the documents it shows, on its plate and in its method. A slice's names none. A
             // short plate leaves the method to the metadata (FRUS-Explorer#2201, decision 633).
@@ -129,7 +137,10 @@ import Testing
             let names = SemanticMapExport.sliceVolumeNames(negative: ("frus1961-63v06", fixture.resources.volume("frus1961-63v06")),
                                                            positive: ("frus1969-76ve09p1", fixture.resources.volume("frus1969-76ve09p1")))
             #expect(names.from != "frus1961-63v06" && names.to != "frus1969-76ve09p1", "\(names)")
-            #expect(slicePlate.labels.isEmpty && slicePlate.plate.method.contains(SemanticMapExport.sliceCaveat(from: names.from, to: names.to)))
+            #expect(slicePlate.labels.isEmpty && slicePlate.plate.method.contains(
+                "Left to right is how far each document leans in meaning from \(SemanticMapExport.closed(names.from)) toward \(names.to). "
+                    + "Up and down is the date its editors gave it, from January 1, 1860, to November 20, 1991, with later dates higher."),
+                    "\(slicePlate.plate.method)")
         }
     }
 
@@ -142,7 +153,7 @@ import Testing
         let map = try SemanticBundledMap(indexAt: at("semantic-map-index.json"), binaryAt: at("semantic-map.bin"), vectorIndex: tiers.index)
         let plane = SemanticMapReading.Plane(map: try Self.files(map), index: tiers.index, positions: [], mapped: [])
         guard case .success(.slice(let slice)) = SemanticMapTools.laidOut(from: "frus1961-63v06", to: "frus1969-76ve09p1", plane: plane,
-                                                                          corpus: tiers.corpus, yearForVolume: { _ in nil }) else {
+                                                                          corpus: tiers.corpus, dates: nil, yearForVolume: { _ in nil }) else {
             Issue.record("no slice was laid out with no volume dated")
             return
         }
@@ -154,10 +165,35 @@ import Testing
         #expect(SemanticMapSlice.tickYears(for: scale).isEmpty, "no year on the side")
         // A pair refused is refused before the years are asked.
         guard case .success(.refused(.sameVolume)) = SemanticMapTools.laidOut(
-            from: "frus1961-63v06", to: "frus1961-63v06", plane: plane, corpus: tiers.corpus, yearForVolume: { _ in nil }) else {
+            from: "frus1961-63v06", to: "frus1961-63v06", plane: plane, corpus: tiers.corpus, dates: nil, yearForVolume: { _ in nil }) else {
             Issue.record("one volume as both poles was not refused as the app refuses it")
             return
         }
+    }
+
+    /// Where the series maps' files are refused, a slice is drawn by the middle year each document's volume covers, as every
+    /// slice was before S42b, and what is said of it says so: the page's caveat, the list's opening line and the figure.
+    @Test func aSliceWithNoDatesToReadIsLaidOutByItsVolumesYears() async throws {
+        let fixture = try await ServerFixture()
+        let folder = try SeriesMapsRouteTests.folder(leaving: SeriesMapFiles.datesFile)
+        let router = buildRouter(state: fixture.state, resources: fixture.resources, reader: fixture.reader,
+                                 vectors: SemanticVectors(resources: folder.url, shards: folder.url))
+        try await Application(router: router).test(.router) { client in
+            let slice = try decode(SemanticMapSliceAnswer.self, try await client.execute(
+                uri: "/api/v1/semantic/map/slice?from=frus1961-63v06&to=frus1969-76ve09p1", method: .get))
+            let scale = try #require(slice.scale)
+            #expect(slice.refusal == nil && scale.hasDatedYears && scale.undatedCount == 0 && scale.minYear > 1860 && scale.maxYear < 1991, "\(scale)")
+            #expect(slice.strip == nil && slice.gutterY == nil)
+            let years = "Up and down is the middle year each document’s volume covers, with later years higher, not the document’s own date."
+            #expect(slice.caveat?.hasSuffix(years) == true && slice.position?.hasSuffix(years) == true, "\(slice.caveat ?? "") \(slice.position ?? "")")
+            let points = try await client.execute(uri: "/api/v1/semantic/map/slice/points?from=frus1961-63v06&to=frus1969-76ve09p1", method: .get)
+            #expect(points.status == .ok && points.body.readableBytes == 314_616 * 6)
+            let plate = try decode(SemanticMapFigure.self, try await client.execute(
+                uri: "/api/v1/semantic/map/plate?x=0&y=0&halfExtent=30000&from=frus1961-63v06&to=frus1969-76ve09p1", method: .get))
+            #expect(plate.plate.method.contains("Up and down is the middle year its volume covers, with later years higher, not the document’s own date."),
+                    "\(plate.plate.method)")
+        }
+        withExtendedLifetime(folder) {}
     }
 
     @Test func twoFirstAsksOfASliceWaitForOneLayout() async throws {

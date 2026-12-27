@@ -625,12 +625,14 @@ describe('the map’s tools (S28e)', () => {
     fromName: point.volumeName,
     toName: far.volumeName,
     gridExtent: 30_000,
-    scale: { minYear: 1862, maxYear: 1988, undatedCount: 0, hasDatedYears: true },
-    ticks: [{ year: 1875, y: -24_000 }, { year: 1925, y: -2_000 }, { year: 1975, y: 20_000 }],
+    scale: { minYear: 1860, maxYear: 1991, undatedCount: 0, hasDatedYears: true },
+    ticks: [{ year: 1875, y: -18_000 }, { year: 1925, y: 2_000 }, { year: 1975, y: 23_000 }],
+    gutterY: -28_800,
+    strip: { label: '455 dated before 1860', sentence: 'The strip at the bottom holds the 455 dated before 1860.' },
     caveat:
-      'Left to right is how far each document leans in meaning from FRUS, 1961–1963, vol. VI, toward FRUS, 1969–1976, vol. XII. Positions are approximate, so a small gap means little. Up and down is the middle year each document’s volume covers, with later years higher, not the document’s own date.',
+      'Left to right is how far each document leans in meaning from FRUS, 1961–1963, vol. VI, toward FRUS, 1969–1976, vol. XII. That distance is approximate, so a small gap means little. Up and down is each document’s date, with later dates higher. One dated to a span sits at the middle of its span.',
     position:
-      'On this slice, left to right is how far each document leans from FRUS, 1961–1963, vol. VI, toward FRUS, 1969–1976, vol. XII. Up and down is the middle year each document’s volume covers, with later years higher, not the document’s own date.',
+      'On this slice, left to right is how far each document leans from FRUS, 1961–1963, vol. VI, toward FRUS, 1969–1976, vol. XII. Up and down is each document’s date, from 1860 to 1991, with later dates higher. The strip at the bottom holds the 455 dated before 1860.',
   };
   /** A point of the slice's: row 4, d1's, at 1,000 and 2,000; the rest at the middle. */
   function slicePoints() {
@@ -739,6 +741,10 @@ describe('the map’s tools (S28e)', () => {
     await waitFor(() => expect(document.querySelector('.semantic-regions-summary .visually-hidden')?.textContent).toBe(` ${slice.position}`));
     // On a slice, a point's card no longer says what a slice adds.
     expect(screen.queryByText(/^On the map no direction has a meaning\./)).toBeNull();
+    // The axis's card says what is drawn up the side and in the strip, for a reader the drawing is hidden from (S42b).
+    expect(screen.getByRole('region', { name: 'Axis' }).querySelector('.visually-hidden')?.textContent).toBe(
+      'Up the side, the years 1860 to 1991. The strip at the bottom holds the 455 dated before 1860.',
+    );
   });
 
   it('refuses two ends in one volume in the app’s words, and keeps the low end', async () => {
@@ -1022,7 +1028,7 @@ describe('the map’s tools (S28e)', () => {
     });
     const axis = await screen.findByRole('region', { name: 'Axis' });
     expect(within(axis).getByRole('status').textContent).toBe('Laid out from FRUS, 1961–1963, vol. VI, to FRUS, 1969–1976, vol. XII.');
-    expect(within(axis).getByText('Up the side, the years 1862 to 1988.')).toBeTruthy();
+    expect(within(axis).getByText('Up the side, the years 1860 to 1991. The strip at the bottom holds the 455 dated before 1860.')).toBeTruthy();
     fireEvent.click(within(axis).getByRole('button', { name: 'Back to the map' }));
     await waitFor(() => expect(map?.getAttribute('data-layout')).toBe('map'));
     // The next slice, laid out but its points on their way: the map stays drawn, and the card says it is coming.
@@ -1392,8 +1398,8 @@ describe('the reader’s own sets (S34b)', () => {
 });
 
 describe('the axis’s card (S32a)', () => {
-  const said = (scale: { minYear: number; maxYear: number; undatedCount: number; hasDatedYears: boolean }) => {
-    render(<AxisCard slice={{ from: 'frus1861', to: 'frus1862' }} scale={scale} laying={false} onClear={() => {}} />);
+  const said = (scale: { minYear: number; maxYear: number; undatedCount: number; hasDatedYears: boolean }, strip?: { label: string; sentence: string }) => {
+    render(<AxisCard slice={{ from: 'frus1861', to: 'frus1862' }} scale={scale} strip={strip} laying={false} onClear={() => {}} />);
     const text = screen.getByRole('region', { name: 'Axis' }).querySelector('.visually-hidden')?.textContent;
     cleanup();
     return text;
@@ -1410,5 +1416,12 @@ describe('the axis’s card (S32a)', () => {
     expect(said({ minYear: 0, maxYear: 0, undatedCount: 2_310, hasDatedYears: false })).toBe(
       'No volume on the slice has a coverage year, so its 2,310 documents are in the undated row at the bottom.',
     );
+  });
+
+  it('says the years of the documents’ own dates, and what the strip under them holds (S42b)', () => {
+    const strip = { label: '455 dated before 1860 and 3 with no date', sentence: 'The strip at the bottom holds the 455 dated before 1860 and 3 with no date.' };
+    // The strip's sentence counts the undated, so nothing else does.
+    expect(said({ minYear: 1860, maxYear: 1991, undatedCount: 3, hasDatedYears: true }, strip)).toBe(`Up the side, the years 1860 to 1991. ${strip.sentence}`);
+    expect(said({ minYear: 0, maxYear: 0, undatedCount: 3, hasDatedYears: false }, strip)).toBe(strip.sentence);
   });
 });

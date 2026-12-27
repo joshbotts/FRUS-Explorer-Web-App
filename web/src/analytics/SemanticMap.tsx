@@ -13,9 +13,10 @@
 // from screen readers, as the app's are: the list box is their map, and the zoom is said in a status line.
 //
 // Since S28e it draws a slice as it draws the map, its points the slice's, with the slice's scale over them, the app's
-// `sliceScaleOverlay`: the years up the side, the two volumes at the two ends, by their short citations, and the undated
-// volumes' row; and no names, as the app hides them there. With Lasso on, a drag draws a lasso, closed as it is drawn and thinned at the app's four
-// points, whose path the page is given in the grid's own coordinates when the pointer lifts.
+// `sliceScaleOverlay`: the years up the side, the two volumes at the two ends, by their short citations, and what the
+// strip under the dated rows holds, the documents dated before 1860 since S42b; and no names, as the app hides them
+// there. With Lasso on, a drag draws a lasso, closed as it is drawn and thinned at the app's four points, whose path the
+// page is given in the grid's own coordinates when the pointer lifts.
 //
 // Since S34b a small scope's documents are ringed, the markers the page is given drawn over the points at the app's
 // twelve points (L81); and every move of the view the reader makes is told to the page, which lets go of a frame it owed
@@ -84,12 +85,14 @@ export interface DrawnView {
   readonly cssHeight: number;
 }
 
-/** A slice's scale, as the page has it from the server: the years and the gutter on its grid, and its two volumes' names. */
+/** A slice's scale, as the page has it from the server: the years and the strip on its grid, and its two volumes' names. */
 export interface SliceScale {
   readonly from: string;
   readonly to: string;
   readonly ticks: readonly { year: number; y: number }[];
   readonly gutterY?: number;
+  /** The strip's label on a slice of the documents' own dates; one of their volumes' years counts the undated alone. */
+  readonly strip?: string;
   readonly undatedCount: number;
 }
 
@@ -733,11 +736,17 @@ export function SemanticMap({
  * The slice's scale over its points (`sliceScaleOverlay`): each year the server names at its row on the slice's grid,
  * through the camera the points are drawn through, at the left edge while it is in view; the two volumes at the ends of
  * the axis they define, side by side along the foot, half the width each, so that a long citation takes a second line
- * rather than run off the edge; and the undated volumes' row, when anything is in it.
+ * rather than run off the edge; and what the strip under the dated rows holds, or on a slice of the volumes' years how
+ * many are undated, when anything is in it.
  */
 function SliceOverlay({ slice, camera, size, gridExtent }: { slice: SliceScale; camera: MapCamera; size: { width: number; height: number }; gridExtent: number }) {
   const inView = (y: number) => y > 8 && y < size.height - 8;
-  const gutter = slice.undatedCount > 0 && slice.gutterY !== undefined ? viewPoint(camera, size, [-gridExtent, slice.gutterY])[1] : undefined;
+  const [middle, gutter] = slice.gutterY === undefined ? [0, undefined] : viewPoint(camera, size, [0, slice.gutterY]);
+  // The strip's label, over the strip and its middle, or as near the middle as the frame allows. The two volumes' names
+  // have the frame's foot, where the strip is when the slice is whole, so the label is never lower than over them: its
+  // place is measured from theirs, whose height is theirs to know (`100%`), and its middle is 7 pixels over its foot.
+  const above = gutter === undefined ? undefined : gutter - 14;
+  const along = Math.min(Math.max((middle - 12) / Math.max(size.width - 24, 1), 0), 1);
   return (
     <>
       {slice.ticks.map((tick) => {
@@ -749,10 +758,16 @@ function SliceOverlay({ slice, camera, size, gridExtent }: { slice: SliceScale; 
         ) : null;
       })}
       <span className="semantic-slice-poles">
+        {slice.strip !== undefined && above !== undefined && inView(above) && (
+          <span className="semantic-slice-strip"
+                style={{ left: `${along * 100}%`, bottom: `max(${size.height - above - 13}px, 100% + 2px)`, transform: `translateX(${-along * 100}%)` }}>
+            {slice.strip}
+          </span>
+        )}
         <span className="semantic-slice-pole">{words.axis.low(slice.from)}</span>
         <span className="semantic-slice-pole">{words.axis.high(slice.to)}</span>
       </span>
-      {gutter !== undefined && inView(gutter) && (
+      {slice.strip === undefined && slice.undatedCount > 0 && gutter !== undefined && inView(gutter) && (
         <span className="semantic-slice-gutter" style={{ left: '44px', top: `${gutter}px` }}>
           {words.axis.gutter(slice.undatedCount)}
         </span>

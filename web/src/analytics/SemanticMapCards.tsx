@@ -25,6 +25,8 @@ import {
   type SemanticMapLassoCapture,
   type SemanticMapPoint,
   type SemanticMapScopeAsk,
+  type SemanticMapSlice,
+  type SemanticMapStrip,
   saveRegionCorpus,
   semanticMapNearestQuery,
   semanticMapRegionPages,
@@ -344,15 +346,25 @@ function Nearest({ point, onShow }: { point: SemanticMapPoint; onShow: (key: str
   );
 }
 
+/** A slice's years, and its documents with none, as the server gives them. */
+type SliceYears = NonNullable<SemanticMapSlice['scale']>;
+
+/** A slice's scale in words: its years, then what its strip holds in the kit's sentence, or its undated volumes' documents. */
+function scaleSaid(scale: SliceYears, strip: SemanticMapStrip | undefined): string {
+  if (!strip) return scale.hasDatedYears ? words.axis.scale(scale.minYear, scale.maxYear, scale.undatedCount) : words.axis.undatedScale(scale.undatedCount);
+  return scale.hasDatedYears ? `${words.axis.scale(scale.minYear, scale.maxYear, 0)} ${strip.sentence}` : strip.sentence;
+}
+
 /**
  * The axis's card (`sliceCard`): the two volumes the slice runs between, by their short citations, with the way back to
  * the map; or the one pole set so far, with what the second costs; and a refusal's notice, said when it comes. The
  * slice's scale, drawn over its points, is said here too, for a screen reader, which the canvas and its overlay are
- * hidden from.
+ * hidden from: its years, and what the strip under them holds.
  */
 export function AxisCard({
   slice,
   scale,
+  strip,
   pole,
   notice,
   laying,
@@ -361,7 +373,9 @@ export function AxisCard({
   /** The slice's two volumes, each by its short citation. */
   slice?: { from: string; to: string };
   /** The slice's years and its undated documents. */
-  scale?: { minYear: number; maxYear: number; undatedCount: number; hasDatedYears: boolean };
+  scale?: SliceYears;
+  /** What the strip holds, on a slice of the documents' own dates. */
+  strip?: SemanticMapStrip;
   /** The one volume set so far, by its short citation. */
   pole?: string;
   notice?: string;
@@ -381,11 +395,7 @@ export function AxisCard({
       {slice ? (
         <>
           <p className="semantic-card-ids">{words.axis.poles(slice.from, slice.to)}</p>
-          {scale && (
-            <p className="visually-hidden">
-              {scale.hasDatedYears ? words.axis.scale(scale.minYear, scale.maxYear, scale.undatedCount) : words.axis.undatedScale(scale.undatedCount)}
-            </p>
-          )}
+          {scale && <p className="visually-hidden">{scaleSaid(scale, strip)}</p>}
           <button type="button" onClick={onClear}>
             {words.axis.back}
           </button>
