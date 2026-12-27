@@ -7,7 +7,8 @@
 // do the jobs' rows that name them, which hold none of their research. Since S38b a team's research is erased by the
 // same call, with what its members keep of it, the project each works in there and their runs of its saved searches,
 // and the sends to Zotero they stopped of its records; a person's takes what they keep in each team for themselves too,
-// and leaves their memberships. Written once, on
+// and leaves their memberships. Since S39b it takes the copies that wait in an inbox: a person's those sent to them and
+// those they sent of their own records, a team's those taken from it, whoever's inbox they wait in. Written once, on
 // `RelationalUserStore`, in SQL both stores read; the erasure moves the search mark, so no search kept
 // from before it is given again.
 
@@ -17,8 +18,8 @@ import Foundation
 public protocol ResearchErasureStore: Sendable {
     /// How many rows of the user's each table an erasure would remove: each of the 24 model types'
     /// tables a user keeps rows in (`UserStoreSchema.erased`), `secrets`, `semantic_feedback`, `zotero_sends`,
-    /// `member_search_runs` and `record_versions` (`RelationalUserStore.erasedBeside`), a team's or a person's. A user the store does not hold is
-    /// `AccountStoreError.notFound`.
+    /// `member_search_runs`, `inbox` and `record_versions` (`RelationalUserStore.erasedBeside`), a team's or a person's. A
+    /// user the store does not hold is `AccountStoreError.notFound`.
     func researchHoldings(of user: String) throws -> [String: Int]
     /// Removes them, in one transaction, if what the user holds is still `expected`, the holdings the
     /// confirmation named; else `ResearchErasureError.changed`, with what they hold now, and nothing is
@@ -46,17 +47,18 @@ extension RelationalUserStore: ResearchErasureStore {
 
     /// The tables of the web's own an erasure empties beside the 24 (`UserStoreSchema.erased`), in the order a
     /// confirmation names them: the stored keys, the verdicts on semantic matches, the sends to Zotero that stopped
-    /// part-way, the runs of teams' saved searches, and the records' versions (S38d). A row of the third and fourth
-    /// names its space and its person, so each is the research of both, and goes with the erasure of either. A version
-    /// is its space's alone: what a person made in a team keeps their name when their own research is erased.
-    public static let erasedBeside = [secretsTable, semanticFeedbackTable, zoteroSendsTable, memberSearchRunsTable,
+    /// part-way, the runs of teams' saved searches, what waits in an inbox (S39b), and the records' versions (S38d). A
+    /// row of the third, the fourth and the fifth names its space and its person, so each is the research of both, and
+    /// goes with the erasure of either. A version is its space's alone: what a person made in a team keeps their name
+    /// when their own research is erased.
+    public static let erasedBeside = [secretsTable, semanticFeedbackTable, zoteroSendsTable, memberSearchRunsTable, inboxTable,
                                        recordVersionsTable]
 
     /// The rows of `table` an erasure of `user`'s research takes, a team's or a person's: a clause, and its bindings,
     /// each the user, since the PostgreSQL store numbers each `?` in turn.
     private static func erased(_ table: String, of user: String) -> (clause: String, bindings: [SQLiteValue]) {
         switch table {
-        case zoteroSendsTable: ("user_id = ? OR space_id = ?", [.text(user), .text(user)])
+        case zoteroSendsTable, inboxTable: ("user_id = ? OR space_id = ?", [.text(user), .text(user)])
         case memberSearchRunsTable: ("space_id = ? OR member_id = ?", [.text(user), .text(user)])
         case recordVersionsTable: ("space_id = ?", [.text(user)])
         default: ("user_id = ?", [.text(user)])

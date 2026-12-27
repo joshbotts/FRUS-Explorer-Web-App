@@ -2402,20 +2402,20 @@ case "$(as_session "$otis" "$under/api/v1/spaces/$berlin")" in *'"name":"Berlin 
 echo "   maren, eli, vida, otis and nell made with frus-teams user; erin makes Cuba Desk and Berlin Desk; maren makes eli an editor and vida a viewer; eli's tag addressed in the team's space, which vida reads and may not change; otis and nell answered as for a team that doesn't exist, and no one as not signed in; a search by the team's tag names the team for its members alone, and eli's own finds no such tag"
 
 if [ -n "$e2e" ]; then
-  echo "== teams: the cast's spec, the spaces', the teams' notes' and the roles' in Playwright on Chromium, under the path"
+  echo "== teams: the cast's spec, the spaces', the teams' notes', the roles' and the copies' in Playwright on Chromium, under the path"
   # In the server's network namespace, as each of the cast in turn; all but the cast's spec make and delete teams of their own.
   FRUS_E2E_TEAMS=1 FRUS_E2E_PASSWORD="$password" FRUS_E2E_NETWORK="container:$(docker compose ps -q frus)" \
     FRUS_E2E_BASE_URL=http://localhost:8080/frus-explorer/ scripts/npm --playwright \
     || fail "the teams specs failed; web/playwright-report has their report"
 
-  echo "== teams: the spaces' spec, the teams' notes' and the roles' again, at the root (PLAN's S39a, S40a and S39c)"
+  echo "== teams: the spaces' spec, the teams' notes', the roles' and the copies' again, at the root (PLAN's S39a, S40a, S39c and S39b)"
   # The server is made again at the root, with the same accounts and teams, and then under the path, where the next step's
   # nginx looks for it as it starts.
   FRUS_PUBLIC_URL=http://localhost:8080/ FRUS_AUTH=local docker compose up -d frus 2>/dev/null
   wait_for_200 "$base/readyz" 60 || fail "/readyz did not reach 200 with local accounts at the root"
   FRUS_E2E_TEAMS=1 FRUS_E2E_PASSWORD="$password" FRUS_E2E_NETWORK="container:$(docker compose ps -q frus)" \
-    FRUS_E2E_BASE_URL=http://localhost:8080/ scripts/npm --playwright spaces.spec.ts team-notes.spec.ts roles-in-spaces.spec.ts \
-    || fail "the spaces spec, the teams' notes' or the roles' failed at the root; web/playwright-report has the report"
+    FRUS_E2E_BASE_URL=http://localhost:8080/ scripts/npm --playwright spaces.spec.ts team-notes.spec.ts roles-in-spaces.spec.ts copies.spec.ts \
+    || fail "the spaces spec, the teams' notes', the roles' or the copies' failed at the root; web/playwright-report has the report"
   FRUS_PUBLIC_URL=http://localhost:8080/frus-explorer/ FRUS_AUTH=local docker compose up -d frus 2>/dev/null
   wait_for_200 "$base/readyz" 60 || fail "/readyz did not reach 200 under the path again"
 fi

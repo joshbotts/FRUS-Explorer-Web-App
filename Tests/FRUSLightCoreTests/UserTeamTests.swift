@@ -283,8 +283,9 @@ import Testing
     }
 
     /// A member taken out of a team, or leaving it (PLAN's S39c), takes what they keep there for themselves: their role, the
-    /// project they work in, their last run of each saved search and their stopped sends of its records. What they added
-    /// stays the team's, under the name they show, and their own space is as it was. A send of theirs that was under way
+    /// project they work in, their last run of each saved search, their stopped sends of its records and the copies of its
+    /// records that wait in their inbox (S39b). What they added stays the team's, under the name they show, and their own
+    /// space is as it was. A send of theirs that was under way
     /// keeps nothing of the team after, and is none of its members' again when they are added once more. Someone who is no
     /// member of the team, and no team at all, are refused.
     @Test(arguments: UserStoreKind.available) func aMemberTakenOutTakesWhatTheyKeepThere(_ kind: UserStoreKind) async throws {
@@ -308,16 +309,18 @@ import Testing
                 try store.setActiveProject(project, of: person, in: space)
                 try store.keepMemberSearchRun("{}", of: search, by: person, in: space)
                 #expect(try store.keepZoteroSend(stopped, of: UserZoteroSendTests.collection, in: space, keyUpdatedAt: Self.created, for: person))
+                try rows.run("INSERT INTO inbox (user_id, id, space_id, kind, about, made_at) VALUES (?, ?, ?, 'copy', '', '2026-10-24T00:00:00.000Z')",
+                             [.text(person), .text("from \(space)"), .text(space)])
             }
             #expect(try store.keepZoteroSend(stopped, of: UserZoteroSendTests.collection, in: person, keyUpdatedAt: Self.created, for: person))
         }
         func kept(_ person: String) throws -> [String] {
-            try ["members WHERE member_id", "member_search_runs WHERE member_id", "zotero_sends WHERE user_id"].flatMap { table in
+            try ["members WHERE member_id", "member_search_runs WHERE member_id", "zotero_sends WHERE user_id", "inbox WHERE user_id"].flatMap { table in
                 try rows.column("SELECT space_id FROM \(table) = ? ORDER BY space_id", [.text(person)]).map { "\(table.prefix { $0 != " " }) \($0)" }
             }
         }
         let erins = try kept("erin")
-        #expect(try kept("frank").count == 7, "a role, a run and a stopped send in each team, and a send of their own")
+        #expect(try kept("frank").count == 9, "a role, a run, a stopped send and a waiting copy in each team, and a send of their own")
 
         #expect(throws: TeamStoreError.notAMember(person: "owner", space: team)) { try store.removeMember("owner", from: team) }
         #expect(throws: TeamStoreError.notAMember(person: "grace", space: team)) { try store.removeMember("grace", from: team) }
@@ -328,7 +331,7 @@ import Testing
         try store.removeMember("frank", from: team)
         #expect(try store.role(of: "frank", in: team) == nil && store.memberships(of: "frank").map(\.spaceID) == [other])
         #expect(try store.team(team)?.members.map(\.id) == ["erin"])
-        let left = ["members \(other)", "member_search_runs \(other)"] + ["frank", other].sorted().map { "zotero_sends \($0)" }
+        let left = ["members \(other)", "member_search_runs \(other)"] + ["frank", other].sorted().map { "zotero_sends \($0)" } + ["inbox \(other)"]
         #expect(try kept("frank") == left, "what they keep elsewhere, and their own, as it was")
         #expect(try kept("erin") == erins, "and another member's")
         #expect(try store.tags(of: team).map(\.id) == [tag.id], "what they added stays the team's")
@@ -541,8 +544,8 @@ import Testing
     }
 
     /// Deleting a team leaves nothing of it in any table, nor in what the kit's search reads, whichever table its rows
-    /// are in, the web's own among them: its members, their runs and project there, the stopped sends of its records,
-    /// its keys and verdicts; and only once what it holds is what the confirmation named. A person's research is as it
+    /// are in, the web's own among them: its members, their runs and project there, the stopped sends of its records, the
+    /// copies of its records that wait in anyone's inbox, its keys and verdicts; and only once what it holds is what the confirmation named. A person's research is as it
     /// was, and a person is no team to delete.
     @Test(arguments: UserStoreKind.available) func deletingATeamLeavesNothingOfIt(_ kind: UserStoreKind) async throws {
         let (store, rows, test) = try await Self.open(kind)
@@ -566,10 +569,12 @@ import Testing
         let stopped = StoppedZoteroSend(progress: progress, reason: nil, recordedItemCount: 2)
         try store.keepZoteroSend(stopped, of: UserZoteroSendTests.collection, in: team, keyUpdatedAt: Self.created, for: "frank")
         try store.keepZoteroSend(stopped, of: UserZoteroSendTests.collection, in: "frank", keyUpdatedAt: Self.created, for: "frank")
+        try store.sendCopy(from: team, to: "frank", by: "erin", signingInBy: .local, at: Self.created, UserCopyTests.sent("Wheat for Egypt."))
+        try store.sendCopy(from: "frank", to: "erin", by: "frank", signingInBy: .local, at: Self.created, UserCopyTests.sent("Frank's own."))
         let erinBefore = try store.researchHoldings(of: "erin")
         let held = try store.researchHoldings(of: team)
         #expect(held.filter { $0.value == 0 }.map(\.key).isEmpty, "a row of the team's in every table that counts: \(held)")
-        #expect(held["zotero_sends"] == 1 && held["member_search_runs"] == 1)
+        #expect(held["zotero_sends"] == 1 && held["member_search_runs"] == 1 && held["inbox"] == 1)
         let mark = try store.searchMark()
 
         var stale = held
@@ -657,8 +662,9 @@ import Testing
         #expect(try rows.stored("SELECT count(*) FROM member_search_runs") == [[.integer(0)]], "gone with the search")
     }
 
-    /// An erasure of a team's research takes what its members keep of it, their runs, the project each works in there
-    /// and their stopped sends of its records, and keeps the members; a person's takes what they keep in each team, and
+    /// An erasure of a team's research takes what its members keep of it, their runs, the project each works in there, their
+    /// stopped sends of its records and the copies of them that wait in an inbox, and keeps the members; a person's takes
+    /// what they keep in each team, what waits in their inbox and what they sent of their own that waits in another's, and
     /// keeps their memberships and the team's research.
     @Test(arguments: UserStoreKind.available) func anErasureTakesWhatEachKeepsOfATeam(_ kind: UserStoreKind) async throws {
         let (store, rows, test) = try await Self.open(kind)
@@ -679,19 +685,23 @@ import Testing
         }
         try store.keepZoteroSend(stopped, of: UserZoteroSendTests.collection, in: team, keyUpdatedAt: Self.created, for: "frank")
         try store.keepZoteroSend(stopped, of: UserZoteroSendTests.collection, in: "frank", keyUpdatedAt: Self.created, for: "frank")
+        for (space, person, sender) in [(team, "frank", "erin"), ("frank", "erin", "frank"), (team, "erin", "frank")] {
+            try store.sendCopy(from: space, to: person, by: sender, signingInBy: .local, at: Self.created, UserCopyTests.sent("Wheat for Egypt."))
+        }
 
-        // frank's erasure: their key, their two sends, their run and their project in the team; their membership stays.
+        // frank's erasure: their key, their two sends, their run and their project in the team, the copy that waits for them and
+        // the one of their own that waits for erin; their membership stays.
         let frank = try UserErasureTests.held(store, "frank")
-        #expect(frank == ["secrets": 1, "zotero_sends": 2, "member_search_runs": 1])
-        #expect(try store.eraseResearch(of: "frank", expected: try store.researchHoldings(of: "frank")).values.reduce(0, +) == 4)
+        #expect(frank == ["secrets": 1, "zotero_sends": 2, "member_search_runs": 1, "inbox": 2])
+        #expect(try store.eraseResearch(of: "frank", expected: try store.researchHoldings(of: "frank")).values.reduce(0, +) == 6)
         #expect(try store.role(of: "frank", in: team) == .editor)
         #expect(try store.activeProjectId(of: "frank", in: team) == nil && store.activeProjectId(of: "erin", in: team) == project)
         #expect(try store.memberSearchRun(of: search, by: "erin", in: team) == "{}")
 
         // The team's: its records and their versions, the note's and the saved search's (S38d), and erin's run and project
-        // there; its members stay.
+        // there, with the copy that waits for erin; its members stay.
         #expect(try UserErasureTests.held(store, team) == ["notes": 1, "projects": 1, "saved_searches": 1, "member_search_runs": 1,
-                                                           "record_versions": 2])
+                                                           "inbox": 1, "record_versions": 2])
         try store.eraseResearch(of: team, expected: try store.researchHoldings(of: team))
         #expect(try UserErasureTests.held(store, team).isEmpty)
         #expect(try store.team(team)?.members.map(\.id) == ["erin", "frank"])

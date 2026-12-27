@@ -55,7 +55,10 @@ export async function setMember(client: ManagerClient, member: string, role: Spa
   if (team) {
     client.setQueryData(teamQuery.queryKey, team);
     // The reader's own role, which the whole page goes by, at once.
-    client.setQueryData(spacesQuery.queryKey, (teams) => teams?.map((each) => (each.id === team.id && each.role !== team.role ? { ...each, role: team.role } : each)));
+    client.setQueryData(
+      spacesQuery.queryKey,
+      (read) => read && { ...read, teams: read.teams.map((each) => (each.id === team.id && each.role !== team.role ? { ...each, role: team.role } : each)) },
+    );
   }
   teamsChanged(client);
   return team;
@@ -72,7 +75,7 @@ export async function removeMember(client: ManagerClient, member: string, shown:
 export async function leaveTeam(client: QueryClient): Promise<void> {
   await changing(client, () => change(client, 'POST', '/api/v1/me/leave'));
   noteLeft();
-  client.setQueryData(spacesQuery.queryKey, (teams) => teams?.filter(({ id }) => id !== pageSpace));
+  client.setQueryData(spacesQuery.queryKey, (read) => read && { ...read, teams: read.teams.filter(({ id }) => id !== pageSpace) });
   // The list of teams alone: the team would refuse to say who is in it.
   void client.invalidateQueries({ queryKey: spacesQuery.queryKey });
 }

@@ -221,6 +221,7 @@ import Testing
         "zotero_sends": "each user's sends to Zotero that stopped part-way (S35b), which the app keeps in files of the device's own, ZoteroSends/, as its export carries none of them (FRUS-Explorer#2056)",
         "members": "who is in each team and with what role (S38b), with the project each works in there, the web's own",
         "member_search_runs": "when each member of a team last ran each of its saved searches (S38b), which in a person's own space the search keeps itself, the web's own",
+        "inbox": "what waits for each person until they answer it (S39b), so far the copies teammates sent them, each a record of theirs once it is kept, which the file carries then",
         "record_versions": "each record's version, who made it and who changed it last (S38d), the web's own, which no export carries, since the app has nowhere to keep them",
         "user_search": "made again from the notes and summaries by every write and import (S15d, S16c), with FTS5's own tables",
     ]

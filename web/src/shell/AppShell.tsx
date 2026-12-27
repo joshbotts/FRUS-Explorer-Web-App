@@ -1,6 +1,6 @@
 // The frame around every screen: a skip link, the header with navigation, the switcher between the
-// reader's own space and their teams' (PLAN's S39a), which someone in no team never sees, the project picker
-// (S17f) and appearance, the "Working on:" line over Browse and Search, the readiness banner, the
+// reader's own space and their teams' (PLAN's S39a) and their inbox (S39b), which someone in no team never sees, the
+// project picker (S17f) and appearance, the "Working on:" line over Browse and Search, the readiness banner, the
 // screen, and the footer. Behind a proxy that signs people in (PLAN's S14e), or signed in with an
 // account of the server's own (S20b), the header names the user and the footer says that the
 // instance's operator can read what it keeps for them, as SPEC's Privacy asks; with an account, the
@@ -27,6 +27,7 @@ import { corpusQueryKeys, readinessQuery } from '../api/endpoints';
 import { signingsInTheBrowser } from '../api/otherTabs';
 import { lastSaidToBeThere, noteLeft, openedAnew } from '../api/reader';
 import { meQuery } from '../api/userData';
+import { Inbox } from '../copies/Inbox';
 import { copy } from '../copy';
 import { type Appearance, useAppearance, useResolvedScheme } from '../settings/preferences';
 import { mayLeave } from './closed';
@@ -307,6 +308,8 @@ export function AppShell() {
         </nav>
         {/* Before the projects, which are the space's. */}
         {entered && (teams.length > 0 || team) && <SpaceSwitcher here={team} teams={teams} />}
+        {/* What their teammates sent them, their own wherever they stand (S39b). */}
+        {entered && <Inbox inTeams={teams.length > 0 || team !== null} />}
         {inSpace && <ProjectPicker viewer={team?.role === 'viewer'} />}
         <label className="appearance">
           {copy.appearance.label}{' '}

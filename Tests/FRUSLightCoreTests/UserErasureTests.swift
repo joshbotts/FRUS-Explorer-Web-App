@@ -54,7 +54,7 @@ import Testing
         try store.startSession(session)
         let holdings = try store.researchHoldings(of: "erin")
         #expect(Set(holdings.keys) == Set(UserStoreSchema.erased.map(\.name) + ["secrets", "semantic_feedback", "zotero_sends",
-                                                                                 "member_search_runs", "record_versions"]))
+                                                                                 "member_search_runs", "inbox", "record_versions"]))
         // The versions of the tag, the document's tags and the note, which the store made; the project is an import's row
         // (S38d).
         let expected = ["tags": 1, "tag_assignments": 1, "notes": 1, "projects": 1, "preferences": 1, "secrets": 1, "semantic_feedback": 1,

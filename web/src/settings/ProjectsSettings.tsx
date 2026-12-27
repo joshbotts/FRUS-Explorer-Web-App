@@ -14,6 +14,7 @@ import type { EditorClient } from '../api/roles';
 import { volumeScopesQuery } from '../api/searchSets';
 import type { Project } from '../api/types';
 import { meQuery, projectsQuery, tagsQuery } from '../api/userData';
+import { CopyMenu } from '../copies/CopyMenu';
 import { copy } from '../copy';
 import { insideQuotes } from '../quotes';
 import { applyOrder, type MoveStep, moving } from '../research/listOrder';
@@ -174,9 +175,9 @@ export function ProjectsSettingsScreen() {
                         {row}
                       </Link>
                     )}
-                    {ordered.length > 1 && (
-                      <span className="move-commands">
-                        {steps
+                    <div className="move-commands">
+                      {ordered.length > 1 &&
+                        steps
                           .filter((step) => moving(project.id, step, ids) !== undefined)
                           .map((step) => {
                             const command = step === 'toTop' ? copy.listOrder.moveToTop : step === 'up' ? copy.listOrder.moveUp : copy.listOrder.moveDown;
@@ -192,8 +193,8 @@ export function ProjectsSettingsScreen() {
                               </button>
                             );
                           })}
-                      </span>
-                    )}
+                      <CopyMenu of={{ kind: 'project', id: project.id, name: project.name }} />
+                    </div>
                   </li>
                 );
               })}

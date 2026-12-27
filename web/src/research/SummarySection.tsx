@@ -12,6 +12,7 @@ import { errorMessage } from '../api/client';
 import type { EditorClient } from '../api/roles';
 import type { Summary } from '../api/types';
 import { createSummary, deleteSummary, updateSummary } from '../api/userData';
+import { CopyMenu } from '../copies/CopyMenu';
 import { copy } from '../copy';
 import { announce } from '../shell/announce';
 import { handBack } from '../shell/focus';
@@ -117,35 +118,39 @@ export function SummarySection({
           <p id={textId} className="summary-text">
             <SummaryReadingText reading={shown.reading} />
           </p>
-          {editor && shown.deletable && (
-            <div className="summary-actions">
-              {shown.editable && (
+          <div className="summary-actions">
+            {editor && shown.deletable && (
+              <>
+                {shown.editable && (
+                  <button
+                    type="button"
+                    aria-haspopup="dialog"
+                    aria-describedby={textId}
+                    onClick={(event) => {
+                      opener.current = event.currentTarget;
+                      setWriting({ summary: shown });
+                    }}
+                  >
+                    {copy.summary.edit}
+                  </button>
+                )}
                 <button
                   type="button"
+                  className="destructive"
                   aria-haspopup="dialog"
                   aria-describedby={textId}
                   onClick={(event) => {
                     opener.current = event.currentTarget;
-                    setWriting({ summary: shown });
+                    setDeleting(shown);
                   }}
                 >
-                  {copy.summary.edit}
+                  {copy.summary.delete}
                 </button>
-              )}
-              <button
-                type="button"
-                className="destructive"
-                aria-haspopup="dialog"
-                aria-describedby={textId}
-                onClick={(event) => {
-                  opener.current = event.currentTarget;
-                  setDeleting(shown);
-                }}
-              >
-                {copy.summary.delete}
-              </button>
-            </div>
-          )}
+              </>
+            )}
+            {/* A menu of its own for each, so that none stays open as another is shown (S39b). */}
+            <CopyMenu key={shown.id} of={{ kind: 'summary', id: shown.id }} describedBy={textId} />
+          </div>
         </div>
       )}
       {editor ? (

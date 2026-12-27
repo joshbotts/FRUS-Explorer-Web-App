@@ -20,6 +20,7 @@ function holdingLines(holdings: ResearchHoldings): string[] {
     SemanticFeedbackEntry: words.semanticFeedback,
     StoppedZoteroSend: words.stoppedZoteroSends,
     TeamSearchRun: words.teamSearchRuns,
+    InboxItem: words.inboxItems,
   };
   return holdings.holdings.filter((holding) => holding.count > 0 && holding.type !== 'RecordVersion').map((holding) => words.holding(holding.count, names[holding.type] ?? holding.type));
 }

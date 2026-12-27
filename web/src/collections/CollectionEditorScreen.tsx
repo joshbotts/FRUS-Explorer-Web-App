@@ -35,6 +35,7 @@ import {
   type EntryHolding,
 } from '../api/collections';
 import type { EditorClient } from '../api/roles';
+import { CopyMenu } from '../copies/CopyMenu';
 import { copy } from '../copy';
 import { announce } from '../shell/announce';
 import { handBack, noteFocus, restoreFocus } from '../shell/focus';
@@ -441,6 +442,7 @@ function Editor({ detail }: { detail: CollectionDetail }) {
         <button type="button" onClick={() => openDialog('export')}>
           {copy.collectionEditor.export}
         </button>
+        <CopyMenu of={{ kind: 'collection', id: detail.id, name: detail.listName, smart: detail.savedSearchId !== undefined }} />
       </div>
       {failure && (
         <p className="error" role="alert">

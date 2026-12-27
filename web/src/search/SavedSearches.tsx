@@ -4,7 +4,8 @@
 // stamps from the saved search's own count; each row's watermark is evaluated in turn once the sheet
 // opens, so a search that matches more than at its last run carries the NEW capsule and "+N since last
 // run"; and a row is renamed, or deleted once the app's question is answered (S42a). Each sheet is a modal dialog: Escape is
-// Cancel or Done. A viewer of a team (S39c) runs its searches, and saves, renames and deletes none.
+// Cancel or Done. A viewer of a team (S39c) runs its searches, and saves, renames and deletes none; but anyone in a team may copy
+// one to another space, or send a teammate a copy (S39b).
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useId, useRef, useState } from 'react';
 import { errorMessage } from '../api/client';
@@ -19,6 +20,7 @@ import {
   type SavedSearch,
 } from '../api/searchSets';
 import type { UserTag } from '../api/types';
+import { CopyMenu } from '../copies/CopyMenu';
 import { copy } from '../copy';
 import { insideQuotes } from '../quotes';
 import { announce, useAnswerSaid } from '../shell/announce';
@@ -287,30 +289,33 @@ export function SavedSearchesDialog({ onRecall, onClose }: { onRecall: (search: 
                       </span>
                     )}
                   </button>
-                  {editor && (
-                    <div className="row-actions">
-                      <button
-                        type="button"
-                        data-rename={item.id}
-                        aria-label={`${copy.savedSearches.rename} ${item.name}`}
-                        onClick={() => setRenaming({ id: item.id, text: item.name, version: item.version?.number })}
-                      >
-                        {copy.savedSearches.rename}
-                      </button>
-                      <button
-                        type="button"
-                        className="destructive"
-                        data-delete={item.id}
-                        aria-label={`${copy.savedSearches.delete} ${item.name}`}
-                        onClick={() => {
-                          setFailure(null);
-                          setDeleting(item);
-                        }}
-                      >
-                        {copy.savedSearches.delete}
-                      </button>
-                    </div>
-                  )}
+                  <div className="row-actions">
+                    <CopyMenu of={{ kind: 'savedSearch', id: item.id, name: item.name }} />
+                    {editor && (
+                      <>
+                        <button
+                          type="button"
+                          data-rename={item.id}
+                          aria-label={`${copy.savedSearches.rename} ${item.name}`}
+                          onClick={() => setRenaming({ id: item.id, text: item.name, version: item.version?.number })}
+                        >
+                          {copy.savedSearches.rename}
+                        </button>
+                        <button
+                          type="button"
+                          className="destructive"
+                          data-delete={item.id}
+                          aria-label={`${copy.savedSearches.delete} ${item.name}`}
+                          onClick={() => {
+                            setFailure(null);
+                            setDeleting(item);
+                          }}
+                        >
+                          {copy.savedSearches.delete}
+                        </button>
+                      </>
+                    )}
+                  </div>
                 </li>
               ),
             )}

@@ -2,7 +2,7 @@
 // the person's teams makes theirs, so nothing of a team's is asked for or drawn before the list is read. A team that leaves
 // the list while its page is open, the person removed from it or the team deleted, takes everything of its own off the page
 // (S39c), which says so and keeps what they were writing, at whatever address of the team's, for as long as it is open.
-import { focusManager, type QueryClient, useQuery, useQueryClient } from '@tanstack/react-query';
+import { focusManager, type QueryClient, type QueryKey, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useEffectEvent, useState } from 'react';
 import { pageSpace } from '../api/base';
 import { onRoleNeeded, onTeamGone } from '../api/client';
@@ -29,25 +29,27 @@ export type Standing =
 const askingAgain = 60_000;
 
 /**
- * Has the list of the reader's teams read again; but not once someone else is at the browser, which behind a proxy is asked first:
- * one that passes on nothing of whose page asks would have their teams given, and the page would let go of its reader's (S39a's
- * follow-up).
+ * Has what the page reads of its reader's own, as the list of their teams and their inbox (S39b), read again; but not once someone
+ * else is at the browser, which behind a proxy is asked first: one that passes on nothing of whose page asks would have theirs
+ * given, and the page would let go of its reader's teams, and show another's inbox (S39a's follow-up).
  */
-async function askAgainForTeams(client: QueryClient): Promise<void> {
+export async function askAgainFor(client: QueryClient, ...own: QueryKey[]): Promise<void> {
   if (someoneElseReads() || !(hasAccounts() || (await stillTheReader()))) return;
-  await client.invalidateQueries({ queryKey: spacesQuery.queryKey });
+  await Promise.all(own.map((queryKey) => client.invalidateQueries({ queryKey })));
 }
 
+const askAgainForTeams = (client: QueryClient) => askAgainFor(client, spacesQuery.queryKey);
+
 /** Has it so again and again, while the page is in view, for as long as it is `followed`. */
-function useTeamsFollowed(followed: boolean): void {
+export function useAskedAgainFor(own: QueryKey, followed = true): void {
   const client = useQueryClient();
   useEffect(() => {
     if (!followed) return;
     const timer = setInterval(() => {
-      if (focusManager.isFocused()) void askAgainForTeams(client);
+      if (focusManager.isFocused()) void askAgainFor(client, own);
     }, askingAgain);
     return () => clearInterval(timer);
-  }, [client, followed]);
+  }, [client, own, followed]);
 }
 
 /** The list of the teams the person is in, asked for once it is known that the server can have any; `followed`, again and again. */
@@ -56,7 +58,7 @@ function useTeamList(entered: boolean, followed = false) {
   // A server with no sign-in has one user, and one that keeps no user data has no one's records: neither has teams.
   const hasTeams = me.data?.userData === true && me.data.auth !== 'none';
   const list = useQuery({ ...spacesQuery, enabled: entered && hasTeams });
-  useTeamsFollowed(entered && hasTeams && followed);
+  useAskedAgainFor(spacesQuery.queryKey, entered && hasTeams && followed);
   return { me, hasTeams, list };
 }
 
@@ -68,7 +70,7 @@ function useTeamList(entered: boolean, followed = false) {
  */
 export function useTeamsAskedAgain(hasShown: boolean): void {
   useQuery({ ...spacesQuery, enabled: hasShown });
-  useTeamsFollowed(hasShown);
+  useAskedAgainFor(spacesQuery.queryKey, hasShown);
 }
 
 /** Whether the person works in more spaces than their own, as far as this page knows: at a team's address they do. */

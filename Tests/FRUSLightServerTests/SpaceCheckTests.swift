@@ -5,7 +5,9 @@
 // for, while each member keeps a record of every kind in their own space, under the same ids where an import made it;
 // each public route that reads its reader's own words is asked so, naming the team in `X-FRUS-Space`; each route that
 // reads the teams a person is in, several spaces at once (S40a), is asked as each of the cast, before and after someone is
-// removed; and no answer in a team's space shows what one member read or searched there, after an import as before it.
+// removed; each that copies out of one space into another, or to a teammate (S39b), is asked as each of the cast, from
+// every space and to every other; and no answer in a team's space shows what one member read or searched there, after an
+// import as before it.
 //
 // The cast, whose names are no one's, as the smoke test and the browser's tests have it: Maren manages Cuba Desk, where
 // Eli edits and Vida views; Otis manages Berlin Desk; and Nell, the server's admin, is in no team.
@@ -176,7 +178,7 @@ final class Runs: Sendable {
         // index's corrections, a curator, and only the server's public routes read their reader's own words.
         for route in SpaceCensus.space + SpaceCensus.team {
             guard case .member = route.asker else { Issue.record("\(route.path): asked by a member"); continue }
-            #expect([.space, .spaceAndPerson, .corpus].contains(route.reads), "\(route.path)")
+            #expect([.space, .spaceAndPerson, .twoSpaces, .corpus].contains(route.reads), "\(route.path)")
         }
         for route in SpaceCensus.person {
             #expect(route.asker == .signedIn || (route.asker == .curator && route.reads == .index), "\(route.path)")
@@ -308,7 +310,7 @@ final class Runs: Sendable {
             "searchId": search, "scopeId": scope, "planId": plan, "corpusId": corpus,
             // Of no record anyone has.
             "entryId": UUID().uuidString, "tierId": UUID().uuidString, "leadId": UUID().uuidString, "jobId": UUID().uuidString,
-            "name": "zotero", "correctionId": UUID().uuidString,
+            "name": "zotero", "correctionId": UUID().uuidString, "itemId": UUID().uuidString,
             // Of someone in no team of the cast's but the one these records are of, or in none.
             "memberId": person == "otis" ? "otis" : "nell",
         ]
@@ -530,6 +532,124 @@ final class Runs: Sendable {
             try await expect(["maren": cubas, "eli": berlins, "vida": cubas], "with Eli out of Cuba Desk")
             try fixture.store.deleteTeam(berlin, expected: try fixture.store.researchHoldings(of: berlin))
             try await expect(["maren": cubas, "eli": [], "otis": [], "nell": []], "with Berlin Desk gone")
+        }
+    }
+
+    /// Every route that copies out of the space it's asked in (`SpaceCensus.Reads.twoSpaces`, S39b), asked as each of the
+    /// cast, from every space and to every other: it copies only for someone who reads the one and may add to the other, and
+    /// sends only to someone in a team with them, and every other answer names nothing of what either space holds, writes
+    /// nothing in any, and doesn't tell a space someone isn't in from one that doesn't exist, nor a person who is no
+    /// teammate of theirs from no one. Someone removed from the team is refused from their next request on.
+    @Test(arguments: UserStoreKind.available) func everyRouteThatCopiesOutOfASpaceReadsAndWritesByTheAskersRolesAlone(
+        _ kind: UserStoreKind
+    ) async throws {
+        let fixture = try await CastFixture(kind)
+        defer { withExtendedLifetime(fixture) {} }
+        let (cuba, berlin, unused) = (fixture.cuba, fixture.berlin, CastFixture.unused)
+        #expect(Self.described(SpaceCensus.space.filter { $0.reads == .twoSpaces }) == ["POST /copies", "POST /sent-copies"])
+        #expect(!(SpaceCensus.person + SpaceCensus.team + SpaceCensus.server).contains { $0.reads == .twoSpaces }, "and each is a space's")
+        let people = CastFixture.cast.map(\.id)
+        let words = ["maren": "narwhal", "eli": Self.elisWord, "vida": "axolotl", "otis": "wombat", "nell": "pangolin", cuba: "walrus",
+                     berlin: Self.berlinsWord]
+        // One note in every space under one id, as an import into each leaves it, so that a copy from another space than the one
+        // it's asked in would be found.
+        let note = ImportRouteTests.id(1).uuidString
+        for (space, word) in words { try fixture.test.rows.addNote(note, user: space, documentId: "d1", bodyText: "A \(word) cable.") }
+        @Sendable func notes() throws -> [String: Int] {
+            Dictionary(uniqueKeysWithValues: try words.keys.map { ($0, try fixture.test.rows.column("SELECT id FROM notes WHERE user_id = ?", [.text($0)]).count) })
+        }
+        @Sendable func waiting() throws -> [String: Int] { Dictionary(uniqueKeysWithValues: try people.map { ($0, try fixture.store.inboxCount(of: $0)) }) }
+        @Sendable func root(_ space: String) -> String { SpaceIDs.isSpace(space) ? "/api/v1/spaces/\(space)" : "/api/v1/me" }
+        /// Refused with `code`, showing the word of no space.
+        @Sendable func expectRefused(_ answer: TestResponse, _ status: HTTPResponse.Status, _ code: String, _ label: String) {
+            let body = String(buffer: answer.body)
+            #expect(answer.status == status && problemCode(answer) == code, "\(label): \(body)")
+            #expect(!words.values.contains { body.contains($0) }, "\(label): \(body)")
+            Self.expectUnkept(answer, label)
+        }
+
+        try await fixture.app.test(.router) { client in
+            func ask(_ person: String, from source: String, _ route: String, _ field: String, _ value: String) async throws -> TestResponse {
+                try await fixture.ask(client, person, .post, "\(root(source))/\(route)", #"{"kind": "note", "id": "\#(note)", "\#(field)": "\#(value)"}"#)
+            }
+            let roles: [String: [String: TeamRole]] = [cuba: ["maren": .manager, "eli": .editor, "vida": .viewer], berlin: ["otis": .manager]]
+            for person in people {
+                for source in [person, cuba, berlin] {
+                    let reads = source == person || roles[source]?[person] != nil
+                    let word = try #require(words[source])
+                    // To each space: their own, each team, another person's by their name, and none.
+                    for (space, target) in [("me", person), (cuba, cuba), (berlin, berlin), (person == "eli" ? "vida" : "eli", nil), (unused, nil)] as [(String, String?)] {
+                        let label = "\(person) from \(source) to \(space)"
+                        let (before, items) = (try notes(), try waiting())
+                        let answer = try await ask(person, from: source, "copies", "space", space)
+                        let role = target.flatMap { $0 == person ? .manager : roles[$0]?[person] }
+                        if !reads {
+                            expectRefused(answer, .notFound, "SPACE_NOT_FOUND", label)
+                        } else if target == source {
+                            expectRefused(answer, .badRequest, "SAME_SPACE", label)
+                        } else if let target, let role, role.held.contains(.editor) {
+                            #expect(answer.status == .created, "\(label): \(String(buffer: answer.body))")
+                            let made = try decode(CopyOutcome.self, answer)
+                            #expect(made.id != note && answer.headers[.location] == "\(root(target))/notes/\(made.id)", "\(label)")
+                            #expect(try fixture.store.note(made.id, of: target)?.bodyText == "A \(word) cable.", "\(label)")
+                            #expect(try notes() == before.merging([target: 1], uniquingKeysWith: +), "\(label): one note, there")
+                            try fixture.store.deleteNote(made.id, for: target)
+                        } else if role != nil {
+                            expectRefused(answer, .forbidden, "OTHER_ROLE_REQUIRED", label)
+                        } else {
+                            expectRefused(answer, .notFound, "OTHER_SPACE_NOT_FOUND", label)
+                        }
+                        #expect(try notes() == before && waiting() == items, "\(label): nothing else")
+                    }
+                    // To each person, themself and someone the server doesn't know among them, and to a team.
+                    let teammates = roles.values.filter { $0[person] != nil }.flatMap(\.keys).filter { $0 != person }
+                    for recipient in people + ["nobody", cuba] {
+                        let label = "\(person) from \(source) to \(recipient)'s inbox"
+                        let (before, items) = (try notes(), try waiting())
+                        let answer = try await ask(person, from: source, "sent-copies", "person", recipient)
+                        if !reads {
+                            expectRefused(answer, .notFound, "SPACE_NOT_FOUND", label)
+                        } else if teammates.contains(recipient) {
+                            #expect(answer.status == .created, "\(label): \(String(buffer: answer.body))")
+                            #expect(try waiting() == items.merging([recipient: 1], uniquingKeysWith: +), "\(label)")
+                            let inbox = String(buffer: try await fixture.ask(client, recipient, .get, "/api/v1/me/inbox").body)
+                            #expect(inbox.contains("A \(word) cable."), "\(label): \(inbox)")
+                            #expect(inbox.contains("Cuba Desk") == (source == cuba), "\(label): the team's name, to a member of it")
+                            for item in try fixture.store.inbox(of: recipient) { try fixture.store.dismissInboxItem(item.id, for: recipient) }
+                        } else {
+                            expectRefused(answer, .notFound, "NOT_A_TEAMMATE", label)
+                            #expect(!String(buffer: answer.body).contains(CastFixture.cast.first { $0.id == recipient }?.name ?? "The name"),
+                                    "\(label): no one's name")
+                        }
+                        #expect(try notes() == before && waiting() == items, "\(label): nothing else")
+                    }
+                    #expect(problemCode(try await fixture.ask(client, nil, .post, "\(root(source))/copies")) == "NOT_SIGNED_IN")
+                    #expect(problemCode(try await fixture.ask(client, nil, .post, "\(root(source))/sent-copies")) == "NOT_SIGNED_IN")
+                }
+                // Whom they may send to, and the people alone.
+                let offered = try decode(Teammates.self, try await fixture.ask(client, person, .get, "/api/v1/me/teammates"))
+                #expect(offered.people.map(\.name) == (["maren": ["Eli", "Vida"], "eli": ["Maren", "Vida"], "vida": ["Eli", "Maren"]][person] ?? []))
+            }
+
+            // Someone's inbox answers them alone, and once they're out of the team nothing of it is copied, sent or kept.
+            #expect(try await ask("maren", from: cuba, "sent-copies", "person", "eli").status == .created)
+            #expect(try await ask("maren", from: "maren", "sent-copies", "person", "eli").status == .created)
+            let items = try fixture.store.inbox(of: "eli")
+            for person in ["vida", "otis", "nell"] {
+                for item in items {
+                    expectRefused(try await fixture.ask(client, person, .post, "/api/v1/me/inbox/\(item.id)/keep"), .notFound, "INBOX_ITEM_NOT_FOUND", person)
+                    expectRefused(try await fixture.ask(client, person, .delete, "/api/v1/me/inbox/\(item.id)"), .notFound, "INBOX_ITEM_NOT_FOUND", person)
+                }
+            }
+            try fixture.store.removeMember("eli", from: cuba)
+            let shown = String(buffer: try await fixture.ask(client, "eli", .get, "/api/v1/me/inbox").body)
+            #expect(shown.contains("narwhal") && !shown.contains("walrus") && !shown.contains("Cuba Desk"), "what Maren sent of her own alone: \(shown)")
+            let before = try notes()
+            for (source, space, code) in [(cuba, "me", "SPACE_NOT_FOUND"), ("eli", cuba, "OTHER_SPACE_NOT_FOUND")] {
+                expectRefused(try await ask("eli", from: source, "copies", "space", space), .notFound, code, "eli, out of the team")
+            }
+            expectRefused(try await ask("eli", from: "eli", "sent-copies", "person", "maren"), .notFound, "NOT_A_TEAMMATE", "eli, out of the team")
+            #expect(try notes() == before)
         }
     }
 

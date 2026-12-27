@@ -37,6 +37,7 @@ import {
   type VisitTarget,
   type VisitTier,
 } from '../api/visits';
+import { useCopying } from '../copies/CopyMenu';
 import { copy } from '../copy';
 import { insideQuotes } from '../quotes';
 import { announce, useAnswerSaid } from '../shell/announce';
@@ -127,6 +128,7 @@ function VisitEditor({ planId }: { planId: string }) {
   const restore = useRef<{ key: string; control: 'tier' | 'menu' } | null>(null);
   const tabsName = useId();
   const infoId = useId();
+  const copies = useCopying({ kind: 'visitPlan', id: planId, name: plan?.displayName ?? '' });
 
   // A write's answer can sort its target elsewhere, which moves its row and drops the focus it held, or hide it under a
   // filter: focus goes back to the control it was chosen from, wherever the row now sits, else to the filters.
@@ -260,41 +262,48 @@ function VisitEditor({ planId }: { planId: string }) {
             >
               {copy.visits.about}
             </button>
-            {editor && (
+            {/* What an editor may do with the whole plan, and for anyone in a team its copies (S39b). */}
+            {(editor || copies.entries.length > 0) && (
               <MenuButton
                 label={copy.visits.more}
-                entries={[
-                  { kind: 'item', label: copy.visits.tiers, onSelect: () => open({ kind: 'tiers' }) },
-                  {
-                    kind: 'item',
-                    label: copy.visits.duplicate,
-                    onSelect: () =>
-                      void run(async () => {
-                        const copied = await duplicateVisit(editor, plan.id);
-                        tell(copy.visits.duplicated(copied.displayName));
-                      }),
-                  },
-                  ...(plan.project
+                entries={
+                  editor
                     ? [
+                        { kind: 'item', label: copy.visits.tiers, onSelect: () => open({ kind: 'tiers' }) },
                         {
-                          kind: 'item' as const,
-                          label: copy.visits.reseed,
+                          kind: 'item',
+                          label: copy.visits.duplicate,
                           onSelect: () =>
                             void run(async () => {
-                              const answer = await reseedVisit(editor, plan.id);
-                              if (answer.topic === 'filled') tell(copy.visits.topicFilled);
-                              else if (answer.topic === 'needsConfirmation') {
-                                open({ kind: 'topic', question: answer.question ?? '', current: answer.current ?? '' });
-                              } else announce(copy.said.reseeded);
+                              const copied = await duplicateVisit(editor, plan.id);
+                              tell(copy.visits.duplicated(copied.displayName));
                             }),
                         },
+                        ...copies.entries,
+                        ...(plan.project
+                          ? [
+                              {
+                                kind: 'item' as const,
+                                label: copy.visits.reseed,
+                                onSelect: () =>
+                                  void run(async () => {
+                                    const answer = await reseedVisit(editor, plan.id);
+                                    if (answer.topic === 'filled') tell(copy.visits.topicFilled);
+                                    else if (answer.topic === 'needsConfirmation') {
+                                      open({ kind: 'topic', question: answer.question ?? '', current: answer.current ?? '' });
+                                    } else announce(copy.said.reseeded);
+                                  }),
+                              },
+                            ]
+                          : []),
+                        { kind: 'separator' },
+                        { kind: 'item', label: copy.visits.delete, destructive: true, onSelect: () => open({ kind: 'delete' }) },
                       ]
-                    : []),
-                  { kind: 'separator' },
-                  { kind: 'item', label: copy.visits.delete, destructive: true, onSelect: () => open({ kind: 'delete' }) },
-                ]}
+                    : copies.entries
+                }
               />
             )}
+            {copies.dialog}
           </div>
           {showInfo && <AboutTargets id={infoId} plan={plan} />}
           <p className="note visit-status" role="status">

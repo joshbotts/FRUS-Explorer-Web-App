@@ -11,12 +11,13 @@ import type { EditorClient } from '../api/roles';
 import type { RecordStamp } from '../api/types';
 import { createVisit, deleteVisit, duplicateVisit, editVisit, visitsQuery, type VisitPlanItem } from '../api/visits';
 import { shortDate } from '../browse/CorporaScreen';
+import { useCopying } from '../copies/CopyMenu';
 import { copy } from '../copy';
 import { ResearchNav } from '../research/ResearchNav';
 import { announce } from '../shell/announce';
 import { handBack } from '../shell/focus';
 import { useHeadingReady } from '../shell/headingFocus';
-import { MenuButton } from '../shell/MenuButton';
+import { MenuButton, type MenuEntry } from '../shell/MenuButton';
 import { closeAtOnce, Modal } from '../shell/Modal';
 import { useNotePage } from '../shell/notePage';
 import { useVersionRead } from '../shell/recordChanged';
@@ -117,18 +118,16 @@ export function VisitsScreen() {
                 <Link to="/visits/$planId" params={{ planId: plan.id }} className="visit-name">
                   {plan.displayName}
                 </Link>
-                {editor && (
-                  <MenuButton
-                    label="⋯"
-                    accessibleLabel={copy.visits.rowMenu(plan.displayName)}
-                    className="visit-row-menu"
-                    entries={[
-                      { kind: 'item', label: copy.visits.rename, onSelect: () => setRenaming(plan) },
-                      { kind: 'item', label: copy.visits.duplicate, onSelect: () => void duplicate(editor, plan) },
-                      { kind: 'item', label: copy.visits.delete, destructive: true, onSelect: () => setDeleting(plan) },
-                    ]}
-                  />
-                )}
+                <RowMenu
+                  plan={plan}
+                  edits={
+                    editor && {
+                      onRename: () => setRenaming(plan),
+                      onDuplicate: () => void duplicate(editor, plan),
+                      onDelete: () => setDeleting(plan),
+                    }
+                  }
+                />
                 <p className="meta">{visitRowLine(plan)}</p>
                 {plan.indexedDocumentCount < plan.documentCount && (
                   <p className="count warning">
@@ -173,6 +172,26 @@ export function VisitsScreen() {
         />
       )}
     </section>
+  );
+}
+
+/** A plan's menu in its row: what an editor may do with it, and for anyone in a team its copies (S39b); none for a reader with neither. */
+function RowMenu({ plan, edits }: { plan: VisitPlanItem; /** Null for a viewer. */ edits: { onRename: () => void; onDuplicate: () => void; onDelete: () => void } | null }) {
+  const copies = useCopying({ kind: 'visitPlan', id: plan.id, name: plan.displayName });
+  const entries: MenuEntry[] = edits
+    ? [
+        { kind: 'item', label: copy.visits.rename, onSelect: edits.onRename },
+        { kind: 'item', label: copy.visits.duplicate, onSelect: edits.onDuplicate },
+        ...copies.entries,
+        { kind: 'item', label: copy.visits.delete, destructive: true, onSelect: edits.onDelete },
+      ]
+    : copies.entries;
+  if (entries.length === 0) return copies.dialog;
+  return (
+    <>
+      <MenuButton label="⋯" accessibleLabel={copy.visits.rowMenu(plan.displayName)} className="visit-row-menu" entries={entries} />
+      {copies.dialog}
+    </>
   );
 }
 

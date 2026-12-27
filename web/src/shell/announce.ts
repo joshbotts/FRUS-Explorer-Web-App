@@ -16,12 +16,11 @@ const clearing = new WeakMap<HTMLElement, ReturnType<typeof setTimeout>>();
 
 /**
  * The region read now: the open dialog's, else the shell's. A dialog that has just closed stands in the page until its
- * screen is drawn again, and what is said in it goes with it.
+ * screen is drawn again, and what is said in it goes with it, so one that was drawn within another isn't taken for that one's.
  */
-function speaking(): HTMLElement | null | undefined {
-  const dialog = [...document.querySelectorAll('dialog[open]')].at(-1);
-  if (dialog) return dialog.querySelector<HTMLElement>('.announcer');
-  return [...document.querySelectorAll<HTMLElement>('.announcer')].find((region) => !region.closest('dialog'));
+function speaking(): HTMLElement | undefined {
+  const dialog = [...document.querySelectorAll('dialog[open]')].at(-1) ?? null;
+  return [...document.querySelectorAll<HTMLElement>('.announcer')].find((region) => region.closest('dialog') === dialog);
 }
 
 /**

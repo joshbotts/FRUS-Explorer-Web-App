@@ -11,6 +11,7 @@ import type { UserTag } from '../api/types';
 import { updatePreferences } from '../api/research';
 import type { EditorClient } from '../api/roles';
 import { createTag, meQuery, tagsQuery } from '../api/userData';
+import { CopyMenu } from '../copies/CopyMenu';
 import { copy } from '../copy';
 import { announce } from '../shell/announce';
 import { restoreFocus } from '../shell/focus';
@@ -126,9 +127,9 @@ export function TagsSettingsScreen() {
                 ) : (
                   <span className="settings-row">{tag.name}</span>
                 )}
-                {items.length > 1 && (
-                  <span className="move-commands">
-                    {(['toTop', 'up', 'down'] as const)
+                <div className="move-commands">
+                  {items.length > 1 &&
+                    (['toTop', 'up', 'down'] as const)
                       .filter((step) => moving(tag.id, step, items.map((item) => item.id)) !== undefined)
                       .map((step) => {
                         const command = step === 'toTop' ? copy.listOrder.moveToTop : step === 'up' ? copy.listOrder.moveUp : copy.listOrder.moveDown;
@@ -144,8 +145,8 @@ export function TagsSettingsScreen() {
                           </button>
                         );
                       })}
-                  </span>
-                )}
+                  <CopyMenu of={{ kind: 'tag', id: tag.id, name: tag.name }} />
+                </div>
               </li>
             ))}
           </ul>

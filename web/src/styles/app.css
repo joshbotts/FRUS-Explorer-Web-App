@@ -5646,6 +5646,13 @@ dialog.summary-editor {
   gap: 0.75rem;
 }
 
+.note-editor-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+
 .note-editor-header h2,
 .note-text-header h3 {
   margin: 0;
@@ -6495,7 +6502,13 @@ dialog.save-search .query .label {
 
 .saved-search-list .row-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.375rem;
+}
+
+/* Room under the last of a few rows for its open Copy menu, which the box would cut off (S39b). */
+.saved-search-list:has(.menu) {
+  min-height: 10rem;
 }
 
 .saved-search-list form.rename {
@@ -7021,6 +7034,81 @@ html:has(.corpus-selection) {
 
 .reader-changed p + p {
   margin-top: 0.5rem;
+}
+
+/* The reader's inbox (PLAN's S39b), with how many copies wait in it. */
+.inbox-way .count {
+  display: inline-block;
+  min-width: 1.5em;
+  padding: 0 0.375rem;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--bg);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  text-align: center;
+}
+
+/* What waits in it, each with who sent it over what it is, and how a note, a highlight or a summary begins. */
+.inbox-items {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.inbox-items > li {
+  padding: 0.75rem 0;
+  border-top: 1px solid var(--border);
+}
+
+.inbox-items h3,
+.inbox-items p {
+  margin: 0;
+}
+
+.inbox-items .opening {
+  margin: 0.25rem 0;
+  color: var(--text-secondary);
+  white-space: pre-line;
+}
+
+.inbox-items .row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+
+/* What became of the last one kept, over those that still wait. */
+.kept-copy {
+  margin: 0 0 1rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+}
+
+.kept-copy h3,
+.kept-copy p {
+  margin: 0;
+}
+
+.kept-copy p {
+  margin-top: 0.5rem;
+}
+
+/* A record's own row of controls, with none in it for a reader who may do nothing here with the record. */
+.highlight-actions:empty,
+.summary-actions:empty,
+.move-commands:empty,
+.manage:empty,
+.row-actions:empty {
+  display: none;
+}
+
+/* The dialog that copies a record, or sends a copy: a long name in its list keeps within it. */
+.copy-dialog select {
+  max-width: 100%;
 }
 
 /* What a viewer of the team is, beside its name (S39c). */
@@ -7575,7 +7663,8 @@ a.research-category[aria-current='page'] {
   padding: 0 0.75rem 0.5rem;
 }
 
-.move-commands button {
+.move-commands > button,
+.move-commands > .menu-button > button {
   font-size: 0.8125rem;
 }
 
@@ -8218,7 +8307,7 @@ button.preset-card.active {
   font-size: 0.6875rem;
 }
 
-/* Your Templates' cards (L47), each with its menu of Rename… and Delete Template at its top corner, clear of its words. */
+/* Your Templates' cards (L47), each with its menu, Rename… and Delete Template first among it, at its top corner, clear of its words. */
 .saved-template {
   position: relative;
   display: grid;

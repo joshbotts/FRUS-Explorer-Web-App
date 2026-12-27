@@ -2,7 +2,7 @@
 // what each document gives the plan, and the packet to save, and nothing that would change any of it. The walk that presses
 // every page as a viewer (web/e2e/roles-in-spaces.spec.ts) runs over an index whose documents lead to no target, so this
 // holds what it can't reach. This file's page is in the team's space from the first.
-import { cleanup, screen, within } from '@testing-library/react';
+import { act, cleanup, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { VisitPacket, VisitPlan, VisitTarget } from '../api/visits';
@@ -125,6 +125,7 @@ describe('an Archives Visit, for a viewer of a team', () => {
       words.title,
       words.exportPacket,
       words.about,
+      words.more,
       words.tabTargets,
       words.tabDocuments,
       words.repository,
@@ -156,6 +157,18 @@ describe('an Archives Visit, for a viewer of a team', () => {
     await within(sheet).findByText(packet.text!);
     expect(offered(sheet)).toEqual([words.packetScope, college, words.packetSaveText, words.done]);
     expect(within(sheet).getByText('What did Khrushchev want?')).toBeTruthy();
+  });
+
+  it('has nothing in its menus but its copies, which change nothing here (S39b)', async () => {
+    server('viewer');
+    const { router } = renderAt('/visits', { askSession: true });
+    const copies = [copy.copies.copyTo, copy.copies.sendTo];
+    await userEvent.click(await screen.findByRole('button', { name: words.rowMenu('Berlin') }));
+    expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual(copies);
+    await userEvent.keyboard('{Escape}');
+    await act(() => router.navigate({ to: '/visits/$planId', params: { planId } }));
+    await userEvent.click(await screen.findByRole('button', { name: words.more }));
+    expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual(copies);
   });
 
   it('is an editor’s to change', async () => {

@@ -87,6 +87,8 @@ enum AdminUserRoutes {
     static let stoppedZoteroSendType = "StoppedZoteroSend"
     /// The type a holding of the runs of teams' saved searches names, the web's own (S38b).
     static let teamSearchRunType = "TeamSearchRun"
+    /// The type a holding of what waits in inboxes names, the web's own (S39b).
+    static let inboxItemType = "InboxItem"
     /// The type a holding of the records' versions names, the web's own (S38d).
     static let recordVersionType = "RecordVersion"
 
@@ -300,6 +302,7 @@ enum AdminUserRoutes {
         let kept = [RelationalUserStore.secretsTable: storedKeyType, RelationalUserStore.semanticFeedbackTable: semanticFeedbackType,
                     RelationalUserStore.zoteroSendsTable: stoppedZoteroSendType,
                     RelationalUserStore.memberSearchRunsTable: teamSearchRunType,
+                    RelationalUserStore.inboxTable: inboxItemType,
                     RelationalUserStore.recordVersionsTable: recordVersionType]
         let tables = UserStoreSchema.erased.map(\.name) + RelationalUserStore.erasedBeside
         let rows = tables.map { table in

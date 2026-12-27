@@ -7,9 +7,8 @@ export function heldOff(button: HTMLElement): boolean {
 
 /** What was last said without the focus moving (shell/announce.ts): an open dialog's words, else the shell's. */
 export function said(): string {
-  const dialog = [...document.querySelectorAll('dialog[open]')].at(-1);
-  const region = dialog ? dialog.querySelector('.announcer') : [...document.querySelectorAll('.announcer')].find((each) => !each.closest('dialog'));
-  return region?.textContent ?? '';
+  const dialog = [...document.querySelectorAll('dialog[open]')].at(-1) ?? null;
+  return [...document.querySelectorAll('.announcer')].find((each) => each.closest('dialog') === dialog)?.textContent ?? '';
 }
 
 /** Everything said from now on, in its order, by whichever region says it: for what must not be said as for what must. */

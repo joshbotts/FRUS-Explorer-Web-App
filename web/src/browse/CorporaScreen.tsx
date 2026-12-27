@@ -25,6 +25,7 @@ import {
   type WorkingCorpus,
   type WorkingCorpusDetail,
 } from '../api/searchSets';
+import { CopyMenu } from '../copies/CopyMenu';
 import { copy } from '../copy';
 import { announce } from '../shell/announce';
 import { useHeadingReady } from '../shell/headingFocus';
@@ -286,6 +287,7 @@ export function CorpusScreen() {
                 </button>
               </>
             )}
+            <CopyMenu of={{ kind: 'workingCorpus', id: corpus.id, name: title }} />
           </div>
           {selecting && <SelectionBar choosing={choosing} count={choosing.chosen.size} entries={entries} />}
           {derivation.view}

@@ -70,6 +70,9 @@ export const personal = [
   '/history/exports/{entryId}',
   '/history/searches/{entryId}',
   '/history/sessions',
+  '/inbox',
+  '/inbox/{itemId}',
+  '/inbox/{itemId}/keep',
   '/people/corrections',
   '/people/corrections/{correctionId}',
   '/people/merges',
@@ -82,6 +85,7 @@ export const personal = [
   '/semantic-feedback',
   '/semantic-feedback/file',
   '/spaces',
+  '/teammates',
   '/volumes/{volumeId}/documents/{documentId}/classification',
   '/volumes/{volumeId}/documents/{documentId}/team-notes',
 ] as const;

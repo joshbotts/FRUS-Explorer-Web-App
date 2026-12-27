@@ -39,6 +39,7 @@ import {
   tagsQuery,
   updateNote,
 } from '../api/userData';
+import { CopyMenu } from '../copies/CopyMenu';
 import { copy } from '../copy';
 import type { RichTextEditorHandle } from '../editor/RichTextEditor';
 import { runsText, withSummary } from '../editor/runs';
@@ -496,11 +497,15 @@ export function NoteEditor({
         <h2 id={headingId} tabIndex={-1}>
           {editing ? copy.noteEditor.titleEdit : copy.noteEditor.titleNew}
         </h2>
-        {editing && draft && (
-          // aria-disabled, not disabled, so a press by keyboard keeps its focus.
-          <button type="button" className="destructive" aria-disabled={busy} onClick={() => !busy && ask('delete')}>
-            {copy.noteEditor.delete}
-          </button>
+        {note && draft && (
+          <div className="note-editor-actions">
+            {/* A copy is of the note as it is saved (S39b). */}
+            <CopyMenu of={{ kind: 'note', id: note.id }} unsaved={changed || busy} />
+            {/* aria-disabled, not disabled, so a press by keyboard keeps its focus. */}
+            <button type="button" className="destructive" aria-disabled={busy} onClick={() => !busy && ask('delete')}>
+              {copy.noteEditor.delete}
+            </button>
+          </div>
         )}
       </div>
       {!draft ? (

@@ -43,6 +43,7 @@ import type { EditorClient } from '../api/roles';
 import { type SavedSearch, savedSearchesQuery } from '../api/searchSets';
 import type { CitationStyleName, NoteRun } from '../api/types';
 import { projectsQuery } from '../api/userData';
+import { useCopying } from '../copies/CopyMenu';
 import { copy } from '../copy';
 import { readsAs, runsText } from '../editor/runs';
 import { MenuButton } from '../shell/MenuButton';
@@ -714,17 +715,7 @@ function YourTemplates({
                     }}
                     className="template-menu"
                   >
-                    <MenuButton
-                      className="row-menu"
-                      label={copy.collectionEditor.actions}
-                      accessibleLabel={`${copy.collectionEditor.actions}: ${template.name}`}
-                      entries={[
-                        { kind: 'item', label: words.templateRename, onSelect: () => beginRename(template) },
-                        { kind: 'item', label: words.templateDelete, onSelect: () => void remove(template), destructive: true },
-                      ]}
-                    >
-                      <span aria-hidden="true">⋯</span>
-                    </MenuButton>
+                    <TemplateMenu template={template} onRename={() => beginRename(template)} onDelete={() => void remove(template)} />
                   </div>
                 </div>
               ))}
@@ -807,6 +798,29 @@ function YourTemplates({
       )}
       <p className="note">{words.savedTemplatesFooter}</p>
     </section>
+  );
+}
+
+/** A template's menu on its card: renamed or deleted, or copied to another of the reader's spaces or to a teammate (S39b). */
+function TemplateMenu({ template, onRename, onDelete }: { template: SavedTemplate; onRename: () => void; onDelete: () => void }) {
+  const words = copy.collectionSettings;
+  const copies = useCopying({ kind: 'collectionTemplate', id: template.id, name: template.name });
+  return (
+    <>
+      <MenuButton
+        className="row-menu"
+        label={copy.collectionEditor.actions}
+        accessibleLabel={`${copy.collectionEditor.actions}: ${template.name}`}
+        entries={[
+          { kind: 'item', label: words.templateRename, onSelect: onRename },
+          ...copies.entries,
+          { kind: 'item', label: words.templateDelete, onSelect: onDelete, destructive: true },
+        ]}
+      >
+        <span aria-hidden="true">⋯</span>
+      </MenuButton>
+      {copies.dialog}
+    </>
   );
 }
 

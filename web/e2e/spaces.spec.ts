@@ -46,7 +46,7 @@ test.afterAll(async ({ browser, baseURL }) => {
 
 /** The paths under api/v1/me that are the person's own in every space: all else there is a space's. */
 const personal =
-  /^api\/v1\/me(?:$|\/(?:history(?:$|\/(?:appendix|sessions|(?:documents|exports|searches)\/[^/]+)$)|people\/|preferences(?:\/|$)|secrets(?:\/|$)|semantic-feedback(?:\/|$)|spaces$|volumes\/[^/]+\/documents\/[^/]+\/classification$))/;
+  /^api\/v1\/me(?:$|\/(?:history(?:$|\/(?:appendix|sessions|(?:documents|exports|searches)\/[^/]+)$)|inbox(?:$|\/)|people\/|preferences(?:\/|$)|secrets(?:\/|$)|semantic-feedback(?:\/|$)|spaces$|teammates$|volumes\/[^/]+\/documents\/[^/]+\/classification$))/;
 /** The routes that take no space from the header. */
 const headerless = /^api\/v1\/(?:me|spaces|admin|auth|nara)(?:\/|$)/;
 /** The reader's page, which is the same for everyone: the app asks for it as its frame does. */
@@ -605,7 +605,8 @@ test('shows someone in no team no switcher, and asks for nothing of any team, at
   for (const address of ['settings/tags', 'research', 'search?keywords=treaties', `doc/${volume}/d1`, 'browse']) {
     await page.goto(address);
     await settled(page);
-    await expect(page.locator('.space-switcher')).toHaveCount(0);
+    // Nor a way to copy to a team or to someone in one, and nothing for what they'd send (S39b).
+    await expect(page.locator('.space-switcher, .copy-menu, .inbox-way')).toHaveCount(0);
     await expect(page).toHaveTitle(/^[^–]+(?: – [^–]*)? – FRUS Explorer for Teams$/);
   }
   await page.goto(inTeam('settings/tags'));
