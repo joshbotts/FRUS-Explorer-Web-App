@@ -38,10 +38,12 @@ import { closeAtOnce, Modal } from '../shell/Modal';
 import { useActiveProjectId } from '../shell/ProjectPicker';
 import { handBack, restoreFocus } from '../shell/focus';
 import { whose } from '../shell/space';
+import { keptIn } from '../shell/useSaver';
 import { doneWith } from '../shell/whoseWords';
 import { ChosenCheckbox, ChosenSelect } from './chosen';
 import { bodyDepthChoices, isBlank } from './collectionRules';
 import { SavedText } from './CollectionSettings';
+import { entryField } from './savedFields';
 
 type Tri = boolean | null;
 
@@ -139,10 +141,15 @@ export function EntryInspector({
   // since been cleared, with the line that says it does not print. The title is read as it is typed, as the app's field,
   // bound to the model, reads it, so the date line is there for the keyboard's next stop before the title is saved; the
   // typed text gives way to the server's once the two are both blank or both not.
-  const [typedTitle, setTypedTitle] = useState<string | null>(null);
+  // Either is drawn, too, for what was typed in it before the inspector last closed, if the entry hasn't it yet.
+  const fieldOf = (field: string, label: string) => entryField(detail, entryId, field, copy.wordsLeft.ofDocument(label, entry?.documentId ?? ''));
+  const titleField = fieldOf('titleOverride', words.titleOverride);
+  const dateField = fieldOf('dateLine', words.dateLine);
+  const [typedTitle, setTypedTitle] = useState<string | null>(() => keptIn<string>(titleField) ?? null);
+  const [dateKept] = useState(() => keptIn(dateField) !== undefined);
   if (typedTitle !== null && isBlank(typedTitle) === isBlank(entry?.titleOverride)) setTypedTitle(null);
   const hasTitle = !isBlank(typedTitle ?? entry?.titleOverride);
-  const hasDateLine = !isBlank(entry?.dateLine);
+  const hasDateLine = dateKept || !isBlank(entry?.dateLine);
 
   /** What the entry follows for `setting`, its choice's first item. */
   const follows = (setting: CascadingSetting) => data?.follows[setting] ?? '';
@@ -262,6 +269,7 @@ export function EntryInspector({
               <dd>{data.volumeTitle ?? data.volumeId}</dd>
             </dl>
             <SavedText
+              called={titleField}
               label={words.titleOverride}
               value={entry.titleOverride ?? ''}
               version={detail.version?.number}
@@ -273,6 +281,7 @@ export function EntryInspector({
             {(hasTitle || hasDateLine) && (
               <>
                 <SavedText
+                  called={dateField}
                   label={words.dateLine}
                   value={entry.dateLine ?? ''}
                   version={detail.version?.number}

@@ -25,9 +25,10 @@ import { MenuButton, type MenuEntry } from '../shell/MenuButton';
 import { NotSaved } from '../shell/NotSaved';
 import { handBack } from '../shell/focus';
 import { whose } from '../shell/space';
-import { useSavedText, useSaver } from '../shell/useSaver';
+import { keptIn, useSavedText, useSaver } from '../shell/useSaver';
 import { ChosenSelect } from './chosen';
 import { bodyDepthChoices, entryChips, passagesSignature, type EntryChip } from './collectionRules';
+import { entryField } from './savedFields';
 
 const RichTextEditor = lazy(() => import('../editor/RichTextEditor'));
 
@@ -287,6 +288,7 @@ export function HeadingRow({
   const [focused, setFocused] = useState(false);
   const [bodyFailure, setBodyFailure] = useState<string | null>(null);
   const saved = useSavedText({
+    called: entryField(collection, entry.id, 'text', copy.collectionEditor.headingPlaceholder),
     held: entry.text ?? '',
     version: actions.version,
     save: (text, read) => actions.onChange({ text }, read),
@@ -415,7 +417,18 @@ const bodyOf = (entry: CollectionEntry): ProseBody => ({ text: entry.text ?? '',
  * A note block's row (`CollectionProseRow`): its text at rest, at most six lines, and its editor in place. What was typed in it
  * is its text until the block has it, though it was refused, and what the editor opens on again.
  */
-export function ProseRow({ entry, actions, autoFocus }: { entry: CollectionEntry; actions: RowActions; autoFocus: boolean }) {
+export function ProseRow({
+  entry,
+  collection,
+  actions,
+  autoFocus,
+}: {
+  entry: CollectionEntry;
+  collection: CollectionDetail;
+  actions: RowActions;
+  autoFocus: boolean;
+}) {
+  const called = entryField(collection, entry.id, 'text', copy.collectionEditor.proseLabel);
   // A block the formatting editor cannot show as its text reads is edited plain, as a note is.
   const [plain, setPlain] = useState<string | null>(null);
   const plainField = useRef<HTMLTextAreaElement>(null);
@@ -434,14 +447,19 @@ export function ProseRow({ entry, actions, autoFocus }: { entry: CollectionEntry
   }
   const editorId = useId();
   const editButton = useRef<HTMLButtonElement>(null);
-  // What was typed last, over the block as the page then held it, until the page reads the block again.
-  const [typed, setTyped] = useState<(ProseBody & { over: CollectionEntry }) | null>(null);
+  // What was typed last, over the block as the page then held it, until the page reads the block again; from the first, what was
+  // typed before the row last went, if the block hasn't it yet.
+  const [typed, setTyped] = useState<(ProseBody & { over: CollectionEntry }) | null>(() => {
+    const kept = keptIn<ProseBody>(called);
+    return kept ? { ...kept, over: entry } : null;
+  });
   const reads = (body: ProseBody) => readsAs(body, bodyOf(entry));
   // The block has formatting that its editor can't show, and which came after what the editor shows.
   const formattingUnseen = entry.formattingKept && (typed !== null || (editing && !opened.formattingKept));
   // The editor takes the block's text as it opens: its saves name the version of the collection that last held it (S38d).
-  const saver = useSaver((body: ProseBody, read: number | undefined) => actions.onChange(body, read), {
+  const saver = useSaver(called, (body: ProseBody, read: number | undefined) => actions.onChange(body, read), {
     version: actions.version,
+    held: bodyOf(entry),
     same: readsAs,
     shown: !formattingUnseen && reads(typed ?? bodyOf(editing ? opened : entry)),
     holds: (body) => !entry.formattingKept && reads(body),

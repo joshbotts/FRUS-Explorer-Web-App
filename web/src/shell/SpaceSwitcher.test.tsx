@@ -12,6 +12,7 @@ import { gate } from '../test/held';
 import { me } from '../test/notes';
 import { preferences } from '../test/research';
 import { ProblemAnswer, ready, renderAt, stubServer } from '../test/renderRoute';
+import { hasTimeToRead } from '../test/saving';
 import { browser } from './leaving';
 
 const cuba = { id: 'team-6f1d2c3b-4a59-4687-9a0b-1c2d3e4f5061', name: 'Cuba Desk', kind: 'team', role: 'editor' };
@@ -459,7 +460,8 @@ describe('words the server refused before another space was chosen', () => {
     expect(browser.open).not.toHaveBeenCalled();
     expect(field.value).toBe('What did Berlin know?');
     expect(sends).toEqual(['What did Berlin know?']);
-    // Typed on, they are saved, and there is nothing to stay for.
+    // Typed on, once what is there now has been read, they are saved, and there is nothing to stay for.
+    hasTimeToRead();
     fireEvent.change(field, { target: { value: 'What did Berlin know, and when?' } });
     fireEvent.blur(field);
     await waitFor(() => expect(screen.queryByText(copy.spaces.kept)).toBeNull());
@@ -530,7 +532,7 @@ describe('words the server refused before another space was chosen', () => {
     await waitFor(() => expect(browser.open).toHaveBeenCalledTimes(1));
   });
 
-  it('are left with the page they were on, and the line with them', async () => {
+  it('are over the next page once their own is left, without the line that said it stayed, and keep the page once more until they are given up', async () => {
     stubServer({
       ...answers,
       [`/api/v1/me/projects/${projectId}/home`]: home,
@@ -545,6 +547,12 @@ describe('words the server refused before another space was chosen', () => {
     await screen.findByRole('button', { name: /^Berlin/ });
     expect(screen.queryByText(copy.spaces.kept)).toBeNull();
     await act(() => new Promise<void>((done) => setTimeout(done, 50)));
+    await choose('Cuba Desk');
+    expect(await screen.findByText(copy.spaces.kept)).toBeTruthy();
+    expect(browser.open).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: copy.wordsLeft.discardNamed('Research question in “Missiles”') }));
+    fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: copy.wordsLeft.discard }));
+    await waitFor(() => expect(screen.queryByText(copy.spaces.kept)).toBeNull());
     await choose('Cuba Desk');
     await waitFor(() => expect(browser.open).toHaveBeenCalledExactlyOnceWith(`/teams/${cuba.id}/settings/tags`));
   });

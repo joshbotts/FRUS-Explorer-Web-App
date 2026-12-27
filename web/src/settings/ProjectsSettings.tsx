@@ -27,6 +27,7 @@ import { useActiveProjectId } from '../shell/ProjectPicker';
 import { useVersionRead } from '../shell/recordChanged';
 import { useEditorClient } from '../shell/role';
 import { whose } from '../shell/space';
+import { fieldKey, forgetFields, insteadOf } from '../shell/unsaved';
 import { useDocumentTitle } from '../shell/useDocumentTitle';
 import { SettingsPanes } from './SettingsPanes';
 import { useListOrder, useOrderToSave } from './syncedPreferences';
@@ -344,7 +345,8 @@ function ProjectEditor({
     try {
       if (project) {
         const fields = { ...(name !== opened.name && { name }), ...(question !== opened.question && { researchQuestion: question }) };
-        if (Object.keys(fields).length > 0) await updateProject(client, project.id, fields, version);
+        const itsQuestion = fields.researchQuestion === undefined ? null : fieldKey('project', project.id, 'researchQuestion');
+        if (Object.keys(fields).length > 0) await insteadOf(itsQuestion, () => updateProject(client, project.id, fields, version));
       } else await createProject(client, name, question);
       close({ gone: false, merge: false, made: project ? undefined : name.trim() });
     } catch (error) {
@@ -360,6 +362,7 @@ function ProjectEditor({
     setFailure(null);
     try {
       await deleteProject(client, project.id, version);
+      forgetFields(fieldKey('project', project.id));
       afterConfirmation.current = 'close';
     } catch (error) {
       setBusy(false);
@@ -533,6 +536,7 @@ function MergeProjectDialog({
     setFailure(null);
     try {
       await mergeProject(client, source.id, target, version);
+      forgetFields(fieldKey('project', source.id));
       into.current = others.find((project) => project.id === target);
       close();
     } catch (error) {

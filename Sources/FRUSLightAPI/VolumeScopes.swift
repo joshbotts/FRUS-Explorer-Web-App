@@ -105,7 +105,7 @@ enum VolumeScopeRoutes {
             }
             let location = access.location("volume-scopes/\(scope.id.uuidString)", context)
             return EditedResponse(status: .created, headers: [.location: location],
-                                  response: VolumeScope(scope, served: try await provider.servedIfReady(), resources: resources,
+                                  response: VolumeScope(scope, served: try? await provider.servedIfReady(), resources: resources,
                                                         version: version))
         }
         me.get("volume-scopes/:scopeId") { request, context -> VolumeScope in
@@ -133,7 +133,8 @@ enum VolumeScopeRoutes {
             }) else {
                 throw notFound(id)
             }
-            return VolumeScope(try read(row), served: try await provider.servedIfReady(), resources: resources, version: row.version)
+            // What is written is answered as written, though an index is being put in place (`ArchiveVisitRoutes.answer(changed:)`).
+            return VolumeScope(try read(row), served: try? await provider.servedIfReady(), resources: resources, version: row.version)
         }
         me.delete("volume-scopes/:scopeId") { request, context -> Response in
             try FormQuery(request.uri.query).refuseUnknown([])

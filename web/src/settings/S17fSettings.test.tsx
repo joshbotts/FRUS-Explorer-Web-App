@@ -9,6 +9,8 @@ import { said } from '../test/access';
 import { preferences } from '../test/research';
 import { exportContents, me, sent } from '../test/notes';
 import { ProblemAnswer, ready, renderAt, stubServer } from '../test/renderRoute';
+import { typedIn } from '../test/saving';
+import { fieldKey } from '../shell/unsaved';
 import { activityText, sessionLength, summaryText } from './SessionsSettings';
 import { resetPreferences } from './preferences';
 import { resetStyleOffer } from './syncedPreferences';
@@ -138,9 +140,42 @@ describe('Settings ▸ Projects', () => {
         'Its research question and focus settings go with it. Your notes, collections, Archives Visits, summaries, and history stay, but they no longer belong to this project.',
       ),
     ).toBeTruthy();
+    // What was typed as its question, and wasn't saved, goes with it, and no other's does.
+    const unsaved = typedIn(fieldKey('project', berlin, 'researchQuestion'), fieldKey('project', 'another', 'researchQuestion'));
     await user.click(ask.getByRole('button', { name: 'Delete' }));
     await waitFor(() => expect(fetch.mock.calls.some(([url, init]) => String(url).endsWith(`/projects/${berlin}`) && init?.method === 'DELETE')).toBe(true));
     await waitFor(() => expect(said()).toBe('Deleted Berlin.'));
+    expect(unsaved()).toEqual([fieldKey('project', 'another', 'researchQuestion')]);
+  });
+
+  it('sets aside a question typed on Project Home that wasn’t saved as it is written here, and then lets go of it, and not as the name is', async () => {
+    const setAside: string[][] = [];
+    const fetch = stubServer({
+      '/readyz': ready,
+      '/api/v1/me': me,
+      '/api/v1/me/projects': projects,
+      '/api/v1/me/preferences': preferences,
+      [`PATCH /api/v1/me/projects/${berlin}`]: (_: URL, init?: RequestInit) => {
+        setAside.push(unsaved.setAside());
+        return { ...projects.items[0], ...sent(init).body };
+      },
+    });
+    const user = userEvent.setup();
+    const question = fieldKey('project', berlin, 'researchQuestion');
+    const unsaved = typedIn(question);
+    renderAt('/settings/projects');
+    const saves = async (label: string, words: string) => {
+      await user.click(await screen.findByRole('button', { name: /^Berlin/ }));
+      const editor = within(await screen.findByRole('dialog', { name: 'Edit Project' }));
+      await user.type(editor.getByRole('textbox', { name: label }), words);
+      await user.click(editor.getByRole('button', { name: 'Save' }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    };
+    await saves('Project name', ', 1961');
+    expect(unsaved()).toEqual([question]);
+    await saves('Research question', ' Why then?');
+    expect([unsaved(), setAside]).toEqual([[], [[], [question]]]);
+    expect(fetch.mock.calls.filter(([, init]) => init?.method === 'PATCH').map(([, init]) => Object.keys(sent(init).body as object))).toEqual([['name'], ['researchQuestion']]);
   });
 
   it('merges a project into the one chosen, and says so (S36c)', async () => {
@@ -165,9 +200,11 @@ describe('Settings ▸ Projects', () => {
         'The app moves every note, collection, Archives Visit, summary, and history entry in “Berlin” to the project you choose. Then it deletes “Berlin,” with its research question and focus settings.',
       ),
     ).toBeTruthy();
+    const unsaved = typedIn(fieldKey('project', berlin, 'researchQuestion'), fieldKey('project', projects.items[1]!.id, 'researchQuestion'));
     await user.click(merge.getByRole('radio', { name: 'Grain' }));
     await user.click(merge.getByRole('button', { name: 'Merge' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(unsaved()).toEqual([fieldKey('project', projects.items[1]!.id, 'researchQuestion')]);
     expect(fetch.mock.calls.some(([url]) => String(url).endsWith(`/projects/${berlin}/merge`))).toBe(true);
     await waitFor(() => expect(said()).toBe('Merged Berlin into Grain.'));
   });

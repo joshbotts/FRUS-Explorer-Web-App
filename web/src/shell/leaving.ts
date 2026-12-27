@@ -38,6 +38,7 @@ import { type SpacesAnswer, spacesIn, spacesPath, spacesQuery } from '../api/spa
 import type { AuthSession, Me } from '../api/types';
 import { meQuery } from '../api/userData';
 import { dropMemories, keepMemories } from './tabMemory';
+import { fieldsGone } from './unsaved';
 
 /** Each field on the page that saves what is typed in it, a moment after the typing stops or as the field is left. */
 const fields = new Set<{ send: () => void; refused: () => boolean }>();
@@ -61,8 +62,9 @@ export function useSentOnLeaving(send: () => void, refused: () => boolean): void
   }, []);
 }
 
+/** What such a field was still to save as it went is tried again with the rest. */
 function sendWhatWaits(): void {
-  for (const field of [...fields]) field.send();
+  for (const field of [...fields, ...fieldsGone()]) field.send();
 }
 
 /** Whether a dialog is open, with what the reader is doing in it. */
@@ -74,6 +76,9 @@ export function dialogOpen(): boolean {
 export function unfinishedHere(): boolean {
   return dialogOpen() || [...fields].some((field) => field.refused());
 }
+
+/** Whether the page would take with it what its reader has yet to finish, or words that a field which has gone was refused. */
+const unfinished = (): boolean => unfinishedHere() || fieldsGone().some((field) => field.refused());
 
 /** How often a page that stayed as it was looks whether it is finished, in milliseconds. */
 const looking = 250;
@@ -325,6 +330,19 @@ export async function stillTheReader(): Promise<boolean> {
   if (pageReader() === null) return true;
   const now = await whoIsThere();
   return now === null || !someoneElseReads();
+}
+
+/**
+ * Whether the page's reader is at it, as the server says now, and hasn't left it by then: asked before a record is read again by
+ * itself (`readAgain.ts`), since a proxy that passes on nothing of whose page asks would have it answered for whoever is there. Unlike
+ * `stillTheReader`, it is no where the server doesn't say. With accounts, the server refuses anyone else by itself.
+ */
+export async function readerIsHere(): Promise<boolean> {
+  const [reader, stay] = [pageReader(), stayNow()];
+  if (stay === null || someoneElseReads()) return false;
+  if (reader === null || hasAccounts()) return true;
+  const now = await whoIsThere();
+  return now !== null && typeof now !== 'string' && now.me.userId === reader && stay === stayNow();
 }
 
 /** Has TanStack Query read again what is out of date on the page, as it does once the tab is shown again. */
@@ -610,7 +628,7 @@ onRefused(() => {
   lost.add(refusal);
   // Once the field has been told.
   setTimeout(() => {
-    if (unfinishedHere()) lost.delete(refusal);
+    if (unfinished()) lost.delete(refusal);
   });
 });
 onTaken(() => lost.clear());
@@ -633,7 +651,7 @@ export function leaveFor(href: string, anyway = false): Promise<boolean> {
 /** Calls `told` once a page that stayed at `leaveFor` has nothing on its way, unfinished or lost, until what this gives is called. */
 export function whenFinished(told: () => void): () => void {
   const timer = setInterval(() => {
-    if (nothingUnderWay() && !unfinishedHere() && lost.size === 0) told();
+    if (nothingUnderWay() && !unfinished() && lost.size === 0) told();
   }, looking);
   return () => clearInterval(timer);
 }
@@ -661,7 +679,7 @@ async function leave(anyway: boolean): Promise<boolean> {
   // What was refused before the space was chosen has been said, and is not what the page would stay for.
   if (!anyway) lost.clear();
   const saved = await everythingSaved(anyway ? patience.again : patience.first);
-  if (dialogOpen() || !((saved && !unfinishedHere()) || anyway)) return false;
+  if (dialogOpen() || !((saved && !unfinished()) || anyway)) return false;
   keepMemories();
   browser.open(chosen);
   return true;

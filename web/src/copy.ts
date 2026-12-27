@@ -152,8 +152,8 @@ export const copy = {
     neverSent: 'Someone else may have used this page before this could be sent, so it wasn’t. If you asked for it, try again.',
     /** Beside it, under a field that saves by itself. */
     keptTyped: 'What was typed here isn’t saved. Once you’re signed in, type in the field again to save it.',
-    /** And of what goes with such a field, as its sheet is closed or its page is left. */
-    goneTyped: 'What was typed there wasn’t saved, since someone else may have used this page. If it was yours, type it again.',
+    /** And over the screen, of such a field once its sheet is closed or its page is left (`wordsLeft`), which offers the words to no one. */
+    goneTyped: 'What was typed there isn’t saved, since someone else may have used this page. If it was yours, go back to the field to save it.',
     unreadTitle: 'Your account could not be read',
     unreadBody: 'This tab kept something from before, such as a search or a citation, and shows it only to the person it belongs to. Try again, or open the page without it.',
     openWithout: 'Open Without It',
@@ -2469,12 +2469,42 @@ export const copy = {
     bySomeone: (noun: string, when: string) => `This ${noun} was changed${when}, after this page read it, so your change wasn’t saved.`,
     /** Where the page keeps what was written, beside what the record now holds. */
     kept: 'What you wrote is kept here. Save again to put it in place of what is there now.',
-    /** The same for a field that saves as it is typed. */
-    keptTyped: 'What you typed is kept here. Type in the field again to save it in place of what is there now.',
+    /** The same for a field that saves as it is typed, over someone else's words only once there was time to read them (`readingTime`). */
+    keptTyped: 'What you typed is kept here. Once you’ve read what is there now, type in the field again to save yours in its place.',
     /** Where the page shows the record as it now stands, and the change made from the old one is gone. */
     shown: 'This page now shows it as it stands.',
     /** Under a field that keeps what was typed: what the record now holds in it. */
     nowReads: (text: string) => (text === '' ? 'It is now empty.' : `It now reads: ${text}`),
+  },
+  /**
+   * The line over the screen on what was typed in a field that saves itself, was refused, and has gone from the page with its field
+   * (S39c's follow-up): the web's own. It begins with `field` and a colon. Why the words weren't saved comes next, as
+   * `recordChanged` or the server says it, or `noAnswer`, and `changed` or `other` ends it. `deleted` follows the colon alone, and so
+   * does `whosePage.goneTyped`.
+   */
+  wordsLeft: {
+    /** Its region's name, read and not shown. */
+    region: 'Not Saved',
+    /** "Collection note in “Berlin, 1961”" */
+    field: (label: string, record: string) => `${label} in “${record}”`,
+    /** For a field that belongs to one document of a collection, by the document's number: "Date line for d15", before its collection. */
+    ofDocument: (label: string, documentId: string) => `${label} for ${documentId}`,
+    /** For the field that a scope's editor heads "Name" alone. */
+    scopeName: 'Scope name',
+    /** For the field that holds what a collection prints in place of one of the app's words. */
+    wording: (word: string) => `Wording for “${word}”`,
+    noAnswer: 'The server could not be reached.',
+    changed: 'What you typed is kept. Go back to the field to save it in place of what is there now.',
+    other: 'What you typed is kept. Go back to the field to save it.',
+    /** Of a record, or a part of one, that is there no more. */
+    deleted: 'This was deleted before what you typed could be saved. Copy what you want to keep of it.',
+    /** Under it, what was typed, to be read there and copied. */
+    typed: 'What You Typed',
+    discard: 'Discard',
+    discardNamed: (field: string) => `Discard: ${field}`,
+    /** Before it is let go. */
+    discardTitle: 'Discard this change?',
+    discardBody: (field: string) => `${field}: what was typed there isn’t saved anywhere, and discarding it can’t be undone.`,
   },
   /**
    * The formatting bar and its link popover, in the app's words, with the iPhone's Cancel. The bar's

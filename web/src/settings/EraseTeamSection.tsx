@@ -9,6 +9,7 @@ import { eraseTeam, heldByTeam } from '../api/team';
 import { copy } from '../copy';
 import { ClearingDialog } from '../shell/ClearingDialog';
 import { closeAtOnce } from '../shell/Modal';
+import { forgetWords } from '../shell/unsaved';
 
 const words = copy.spaces;
 
@@ -54,6 +55,8 @@ export function EraseTeamSection({ manager, team }: { manager: ManagerClient; te
             confirm: copy.admin.users.eraseConfirm,
           }}
           onDone={(records) => {
+            // What was typed in any of it, and wasn't saved, goes with it.
+            forgetWords();
             setDone(words.erased(team.name, records));
             close();
           }}

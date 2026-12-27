@@ -191,8 +191,10 @@ enum ArchivePacketRoutes {
             let projects = try await ArchiveVisitRoutes.projects(of: access.space, in: store)
             if let existing = projectPlan(of: project, among: try await ArchiveVisitRoutes.plans(of: access.space, in: store)) {
                 let rows = try await ArchiveVisitRoutes.rows(existing.id.uuidString, of: access.space, in: store)
+                // Opened alone, with nothing written: told of an index being put in place, as a page that reads the plan is.
                 return EditedResponse(response: ProjectVisitAnswer(
-                    created: false, plan: try await ArchiveVisitRoutes.answer(rows, projects: projects, provider: provider, resources: resources)))
+                    created: false, plan: try await ArchiveVisitRoutes.answer(rows, projects: projects, served: try await provider.servedIfReady(),
+                                                                              resources: resources)))
             }
             // A fresh read of the engaged set, which an empty answer makes no plan from: the gate's promise, kept where the
             // plan is made (#1457 review).
@@ -209,7 +211,7 @@ enum ArchivePacketRoutes {
             let rows = try await ArchiveVisitRoutes.added(plan, for: access.space, in: store, by: access.making(at: time))
             let location = access.location("visits/\(plan.id.uuidString)", context)
             return EditedResponse(status: .created, headers: [.location: location], response: ProjectVisitAnswer(
-                created: true, plan: try await ArchiveVisitRoutes.answer(rows, projects: projects, provider: provider, resources: resources)))
+                created: true, plan: try await ArchiveVisitRoutes.answer(changed: rows, projects: projects, provider: provider, resources: resources)))
         }
 
         // `fetchCitingDocumentsForPlan(expected:)`: every indexed document drawn from the record, the match Archival

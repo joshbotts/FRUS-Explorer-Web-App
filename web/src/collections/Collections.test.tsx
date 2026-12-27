@@ -12,6 +12,8 @@ import type { CollectionDetail, CollectionEntry, CollectionListItem, EntryInspec
 import { said } from '../test/access';
 import { sent } from '../test/notes';
 import { ProblemAnswer, ready, renderAt, stubServer } from '../test/renderRoute';
+import { typedIn } from '../test/saving';
+import { fieldKey } from '../shell/unsaved';
 import { collectionCaption } from './CollectionsScreen';
 
 afterEach(() => {
@@ -207,6 +209,7 @@ describe('the Collections tab', () => {
         return null;
       },
     });
+    const unsaved = typedIn(fieldKey('collection', berlinId, 'note'), fieldKey('collection', berlinId, 'entry/E1/text'), fieldKey('collection', cubaId, 'note'));
     renderAt('/collections');
     await userEvent.click(await screen.findByRole('button', { name: 'Delete… Berlin' }));
     const question = screen.getByRole('alertdialog', { name: 'Delete “Berlin”?' });
@@ -219,14 +222,17 @@ describe('the Collections tab', () => {
     await waitFor(() => expect(fetch.mock.calls.some(([, init]) => init?.method === 'DELETE')).toBe(true));
     await waitFor(() => expect(document.activeElement?.getAttribute('aria-label')).toBe('Delete… Cuba'));
     await waitFor(() => expect(said()).toBe('Deleted Berlin.'));
+    // What was typed in it, and wasn't saved, goes with it.
+    expect(unsaved()).toEqual([fieldKey('collection', cubaId, 'note')]);
   });
 
   /** The server's rename as a stub: the name trimmed, one left empty keeping the old, and the renamed first. */
-  function renaming() {
+  function renaming(asked = () => {}) {
     let items = [listed({ id: berlinId, name: 'Berlin' }), listed({ id: cubaId, name: 'Cuba' })];
     const fetch = server({
       '/api/v1/me/collections': () => ({ total: items.length, items }),
       [`POST /api/v1/me/collections/${cubaId}/rename`]: (_url: URL, init?: RequestInit) => {
+        asked();
         const name = (sent(init).body as { name: string }).name.trim();
         if (name !== '') items = [listed({ id: cubaId, name }), ...items.filter((item) => item.id !== cubaId)];
         return detail({ id: cubaId, name: name || 'Cuba', listName: name || 'Cuba' });
@@ -236,7 +242,11 @@ describe('the Collections tab', () => {
   }
 
   it('renames a collection by the app’s Rename Collection alert, the field holding its saved name, and keeps focus on its Rename', async () => {
-    const fetch = renaming();
+    const setAside: string[][] = [];
+    const fetch = renaming(() => setAside.push(unsaved.setAside()));
+    // Another name typed in its settings before, and not saved, gives way to this one, from when it is sent, and nothing else does.
+    const [typedBefore, ...others] = [fieldKey('collection', cubaId, 'name'), fieldKey('collection', cubaId, 'note'), fieldKey('collection', berlinId, 'name')];
+    const unsaved = typedIn(typedBefore!, ...others);
     renderAt('/collections');
     const rows = await screen.findByRole('list', { name: 'Collections' });
     // Export… first, as the app's row menu has it since L35 (S33f).
@@ -259,10 +269,14 @@ describe('the Collections tab', () => {
     expect(sent(renamed?.[1]).body).toEqual({ name: ' Havana ' });
     await waitFor(() => expect(within(rows).getAllByRole('link').map((link) => link.textContent)).toEqual(['Havana', 'Berlin']));
     await waitFor(() => expect(document.activeElement?.getAttribute('aria-label')).toBe('Rename Havana'));
+    expect([unsaved(), setAside]).toEqual([others, [[typedBefore]]]);
   });
 
   it('keeps the old name for a name left empty, Save offered as the app’s alert offers it, and sends nothing for Cancel or the name as it opened', async () => {
-    const fetch = renaming();
+    const setAside: string[][] = [];
+    const fetch = renaming(() => setAside.push(unsaved.setAside()));
+    const typedBefore = fieldKey('collection', cubaId, 'name');
+    const unsaved = typedIn(typedBefore);
     renderAt('/collections');
     await userEvent.click(await screen.findByRole('button', { name: 'Rename Cuba' }));
     let alert = screen.getByRole('dialog', { name: 'Rename Collection' });
@@ -292,6 +306,8 @@ describe('the Collections tab', () => {
       'Cuba',
     ]);
     await waitFor(() => expect(document.activeElement?.getAttribute('aria-label')).toBe('Rename Cuba'));
+    // None of these says what it is to be called, so a name typed in its settings that wasn't saved stays.
+    expect([unsaved(), setAside]).toEqual([[typedBefore], [[]]]);
   });
 
   /** A list of Berlin and Cuba whose answer to `change` waits until the test gives it. */
@@ -650,6 +666,9 @@ describe('a collection’s editor', () => {
     const deletes = () => fetch.mock.calls.filter(([, init]) => init?.method === 'DELETE').map(([url]) => String(url).split('/').pop());
     renderAt(`/collections/${berlinId}`);
     const menuOf = (name: string) => screen.findByRole('button', { name: `Actions: ${name}` });
+    await menuOf('Note block');
+    const fields = ['entry/P1/text', 'entry/P10/text', 'note'].map((field) => fieldKey('collection', berlinId, field));
+    const unsaved = typedIn(...fields);
 
     async function choose(row: string, item: string) {
       await userEvent.click(await menuOf(row));
@@ -693,6 +712,30 @@ describe('a collection’s editor', () => {
     await userEvent.click(within(await screen.findByRole('alertdialog', { name: 'Delete Note Block?' })).getByRole('button', { name: 'Delete Note Block' }));
     await waitFor(() => expect(deletes()).toEqual(['P1']));
     expect(screen.queryByRole('alertdialog')).toBeNull();
+    // What was typed in it, and wasn't saved, goes with it, and with nothing else of the collection.
+    await waitFor(() => expect(unsaved()).toEqual(fields.slice(1)));
+  });
+
+  it('deletes a section with all that is in it, and with what was typed there and wasn’t saved', async () => {
+    const after = entry({ id: 'E6', kind: 'heading', text: 'Asia', depth: 1, sectionEnd: 6 });
+    const fetch = server({
+      [`/api/v1/me/collections/${berlinId}`]: detail({ entries: [...outline, after] }),
+      [`POST /api/v1/me/collections/${berlinId}/entries/E1/delete-section`]: detail({ entries: [after] }),
+    });
+    renderAt(`/collections/${berlinId}`);
+    await screen.findByRole('button', { name: 'Actions: Asia' });
+    const fields = ['entry/E1/text', 'entry/E2/titleOverride', 'entry/E3/text', 'entry/E6/text', 'note'].map((field) => fieldKey('collection', berlinId, field));
+    const unsaved = typedIn(...fields);
+    const deletes = async (answer: string) => {
+      await userEvent.click(await screen.findByRole('button', { name: 'Actions: Europe' }));
+      await userEvent.click(within(screen.getByRole('menu')).getByRole('menuitem', { name: 'Delete Section' }));
+      await userEvent.click(within(await screen.findByRole('alertdialog', { name: 'Delete Section?' })).getByRole('button', { name: answer }));
+    };
+    await deletes('Cancel');
+    expect(unsaved()).toEqual(fields);
+    await deletes('Delete Section');
+    await waitFor(() => expect(unsaved()).toEqual(fields.slice(3)));
+    expect(fetch.mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(1);
   });
 
   it('deletes at once a row that holds none of the reader’s work: an excerpt, a block and a document at its defaults', async () => {

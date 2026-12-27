@@ -1,11 +1,15 @@
-import { cleanup, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { VisitPlan, VisitPlanItem, VisitTarget } from '../api/visits';
+import { copy } from '../copy';
 import { hearing, said } from '../test/access';
+import { ownClock, passes, theirClock } from '../test/clock';
 import { framesPass, gate } from '../test/held';
 import { ProblemAnswer, ready, renderAt, stubServer } from '../test/renderRoute';
 import { sent } from '../test/notes';
+import { typedIn } from '../test/saving';
+import { fieldKey } from '../shell/unsaved';
 import { visitRowLine } from './VisitsScreen';
 
 afterEach(() => {
@@ -145,6 +149,7 @@ describe('an Archives Visit deleted from the list', () => {
         return null;
       },
     });
+    const unsaved = typedIn(fieldKey('visitPlan', planId, 'name'), fieldKey('visitPlan', planId, 'inquiryText'), fieldKey('visitPlan', 'X', 'name'));
     renderAt('/visits');
     await userEvent.click(await screen.findByRole('button', { name: 'Actions for Berlin' }));
     await userEvent.click(screen.getByRole('menuitem', { name: 'Delete' }));
@@ -152,6 +157,40 @@ describe('an Archives Visit deleted from the list', () => {
     await waitFor(() => expect(screen.queryByRole('link', { name: 'Berlin' })).toBeNull());
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Actions for Cuba' })));
     await waitFor(() => expect(said()).toBe('Deleted Berlin.'));
+    // What was typed in it, and wasn't saved, goes with it.
+    expect(unsaved()).toEqual([fieldKey('visitPlan', 'X', 'name')]);
+  });
+});
+
+describe('an Archives Visit renamed from the list', () => {
+  it('sets aside a name typed in its editor before that wasn’t saved, and then lets go of it, and of nothing else; and so does no name left empty', async () => {
+    let name = 'Berlin';
+    const setAside: string[][] = [];
+    server({
+      '/api/v1/me/visits': () => ({ total: 1, items: [item({ id: planId, name, displayName: name })] }),
+      [`PATCH /api/v1/me/visits/${planId}`]: (_: URL, init?: RequestInit) => {
+        setAside.push(unsaved.setAside());
+        name = (sent(init).body as { name: string }).name.trim() || name;
+        return plan({ name, displayName: name });
+      },
+    });
+    const [typedAsName, typedAsTopic] = [fieldKey('visitPlan', planId, 'name'), fieldKey('visitPlan', planId, 'inquiryText')];
+    const unsaved = typedIn(typedAsName, typedAsTopic);
+    renderAt('/visits');
+    const renames = async (to: string) => {
+      await userEvent.click(await screen.findByRole('button', { name: `Actions for ${name}` }));
+      await userEvent.click(screen.getByRole('menuitem', { name: 'Rename' }));
+      const dialog = within(await screen.findByRole('dialog', { name: 'Rename Archives Visit' }));
+      await userEvent.clear(dialog.getByRole('textbox', { name: 'Name' }));
+      if (to) await userEvent.type(dialog.getByRole('textbox', { name: 'Name' }), to);
+      await userEvent.click(dialog.getByRole('button', { name: 'Save' }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    };
+    await renames('');
+    expect(unsaved()).toEqual([typedAsName, typedAsTopic]);
+    await renames('Vienna');
+    expect(await screen.findByRole('link', { name: 'Vienna' })).toBeTruthy();
+    expect([unsaved(), setAside]).toEqual([[typedAsTopic], [[], [typedAsName]]]);
   });
 });
 
@@ -369,6 +408,55 @@ describe('an Archives Visit’s editor', () => {
     await waitFor(() => expect(writes()).toContainEqual({ key: 'lot|66D204', included: true }));
   });
 
+  it('reads the plan again where a change of it was answered without its targets, as the server put another index in place', async () => {
+    const without = { served: false, indexedDocumentCount: 0, summary: null, sections: [], sparsity: null };
+    let made = false;
+    const stub = server({
+      [`/api/v1/me/visits/${planId}`]: () => plan(made ? { name: 'Berlin, 1961' } : {}),
+      [`PATCH /api/v1/me/visits/${planId}`]: () => {
+        made = true;
+        return plan({ name: 'Berlin, 1961', ...without });
+      },
+    });
+    renderAt(`/visits/${planId}`);
+    const name = await screen.findByRole<HTMLInputElement>('textbox', { name: 'Archives Visit name' });
+    await userEvent.type(name, ', 1961{Enter}');
+    await waitFor(() => expect(name.dataset['unsaved']).toBe('false'));
+    expect(await screen.findByRole('heading', { name: 'National Archives at College Park' })).toBeTruthy();
+    expect(screen.queryByText(copy.visits.noIndex)).toBeNull();
+    const reads = () => stub.mock.calls.filter(([url, init]) => String(url).endsWith(`/visits/${planId}`) && (init?.method ?? 'GET') === 'GET').length;
+    expect([name.value, reads()]).toEqual(['Berlin, 1961', 2]);
+  });
+
+  it.each([1, 2])('reads it until that has an index too, where the server is putting it in place still, after %i changes', async (changes) => {
+    ownClock();
+    onTestFinished(theirClock);
+    let [asked, swaps] = [0, false];
+    server({
+      [`/api/v1/me/visits/${planId}`]: () => {
+        asked += 1;
+        return swaps ? new ProblemAnswer(503, 'NOT_READY', 'No index is being served.') : plan();
+      },
+      [`PATCH /api/v1/me/visits/${planId}`]: plan({ served: false, indexedDocumentCount: 0, sections: [], sparsity: null }),
+    });
+    renderAt(`/visits/${planId}`);
+    const name = await screen.findByRole<HTMLInputElement>('textbox', { name: 'Archives Visit name' });
+    swaps = true;
+    for (let change = 1; change <= changes; change += 1) {
+      fireEvent.change(name, { target: { value: `Berlin, 196${change}` } });
+      fireEvent.blur(name);
+      await passes(1_000);
+    }
+    expect([asked, screen.queryByText(copy.visits.noIndex) !== null]).toEqual([1 + changes, true]);
+    await passes(3_000);
+    swaps = false;
+    await passes(6_000);
+    expect(screen.getByRole('heading', { name: 'National Archives at College Park' })).toBeTruthy();
+    expect(screen.queryByText(copy.visits.noIndex)).toBeNull();
+    await passes(60_000);
+    expect(asked).toBe(3 + changes);
+  });
+
   it('narrows the list by its filters, and says so with a way to clear them', async () => {
     server({ [`/api/v1/me/visits/${planId}`]: plan() });
     renderAt(`/visits/${planId}`);
@@ -404,7 +492,10 @@ describe('an Archives Visit’s editor', () => {
     const stub = server({
       [`/api/v1/me/visits/${planId}`]: plan(),
       [`POST /api/v1/me/visits/${planId}/reseed`]: { topic: 'needsConfirmation', question: 'Why Vienna?', current: 'What did Khrushchev want?', added: 1, plan: plan() },
-      [`PATCH /api/v1/me/visits/${planId}`]: plan({ inquiryText: 'Why Vienna?' }),
+      [`PATCH /api/v1/me/visits/${planId}`]: () => {
+        expect(unsaved.setAside()).toEqual([topic]);
+        return plan({ inquiryText: 'Why Vienna?' });
+      },
     });
     renderAt(`/visits/${planId}`);
     await userEvent.click(await screen.findByRole('button', { name: 'More' }));
@@ -412,10 +503,29 @@ describe('an Archives Visit’s editor', () => {
     const dialog = await screen.findByRole('alertdialog', { name: 'Replace the inquiry topic?' });
     expect(within(dialog).getByText('“Why Vienna?”')).toBeTruthy();
     expect(document.activeElement).toBe(within(dialog).getByRole('button', { name: 'Keep Current Topic' }));
+    // Another topic typed in the packet's sheet before, and not saved, gives way to it.
+    const topic = fieldKey('visitPlan', planId, 'inquiryText');
+    const unsaved = typedIn(topic);
+    expect(unsaved()).toEqual([topic]);
     await userEvent.click(within(dialog).getByRole('button', { name: 'Replace Topic' }));
     await waitFor(() =>
       expect(stub.mock.calls.filter(([, init]) => init?.method === 'PATCH').map(([, init]) => sent(init).body)).toEqual([{ inquiryText: 'Why Vienna?' }]),
     );
+    await waitFor(() => expect(unsaved()).toEqual([]));
+  });
+
+  it('keeps a topic typed in the packet’s sheet that isn’t saved where Re-seed from Project fills in one that was empty', async () => {
+    server({
+      [`/api/v1/me/visits/${planId}`]: plan({ inquiryText: '' }),
+      [`POST /api/v1/me/visits/${planId}/reseed`]: { topic: 'filled', added: 1, plan: plan({ inquiryText: 'Why Vienna?' }) },
+    });
+    renderAt(`/visits/${planId}`);
+    const topic = fieldKey('visitPlan', planId, 'inquiryText');
+    const unsaved = typedIn(topic);
+    await userEvent.click(await screen.findByRole('button', { name: 'More' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Re-seed from Project' }));
+    expect(await screen.findByText(copy.visits.topicFilled)).toBeTruthy();
+    expect(unsaved()).toEqual([topic]);
   });
 
   it('says a plan is seeded again where its topic stands, which no line of the page says (S36c)', async () => {

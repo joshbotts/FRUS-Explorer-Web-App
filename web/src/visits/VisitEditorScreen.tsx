@@ -47,9 +47,11 @@ import { HeldButton } from '../shell/HeldButton';
 import { MenuButton, type MenuEntry } from '../shell/MenuButton';
 import { closeAtOnce, Modal } from '../shell/Modal';
 import { NotSaved } from '../shell/NotSaved';
+import { useReadAgain } from '../shell/readAgain';
 import { useEditorClient } from '../shell/role';
 import { whose } from '../shell/space';
 import { useDocumentTitle } from '../shell/useDocumentTitle';
+import { fieldKey, insteadOf } from '../shell/unsaved';
 import { sameTrimmed, useSavedText } from '../shell/useSaver';
 import { PacketSheet } from './PacketSheet';
 import { DeleteVisitDialog } from './VisitsScreen';
@@ -110,6 +112,7 @@ function VisitEditor({ planId }: { planId: string }) {
   const editor = useEditorClient();
   const navigate = useNavigate();
   const query = useQuery(visitQuery(planId));
+  useReadAgain(query);
   const plan = query.data;
   const gone = query.error instanceof ApiError && query.error.code === 'VISIT_NOT_FOUND';
   useDocumentTitle(plan ? plan.displayName : copy.visits.editorTitle);
@@ -382,7 +385,7 @@ function VisitEditor({ planId }: { planId: string }) {
             <TopicDialog
               question={dialog.question}
               current={dialog.current}
-              onReplace={() => editVisit(editor, plan.id, { inquiryText: dialog.question })}
+              onReplace={() => insteadOf(fieldKey('visitPlan', plan.id, 'inquiryText'), () => editVisit(editor, plan.id, { inquiryText: dialog.question }))}
               onClose={closeDialog}
             />
           )}
@@ -406,6 +409,7 @@ function NameField({ editor, plan, readAt }: { editor: EditorClient; plan: Visit
   const nowReadsId = useId();
   // A name changed elsewhere takes the field, unless a draft is being typed over it.
   const name = useSavedText({
+    called: { key: fieldKey('visitPlan', plan.id, 'name'), label: copy.visits.nameA11y, of: plan.name || copy.visits.untitled },
     held: plan.name,
     version: plan.version?.number,
     readAt,

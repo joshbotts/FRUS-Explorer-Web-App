@@ -17,6 +17,7 @@ import { preferences } from '../test/research';
 import { type Answer, renderAt } from '../test/renderRoute';
 import { countedElsewhere, eli, failures, pageGone, sharedBrowser, vida } from '../test/sharedBrowser';
 import { browser } from './leaving';
+import { wordsLeft } from './unsaved';
 import { useSavedText } from './useSaver';
 import { doneWith } from './whoseWords';
 
@@ -125,8 +126,10 @@ const goesAway = async () => {
 };
 const notice = () => screen.queryByText(copy.whosePage.changed('Eli'));
 const signInPage = () => screen.queryByRole('heading', { level: 1, name: copy.signIn.title });
-/** That the page says the words in the field aren't saved, by themselves or after a refusal's, and not that they are gone. */
-const saysKept = () => !said().includes(copy.whosePage.goneTyped) && screen.queryAllByRole('alert').some((alert) => alert.textContent?.endsWith(copy.whosePage.keptTyped));
+/** That the field says the words in it aren't saved, by themselves or after a refusal's. */
+const fieldSays = () => screen.queryAllByRole('alert').some((alert) => alert.textContent?.endsWith(copy.whosePage.keptTyped));
+/** And that the page hasn't said it of a field that has gone. */
+const saysKept = () => !said().includes(copy.whosePage.goneTyped) && fieldSays();
 
 /** Eli's page with the field on it, and what the server took of its words, by whose it was. */
 async function opened({ address, sheet, label, path, record, as, pauses }: Field, how: { auth: 'local' | 'header' }) {
@@ -456,6 +459,37 @@ describe('words typed on in a dialog that its reader left open as they signed ou
   });
 });
 
+describe('words that one reader’s session ended before they were saved', () => {
+  it.each(onThePage)('are in %s still once they have signed in again on the page, which says so meanwhile, and are saved at the next letter', async (_what, each) => {
+    const { at, router, typed, taken } = await opened(each, { auth: 'local' });
+    const line = () => screen.queryByRole('region', { name: copy.wordsLeft.region });
+    // By an admin, or since it had run out.
+    at.who = null;
+    await typed('Eli’s words');
+    act(() => router.history.push('/settings/tags'));
+    await screen.findByLabelText(copy.signIn.name);
+    // No one is told of them there, who may be anyone.
+    await settle(200);
+    expect(line()).toBeNull();
+    fireEvent.change(screen.getByLabelText(copy.signIn.name), { target: { value: 'eli' } });
+    fireEvent.change(screen.getByLabelText(copy.signIn.password), { target: { value: 'a made-up password' } });
+    fireEvent.click(screen.getByRole('button', { name: copy.signIn.submit }));
+    await screen.findByRole('heading', { level: 1, name: copy.settings.tags });
+    await waitFor(() => expect(line()?.textContent).toContain(copy.whosePage.goneTyped));
+    expect(line()!.textContent).not.toContain('Eli’s words');
+    act(() => router.history.back());
+    const again = await screen.findByRole<HTMLInputElement>('textbox', { name: each.label });
+    expect([again.value, again.dataset['unsaved'], line()]).toEqual(['Eli’s words', 'true', null]);
+    expect(fieldSays()).toBe(true);
+    await settle(pause);
+    expect(taken).toEqual([]);
+    act(() => again.focus());
+    fireEvent.change(again, { target: { value: 'Eli’s words, and more' } });
+    fireEvent.blur(again);
+    await waitFor(() => expect(taken).toEqual(['eli: Eli’s words, and more']));
+  });
+});
+
 it('one reader’s words are saved as they leave the field, typed while the server was out of reach, whatever tab of theirs says that they are there', async () => {
   const { fetch, typed, leaves, taken } = await opened(byName.get('a project’s question')!, { auth: 'local' });
   vi.stubGlobal('fetch', () => Promise.reject(new TypeError('Failed to fetch')));
@@ -669,7 +703,7 @@ describe('words that may be someone else’s, in a field its reader has come bac
     expect(sent()).toBe(1);
   });
 
-  it('are his to save by Done, a collection’s note, while Escape closes the sheet without them, which is said', async () => {
+  it('are his to save by Done, a collection’s note, while Escape closes the sheet without saving them, which is said', async () => {
     for (const way of ['Done', 'Escape']) {
       const { dialog, taken, sent } = await held('a collection’s note');
       const before = sent();
@@ -679,12 +713,12 @@ describe('words that may be someone else’s, in a field its reader has come bac
       await settle(200);
       expect(taken).toEqual(way === 'Done' ? ['eli: The words there'] : []);
       expect(sent() - before).toBe(way === 'Done' ? 1 : 0);
-      expect(said()).toBe(way === 'Done' ? '' : copy.whosePage.goneTyped);
+      expect(said()).toBe(way === 'Done' ? '' : `Collection note in “Berlin”: ${copy.whosePage.goneTyped}`);
       pageGone();
     }
   });
 
-  it.each(onThePage)('go with the page as it is left by a link, which is said, from %s, though they had yet to be sent', async (_what, each) => {
+  it.each(onThePage)('stay in %s as its page is left by a link, which is said, though they had yet to be sent, and are offered to no one', async (_what, each) => {
     const { at, router, types, taken, sent } = await opened(each, { auth: 'local' });
     at.who = vida;
     types('Vida’s words');
@@ -697,7 +731,20 @@ describe('words that may be someone else’s, in a field its reader has come bac
     await screen.findByRole('heading', { level: 1, name: copy.settings.tags });
     await settle(150);
     expect([taken, sent()]).toEqual([[], 0]);
-    expect(said()).toBe(copy.whosePage.goneTyped);
+    expect(said()).toMatch(new RegExp(`^.+ in “.+”: ${copy.whosePage.goneTyped}$`));
+    const line = screen.getByRole('region', { name: copy.wordsLeft.region });
+    expect(line.textContent).toContain(copy.whosePage.goneTyped);
+    expect([wordsLeft(), within(line).queryByText(copy.wordsLeft.typed)]).toEqual([[], null]);
+    // They are in the field as he comes back to it, which says so, and his to save.
+    act(() => router.history.back());
+    const field = await screen.findByRole<HTMLInputElement>('textbox', { name: each.label });
+    await settle();
+    expect([field.value, fieldSays(), taken]).toEqual(['Vida’s words', true, []]);
+    expect(screen.queryByRole('region', { name: copy.wordsLeft.region })).toBeNull();
+    fireEvent.change(field, { target: { value: 'Eli’s own' } });
+    fireEvent.blur(field);
+    await settle(pause);
+    expect(taken).toEqual(['eli: Eli’s own']);
   });
 
   it.each(onThePage)('keep the page as it is once he has signed out in another tab, and it gives way to the sign-in page as soon as they are gone: %s', async (_what, each) => {
@@ -742,7 +789,7 @@ describe('words that may be someone else’s, in a collection’s own places', (
     ...{ notes: [], highlights: [], tags: [], follows: {}, followsHeadnote: false, excerpts: [] },
   };
 
-  it('are his to save by Done in a document’s settings, while Escape closes them without, which is said', async () => {
+  it('are his to save by Done in a document’s settings, while Escape closes those without saving them, which is said', async () => {
     for (const way of ['Done', 'Escape']) {
       const taken: string[] = [];
       const server = sharedBrowser({
@@ -774,7 +821,7 @@ describe('words that may be someone else’s, in a collection’s own places', (
       await waitFor(() => expect(sheetOpen(sheet)).toBe(false));
       await settle(200);
       expect(taken).toEqual(way === 'Done' ? ['eli: The title there'] : []);
-      expect(said()).toBe(way === 'Done' ? '' : copy.whosePage.goneTyped);
+      expect(said()).toBe(way === 'Done' ? '' : `Title override for d1 in “Berlin”: ${copy.whosePage.goneTyped}`);
       pageGone();
     }
   });
@@ -849,7 +896,7 @@ describe.each([
         await answer.opened;
       };
       function Field() {
-        const field = useSavedText({ held: 'As it was', save, pause });
+        const field = useSavedText({ called: null, held: 'As it was', save, pause });
         return <input aria-label="Words" value={field.text} onChange={(event) => field.type(event.target.value)} onBlur={field.leave} />;
       }
       function Sheet() {

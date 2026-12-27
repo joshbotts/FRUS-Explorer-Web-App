@@ -2,6 +2,7 @@ import { configure } from '@testing-library/dom';
 import { afterAll, afterEach } from 'vitest';
 import { forgetAddresses } from '../api/addresses';
 import { forgetTheReader } from '../api/reader';
+import { forgetWords } from '../shell/unsaved';
 
 // The announcer says some of a page's own lines again, half a second after the page shows them (shell/announce.ts), so a
 // look for a line by its text would find one or two, as the machine is quick or slow. It finds the page's alone, and a test
@@ -13,6 +14,7 @@ configure({ defaultIgnore: 'script, style, .announcer' });
 afterEach(() => {
   forgetTheReader();
   forgetAddresses();
+  forgetWords();
   if (typeof document === 'undefined') return;
   document.documentElement.classList.remove('undrawn');
   document.body.removeAttribute('inert');

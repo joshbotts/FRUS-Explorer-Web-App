@@ -202,6 +202,9 @@ function changed(client: QueryClient, plan: VisitPlan): VisitPlan {
   const { queryKey } = visitQuery(plan.id);
   const held = client.getQueryData(queryKey);
   putAnswer(client, queryKey, plan);
+  // A change made in the moment that the server put another index in the place of its last is answered without what comes from one, and
+  // so may be each made until then.
+  if (!plan.served) void client.invalidateQueries({ queryKey, exact: true });
   void client.invalidateQueries({ queryKey: ['visits'] });
   void client.invalidateQueries({ queryKey: ['visitPacket', plan.id.toUpperCase()] });
   if (!held || seedsOf(held) !== seedsOf(plan)) void client.invalidateQueries({ queryKey: ['visitTarget', plan.id.toUpperCase()] });

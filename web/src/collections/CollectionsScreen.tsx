@@ -42,6 +42,7 @@ import { useActiveProjectId } from '../shell/ProjectPicker';
 import { useVersionRead } from '../shell/recordChanged';
 import { useEditorClient } from '../shell/role';
 import { whose } from '../shell/space';
+import { fieldKey, forgetFields, insteadOf } from '../shell/unsaved';
 import { useDocumentTitle } from '../shell/useDocumentTitle';
 import { CollectionExportSheet } from './CollectionExportSheet';
 import { hiddenCollectionCount, managerDefaultShowAllCollections, visibleCollections } from './collectionRules';
@@ -328,7 +329,10 @@ export function CollectionsScreen() {
               return buttons.find((button) => button.dataset.rename === id) ?? newButton.current;
             });
           }}
-          onRename={(name, version) => renameCollection(editor, renaming.id, name, version)}
+          onRename={async (name, version) => {
+            const itsName = name.trim() === '' ? null : fieldKey('collection', renaming.id, 'name');
+            await insteadOf(itsName, () => renameCollection(editor, renaming.id, name, version));
+          }}
         />
       )}
       {deleting && editor && (
@@ -345,7 +349,9 @@ export function CollectionsScreen() {
               const rest = buttons.filter((button) => button.dataset.id !== gone.id);
               return rest[index] ?? rest[index - 1] ?? newButton.current;
             });
-            if (deleted) announce(copy.said.deleted(gone.name || copy.collectionEditor.untitled));
+            if (!deleted) return;
+            forgetFields(fieldKey('collection', gone.id));
+            announce(copy.said.deleted(gone.name || copy.collectionEditor.untitled));
           }}
           onDelete={(version) => deleteCollection(editor, deleting.collection.id, version)}
         />

@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { sessionQuery, signedIn, signIn } from '../api/auth';
 import { counted, everythingAnswered, onTaken, refusals, underWay } from '../api/changes';
 import { getFile } from '../api/client';
+import { noteAuth, noteReader, noteStay, noteStayOver, noteWhoIsThere } from '../api/reader';
 import { exportCollection, importCollectionFile, renameTemplate, updateCollection } from '../api/collections';
 import { searchNARA } from '../api/nara';
 import type { ProjectHome } from '../api/research';
@@ -23,7 +24,7 @@ import { me } from '../test/notes';
 import { preferences } from '../test/research';
 import { ProblemAnswer, ready, renderAt, stubServer } from '../test/renderRoute';
 import { handedOver, pageGone } from '../test/sharedBrowser';
-import { browser, leaveFor, loadAnew, stillTheReader, useSentOnLeaving } from './leaving';
+import { browser, leaveFor, loadAnew, readerIsHere, stillTheReader, useSentOnLeaving } from './leaving';
 import { keptOverASwitch } from './tabMemory';
 
 const eli: Me = { ...me, userId: 'eli', displayName: 'Eli', auth: 'local', roles: ['reader'] };
@@ -130,6 +131,27 @@ describe('a page the browser takes away', () => {
     await page('pagehide');
     await settle();
     expect(names().at(-1)).toEqual(['Berlin, 1963', true]);
+  });
+
+  it('tries again what was refused of a field that has gone, as its window is left, and says no more of it once it is taken', async () => {
+    let up = false;
+    const fetch = stubServer({
+      ...answers,
+      [`PATCH /api/v1/me/projects/${projectId}`]: (_: URL, init?: RequestInit) =>
+        up ? { ...project, ...(JSON.parse(String(init!.body)) as object) } : new ProblemAnswer(503, 'USER_STORE_BUSY', 'The server is busy.'),
+    });
+    const { router } = renderAt(`/projects/${projectId}`, { askSession: true });
+    fireEvent.change(await screen.findByRole('textbox', { name: 'Research question' }), { target: { value: 'Who proposed it, and when?' } });
+    await act(() => router.navigate({ to: '/settings/tags' }));
+    const line = () => screen.queryByRole('region', { name: copy.wordsLeft.region });
+    await waitFor(() => expect(line()?.textContent).toMatch(/^Research question in “Quarantine”: The server is busy\. /));
+    expect(patches(fetch)).toHaveLength(1);
+    up = true;
+    const focused = vi.spyOn(document, 'hasFocus').mockReturnValue(false);
+    await act(async () => void window.dispatchEvent(new Event('blur')));
+    await waitFor(() => expect(line()).toBeNull());
+    focused.mockRestore();
+    expect(patches(fetch).map((init) => (JSON.parse(String(init.body)) as { researchQuestion: string }).researchQuestion)).toEqual(Array(2).fill('Who proposed it, and when?'));
   });
 
   it('sends nothing where nothing waits', async () => {
@@ -898,6 +920,45 @@ describe('whether a page’s reader is still there, for what can’t say whose p
     focused.mockRestore();
     await act(async () => asked.open());
     expect(await still).toBe(false);
+  });
+});
+
+describe('whether a page’s reader is at it, for a record that it reads again by itself', () => {
+  it('is so where no one signs in, and with accounts, whose server refuses anyone else, and nothing is asked; but not once it is left, or someone else is known to be there', async () => {
+    const fetch = stubServer(answers);
+    expect(await readerIsHere()).toBe(true);
+    noteReader('eli');
+    noteAuth('local');
+    expect(await readerIsHere()).toBe(true);
+    noteStayOver();
+    expect(await readerIsHere()).toBe(false);
+    noteStay();
+    expect(await readerIsHere()).toBe(true);
+    noteWhoIsThere('vida');
+    expect(await readerIsHere()).toBe(false);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('is what the server says where a proxy signs people in, and isn’t so where it can’t say, nor where the page has been left since it was asked', async () => {
+    let who: () => unknown = () => eli;
+    stubServer({ ...answers, '/api/v1/auth/session': { auth: 'header', signedIn: true }, '/api/v1/me': () => who() });
+    noteReader('eli');
+    noteAuth('header');
+    expect(await readerIsHere()).toBe(true);
+    who = () => new ProblemAnswer(503, 'NOT_READY', 'Starting.');
+    expect(await readerIsHere()).toBe(false);
+    who = () => vida;
+    expect(await readerIsHere()).toBe(false);
+    noteWhoIsThere('eli');
+    const asked = gate();
+    who = () => asked.opened.then(() => eli);
+    const here = readerIsHere();
+    await settle();
+    noteStayOver();
+    noteStay();
+    asked.open();
+    expect(await here).toBe(false);
+    expect(await readerIsHere()).toBe(true);
   });
 });
 

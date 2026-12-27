@@ -307,6 +307,27 @@ describe('a team lost while its page is open', () => {
     expect(asked(fetch).filter(({ method }) => method === 'PATCH')).toHaveLength(1);
   });
 
+  it('keeps the words that a line over the screen told of, with nothing of what it said of the team’s', async () => {
+    let lost = false;
+    const version = (number: number) => ({ number, madeBy: null, madeAt: null, changedBy: { id: 'cleo', name: 'Cleo' }, changedAt: '2026-12-20T15:04:00.000Z' });
+    stubServer({
+      ...answers,
+      '/api/v1/me/spaces': () => ({ spaces: lost ? [] : [desk] }),
+      [`${space}/projects/${projectId}/home`]: { ...home, project: { ...project, version: version(1) } },
+      [`PATCH ${space}/projects/${projectId}`]: new ProblemAnswer(409, 'RECORD_CHANGED', 'Changed.', { record: { kind: 'project', id: projectId, version: version(2) } }),
+    });
+    const { router } = renderAt(`/projects/${projectId}`, { askSession: true });
+    fireEvent.change(await screen.findByRole('textbox', { name: 'Research question' }), { target: { value: 'Who proposed it, and when?' } });
+    await act(() => router.navigate({ to: '/settings/tags' }));
+    const line = await screen.findByRole('region', { name: copy.wordsLeft.region });
+    expect(line.textContent).toMatch(/^Research question in “Quarantine”: Cleo changed this project /);
+    lost = true;
+    cameBack(200_000);
+    await screen.findByRole('heading', { level: 1, name: title });
+    expect([kept(), screen.queryByRole('region', { name: copy.wordsLeft.region }), wordsLeft()]).toEqual([[['Your text', 'Who proposed it, and when?', true]], null, []]);
+    expect(document.documentElement.textContent).not.toMatch(/Quarantine|Cleo/);
+  });
+
   it('sends the team nothing once it has gone, and neither saves nor says what comes of it after', async () => {
     const file = gate();
     const address = vi.fn(() => 'blob:file');
@@ -732,6 +753,40 @@ describe.each([
     }
   });
 
+  it('is so while a record of the team’s that couldn’t be read is asked for again, which it is for them alone', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const { at, field } = await opened();
+      const answers = globalThis.fetch as (url: string, init?: RequestInit) => Promise<Response>;
+      let up = false;
+      const askedBy: string[] = [];
+      vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+        if (!url.endsWith(`/projects/${projectId}/home`)) return answers(url, init);
+        askedBy.push(at.who!.userId);
+        return up ? answers(url, init) : new Response('{}', { status: 503, headers: { 'content-type': 'application/problem+json' } });
+      });
+      await act(() => vi.advanceTimersByTimeAsync(40_000));
+      act(() => void document.dispatchEvent(new Event('visibilitychange')));
+      await waitFor(() => expect(askedBy).toEqual(['eli']));
+      up = true;
+      at.who = vida;
+      await act(() => vi.advanceTimersByTimeAsync(10_000));
+      await waitFor(() => expect(line()).not.toBeNull());
+      await act(() => vi.advanceTimersByTimeAsync(60_000));
+      // With an account the server refuses it; and behind a proxy it isn't asked for.
+      expect(askedBy).toEqual(how.auth === 'local' ? ['eli', 'vida'] : ['eli']);
+      expect(field.isConnected).toBe(true);
+      expect(screen.queryByRole('heading', { level: 1, name: copy.spaces.goneTitle('Cuba Desk') })).toBeNull();
+      at.who = eli;
+      act(() => void window.dispatchEvent(new Event('focus')));
+      await waitFor(() => expect(line()).toBeNull());
+      await waitFor(() => expect(askedBy.at(-1)).toBe('eli'));
+      expect(field.isConnected).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('is so though a change on it is refused for the team, and says so of the team once its reader, taken out of it meanwhile, is back', async () => {
     const { at, theirs, field } = await opened({ [`PATCH ${space}/projects/${projectId}`]: project });
     at.who = vida;
@@ -947,18 +1002,45 @@ describe('a role changed while a page is open', () => {
     expect(asked(fetch).filter(({ method }) => method === 'PATCH')).toHaveLength(1);
   });
 
+  it('offers them there alone where they were refused for something else, before their role changed', async () => {
+    let role = 'editor';
+    stubServer({
+      ...answers,
+      '/api/v1/me/spaces': () => ({ spaces: [{ ...desk, role }] }),
+      [`PATCH ${space}/projects/${projectId}`]: new ProblemAnswer(503, 'USER_STORE_BUSY', 'The server is busy.'),
+    });
+    const { router } = renderAt(`/projects/${projectId}`, { askSession: true });
+    fireEvent.change(await screen.findByRole('textbox', { name: 'Research question' }), { target: { value: 'Who proposed it, and when?' } });
+    await act(() => router.navigate({ to: '/settings/tags' }));
+    const line = () => screen.queryByRole('region', { name: copy.wordsLeft.region });
+    await waitFor(() => expect(line()).toBeTruthy());
+    role = 'viewer';
+    cameBack();
+    await screen.findByText(copy.spaces.roleNow.viewer('Cuba Desk'));
+    const texts = screen.getAllByRole<HTMLTextAreaElement>('textbox', { hidden: true }).filter((field) => field.readOnly);
+    expect([line(), texts.map(({ value }) => value)]).toEqual([null, ['Who proposed it, and when?']]);
+  });
+
   /** An editor's two texts, each of a field that has gone, refused together because they are a viewer now; and what is offered of them. */
   async function twoTexts() {
     const now = { role: 'editor', lost: false };
     const { opened, open } = gate();
-    const refused = () => opened.then(() => needsEditor);
+    const taken: unknown[] = [];
+    const answered = (record: object) => async (_: URL, init?: RequestInit) => {
+      await opened;
+      if (now.role === 'viewer') return needsEditor;
+      const change = JSON.parse(String(init!.body)) as object;
+      taken.push(change);
+      return { ...record, ...change };
+    };
+    const kennedy = { id: blockade, name: 'Kennedy', volumeIds: [] };
     stubServer({
       ...answers,
       '/api/v1/me/spaces': () => ({ spaces: now.lost ? [] : [{ ...desk, role: now.role }] }),
       '/api/v1/volumes': { total: 0, items: [] },
-      [`${space}/volume-scopes/${blockade}`]: { id: blockade, name: 'Kennedy', volumeIds: [] },
-      [`PATCH ${space}/projects/${projectId}`]: refused,
-      [`PATCH ${space}/volume-scopes/${blockade}`]: refused,
+      [`${space}/volume-scopes/${blockade}`]: kennedy,
+      [`PATCH ${space}/projects/${projectId}`]: answered(project),
+      [`PATCH ${space}/volume-scopes/${blockade}`]: answered(kennedy),
     });
     const { router } = renderAt(`/projects/${projectId}`, { askSession: true });
     fireEvent.change(await screen.findByRole('textbox', { name: 'Research question' }), { target: { value: 'Who proposed it, and when?' } });
@@ -970,35 +1052,44 @@ describe('a role changed while a page is open', () => {
     await screen.findByText(copy.spaces.roleNow.viewer('Cuba Desk'));
     const offered = () => screen.queryAllByRole<HTMLTextAreaElement>('textbox').filter((field) => field.readOnly).map(({ value }) => value);
     expect(offered()).toEqual(['Who proposed it, and when?', 'Kennedy, 1961']);
-    return { now, router, offered };
+    return { now, router, offered, taken };
   }
 
-  it('offers those words again where the role changes once more, or the team is theirs no longer, but none that are copied', async () => {
+  it('sends those words again where the reader is an editor once more, a name too, but none that are copied', async () => {
     clipboard(async () => {});
-    const { now, offered } = await twoTexts();
+    const { now, offered, taken } = await twoTexts();
     fireEvent.click(screen.getByRole('button', { name: 'Copy: Text 1 of 2' }));
     expect(await screen.findByText('Copied')).toBeTruthy();
     now.role = 'editor';
     cameBack();
     expect(await screen.findByText(copy.spaces.roleNow.editor('Cuba Desk'))).toBeTruthy();
-    expect(offered()).toEqual(['Kennedy, 1961']);
-    expect(screen.getByText(copy.spaces.roleWords)).toBeTruthy();
-    // For which the browser asks before the page goes, though what stood first has been copied.
-    expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBe(false);
+    await waitFor(() => expect(taken).toEqual([{ name: 'Kennedy, 1961' }]));
+    await settle();
+    // Nothing is left of them, to be copied or told of.
+    expect([offered(), wordsLeft(), screen.queryByText(copy.spaces.roleWords), screen.queryByRole('region', { name: copy.wordsLeft.region })]).toEqual([[], [], null, null]);
+    expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBe(true);
+  });
+
+  it('offers those words again where the team is theirs no longer, but none that are copied', async () => {
+    clipboard(async () => {});
+    const { now, offered } = await twoTexts();
+    fireEvent.click(screen.getByRole('button', { name: 'Copy: Text 1 of 2' }));
+    expect(await screen.findByText('Copied')).toBeTruthy();
     now.lost = true;
     cameBack(200_000);
     expect(await screen.findByRole('heading', { level: 1, name: copy.spaces.goneTitle('Cuba Desk') })).toBeTruthy();
     expect(offered()).toEqual(['Kennedy, 1961']);
   });
 
-  it('offers them no more once the reader has gone on to another page', async () => {
-    const { now, router, offered } = await twoTexts();
+  it('offers them no more once the reader has gone on to another page, nor sends them', async () => {
+    const { now, router, offered, taken } = await twoTexts();
     await act(() => router.navigate({ to: '/settings/projects' }));
     expect(offered()).toEqual([]);
     now.role = 'editor';
     cameBack();
     expect(await screen.findByText(copy.spaces.roleNow.editor('Cuba Desk'))).toBeTruthy();
-    expect(offered()).toEqual([]);
+    await settle();
+    expect([offered(), taken]).toEqual([[], []]);
     now.lost = true;
     cameBack(200_000);
     expect(await screen.findByRole('heading', { level: 1, name: copy.spaces.goneTitle('Cuba Desk') })).toBeTruthy();

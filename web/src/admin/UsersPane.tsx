@@ -21,6 +21,7 @@ import {
   setPassword,
   usersQuery,
 } from '../api/admin';
+import { pageSpace } from '../api/base';
 import { errorMessage } from '../api/client';
 import { meQuery, researchImported } from '../api/userData';
 import { copy } from '../copy';
@@ -28,6 +29,7 @@ import { ClearingDialog } from '../shell/ClearingDialog';
 import { focusAfterRequest } from '../shell/focus';
 import { closeAtOnce, Modal } from '../shell/Modal';
 import { RoleChoice } from '../shell/RoleChoice';
+import { forgetWords } from '../shell/unsaved';
 import { AdminFrame, useAdmin } from './AdminPanes';
 
 const words = copy.admin.users;
@@ -401,6 +403,8 @@ function EraseDialog({ user, onDone, onCancel }: { user: AdminUser; onDone: (mes
       clear={async (counted) => {
         const erased = await eraseResearch(client, counted);
         if (user.id === me.data?.userId) {
+          // Nor of what they typed in it that wasn't saved, unless the page is a team's, which keeps its own.
+          if (pageSpace === null) forgetWords();
           researchImported(client);
           void client.invalidateQueries({ queryKey: ['secrets'] });
         }

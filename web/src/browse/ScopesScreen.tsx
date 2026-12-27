@@ -22,10 +22,12 @@ import { useHeadingReady } from '../shell/headingFocus';
 import { closeAtOnce, Modal } from '../shell/Modal';
 import { NotSaved } from '../shell/NotSaved';
 import { useNotePage } from '../shell/notePage';
+import { useReadAgain } from '../shell/readAgain';
 import { useVersionRead } from '../shell/recordChanged';
 import { useEditorClient } from '../shell/role';
 import { whose } from '../shell/space';
 import { useDocumentTitle } from '../shell/useDocumentTitle';
+import { fieldKey, forgetFields } from '../shell/unsaved';
 import { useSavedText } from '../shell/useSaver';
 import { BrowseAxes } from './BrowseAxes';
 import { Breadcrumb } from './Breadcrumb';
@@ -130,6 +132,7 @@ export function ScopesScreen() {
 /** The user's scope this route names, and whether it is gone: deleted, or never theirs. */
 function useScope(scopeId: string): { scope: VolumeScope | undefined; gone: boolean; pending: boolean; error: unknown } {
   const scope = useQuery(volumeScopeQuery(scopeId));
+  useReadAgain(scope);
   const gone = scope.error instanceof ApiError && scope.error.code === 'SCOPE_NOT_FOUND';
   return { scope: scope.data, gone, pending: scope.isPending, error: gone ? null : scope.error };
 }
@@ -215,8 +218,6 @@ function ScopeEditor({ editor, scopeId }: { editor: EditorClient; scopeId: strin
   const [failure, setFailure] = useState<string | null>(null);
   const addButton = useRef<HTMLButtonElement>(null);
   const deleteButton = useRef<HTMLButtonElement>(null);
-  const nameField = useRef<HTMLInputElement>(null);
-  const nowReadsId = useId();
   // Each change is sent once the one before it has been answered, so two made quickly reach the server
   // in their order.
   const sending = useRef<Promise<void>>(Promise.resolve());
@@ -229,14 +230,6 @@ function ScopeEditor({ editor, scopeId }: { editor: EditorClient; scopeId: strin
     scope?.version?.number,
     [...shownMembers].sort().join('\n') === [...(scope?.volumeIds ?? [])].sort().join('\n'),
   );
-  // The name as typed, written when the field is left, as the editor's binding writes it.
-  const name = useSavedText({
-    held: scope?.name ?? '',
-    version: scope?.version?.number,
-    save: (typed, version) => edit({ name: typed }, version),
-    pause: null,
-  });
-
   async function edit(fields: { name?: string; volumeIds?: string[] }, version: number | undefined): Promise<void> {
     if (!scope) return;
     const id = scope.id;
@@ -286,36 +279,7 @@ function ScopeEditor({ editor, scopeId }: { editor: EditorClient; scopeId: strin
       ) : (
         <>
           <h2>{copy.scopes.nameHeader}</h2>
-          <div className="name-row">
-            <input
-              ref={nameField}
-              type="text"
-              value={name.text}
-              data-unsaved={name.unsaved}
-              aria-label={copy.scopes.nameHeader}
-              aria-describedby={name.nowReads !== null ? nowReadsId : undefined}
-              placeholder={copy.scopes.namePrompt}
-              onChange={(event) => name.type(event.target.value)}
-              onBlur={name.leave}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter') name.submit();
-              }}
-            />
-            {name.text !== '' && (
-              <button
-                type="button"
-                aria-label={copy.scopes.clearName}
-                onClick={() => {
-                  name.type('');
-                  name.leave();
-                  nameField.current?.focus();
-                }}
-              >
-                ×
-              </button>
-            )}
-          </div>
-          <NotSaved id={nowReadsId} failure={name.failure} nowReads={name.nowReads} />
+          <ScopeName scope={scope} save={(typed, version) => edit({ name: typed }, version)} />
           <h2>{copy.scopes.volumesHeader(shownMembers.length)}</h2>
           <ul className="scope-members">
             {shownMembers.map((volumeId, index) => {
@@ -356,13 +320,7 @@ function ScopeEditor({ editor, scopeId }: { editor: EditorClient; scopeId: strin
             <button ref={deleteButton} type="button" className="destructive" onClick={() => setDeleting(true)}>
               {copy.scopes.delete}
             </button>
-            <button
-              type="button"
-              onClick={() => {
-                name.leave();
-                void navigate({ to: '/browse/scopes' });
-              }}
-            >
+            <button type="button" onClick={() => void navigate({ to: '/browse/scopes' })}>
               {copy.scopes.done}
             </button>
           </div>
@@ -393,6 +351,53 @@ function ScopeEditor({ editor, scopeId }: { editor: EditorClient; scopeId: strin
         </>
       )}
     </section>
+  );
+}
+
+/** The name as typed, written when the field is left, as the editor's binding writes it. */
+function ScopeName({ scope, save }: { scope: VolumeScope; save: (typed: string, version: number | undefined) => Promise<void> }) {
+  const field = useRef<HTMLInputElement>(null);
+  const nowReadsId = useId();
+  const name = useSavedText({
+    called: { key: fieldKey('volumeScope', scope.id, 'name'), label: copy.wordsLeft.scopeName, of: scopeName(scope) },
+    held: scope.name,
+    version: scope.version?.number,
+    save,
+    pause: null,
+  });
+  return (
+    <>
+      <div className="name-row">
+        <input
+          ref={field}
+          type="text"
+          value={name.text}
+          data-unsaved={name.unsaved}
+          aria-label={copy.scopes.nameHeader}
+          aria-describedby={name.nowReads !== null ? nowReadsId : undefined}
+          placeholder={copy.scopes.namePrompt}
+          onChange={(event) => name.type(event.target.value)}
+          onBlur={name.leave}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') name.submit();
+          }}
+        />
+        {name.text !== '' && (
+          <button
+            type="button"
+            aria-label={copy.scopes.clearName}
+            onClick={() => {
+              name.type('');
+              name.leave();
+              field.current?.focus();
+            }}
+          >
+            ×
+          </button>
+        )}
+      </div>
+      <NotSaved id={nowReadsId} failure={name.failure} nowReads={name.nowReads} />
+    </>
   );
 }
 
@@ -496,6 +501,7 @@ function DeleteScopeDialog({
   async function remove() {
     try {
       await deleteScope(editor, scope.id, version);
+      forgetFields(fieldKey('volumeScope', scope.id));
       deleted.current = true;
       closeAtOnce(close);
       announce(copy.said.deleted(scopeName(scope)));

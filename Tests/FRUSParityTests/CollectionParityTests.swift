@@ -1556,7 +1556,7 @@ import Testing
                 "CollectionsScreen.tsx's row orders its buttons as the app's menu")
         NoteViewParityTests.expect(screen, holds: [
             "const [name, setName] = useState(collection.name);",
-            "onRename={(name, version) => renameCollection(editor, renaming.id, name, version)}",
+            "await insteadOf(itsName, () => renameCollection(editor, renaming.id, name, version));",
             "{copy.collections.deleteTitle(collection.listName)}",
             "<p id={messageId}>{whose(copy.collections.deleteMessage, copy.spaces.teams.collectionDelete)}</p>",
         ], file: "CollectionsScreen.tsx")
@@ -1706,7 +1706,7 @@ import Testing
             "{!lastChoice && detail.documentsDifferences && <p className=\"note\">{detail.documentsDifferences}</p>}",
             "{detail.wording.map((label) => (",
             "placeholder={label.appWord} aria-label={words.wordingField(label.appWord)}",
-            "updateCollection(client, collectionId, { wording: { [label.label]: value } }, read)",
+            "updateCollection(client, detail.id, { wording: { [label.label]: value } }, read)",
             "onChange={(on) => void change({ defaultIncludeRelatedDocuments: on })}",
         ], file: "CollectionSettings.tsx")
         // Your Templates in the browser (L47, PLAN's S33f): a saved card says Active where it is in force and its line

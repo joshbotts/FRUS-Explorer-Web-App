@@ -5,6 +5,8 @@ import type { VolumeScope, WorkingCorpus, WorkingCorpusDetail } from '../api/sea
 import type { Volume } from '../api/types';
 import { coverage, ProblemAnswer, ready, renderAt, stubServer } from '../test/renderRoute';
 import { sent } from '../test/notes';
+import { typedIn } from '../test/saving';
+import { fieldKey } from '../shell/unsaved';
 import { corpusCaption } from './CorporaScreen';
 
 afterEach(() => {
@@ -271,9 +273,12 @@ describe('Browse’s My Scopes', () => {
     await waitFor(() => expect(edits).toContainEqual({ volumeIds: ['frus1961-63v06', 'frus1961-63v10'] }));
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Add Volumes…' })));
 
+    // As from another place in the page's history: what was typed in it, and wasn't saved, goes with it, and with no other.
+    const unsaved = typedIn(fieldKey('volumeScope', scopeId, 'name'), fieldKey('volumeScope', 'another', 'name'));
     await userEvent.click(screen.getByRole('button', { name: 'Delete Scope' }));
     await userEvent.click(within(await screen.findByRole('alertdialog', { name: 'Delete Scope?' })).getByRole('button', { name: 'Delete' }));
     await waitFor(() => expect(router.state.location.pathname).toBe('/browse/scopes'));
+    expect(unsaved()).toEqual([fieldKey('volumeScope', 'another', 'name')]);
     expect(await screen.findByRole('heading', { level: 1, name: 'My Scopes' })).toBeTruthy();
     // Asked for once, as the editor opened, and not again as it went; and a reader who goes back is told it is gone (S36c).
     const reads = () => askedFor(fetch, `/api/v1/me/volume-scopes/${scopeId}`).filter((method) => method === 'GET');

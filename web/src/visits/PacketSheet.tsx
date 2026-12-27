@@ -7,7 +7,7 @@
 // two shares, save the text the sheet shows, PDF while the server's PDF service answers. A viewer of a team (S39c) reads the
 // topic, and the packet shows what it includes, with neither to change.
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { useId, useRef, useState } from 'react';
+import { type Ref, useId, useImperativeHandle, useRef, useState } from 'react';
 import { errorMessage, mayNoLonger } from '../api/client';
 import { offersPdf, pdfServiceQuery } from '../api/pdf';
 import type { EditorClient } from '../api/roles';
@@ -18,6 +18,7 @@ import { closeAtOnce, Modal } from '../shell/Modal';
 import { NotSaved } from '../shell/NotSaved';
 import { saveFile } from '../shell/saveFile';
 import { whose } from '../shell/space';
+import { fieldKey } from '../shell/unsaved';
 import { useSavedText } from '../shell/useSaver';
 import { showsSeededCaption, topicIsUncommitted } from './visitRules';
 
@@ -36,30 +37,14 @@ const deliverableToggles: { key: keyof VisitDeliverables; label: string }[] = [
 
 export function PacketSheet({ editor, plan, onClose }: { editor: EditorClient | null; plan: VisitPlan; onClose: () => void }) {
   const headingId = useId();
-  const topicId = useId();
-  const captionId = useId();
-  const nowReadsId = useId();
   const copyId = useId();
   const done = useRef<HTMLButtonElement>(null);
+  const topicField = useRef<Topic>(null);
   const [repository, setRepository] = useState<string | null>(null);
   // The packet on show stays while another slice or a write's is asked for, so the controls keep their place and focus.
   const packet = useQuery({ ...packetQuery(plan.id, repository, null), placeholderData: keepPreviousData });
   const pdfService = useQuery(pdfServiceQuery);
   const data = packet.data;
-  /**
-   * The topic as typed, saved half a second after the typing stops (`scheduleTopicRender()`), a blank one as none, and the
-   * packet then rendered again. It opens on the plan's as the editor holds it (`openPlanDraft`), which each write sets at once,
-   * and never on a packet's answer, which may be older; a live draft is never replaced by one. A sheet that goes within the
-   * pause, as the editor's page is left, saves it all the same, as the app's task applies it.
-   */
-  const topic = useSavedText({
-    held: plan.inquiryText ?? '',
-    version: plan.version?.number,
-    // With no field to type in, there is nothing to save.
-    save: async (text, version) => editor && (await editVisit(editor, plan.id, { inquiryText: text }, version)),
-    same: (one, other) => !topicIsUncommitted(one, other),
-    pause: topicPause,
-  });
   const [said, setSaid] = useState('');
   const [failure, setFailure] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -85,10 +70,12 @@ export function PacketSheet({ editor, plan, onClose }: { editor: EditorClient | 
    * cannot be saved keeps the sheet open, saying why. But where it is the reader's role in the team, or that they are in it no
    * more, that keeps it from being saved, no press of Done would close the sheet: it closes, and the page then offers the words
    * to be copied, as it does any that lost their field so. Escape, which isn't `asked` for them, does the same, but for a topic that
-   * someone else may have typed: the sheet says that it isn't saved, if it hasn't yet, and Escape then closes without.
+   * someone else may have typed: the sheet says that it isn't saved, if it hasn't yet, and Escape then closes without. Until the
+   * packet has come there is no topic on the sheet to be done with, and one typed before waits for its field.
    */
   async function finish(asked = false) {
-    if (!topic.unsaved) {
+    const topic = topicField.current;
+    if (!topic?.unsaved) {
       close();
       return;
     }
@@ -151,26 +138,7 @@ export function PacketSheet({ editor, plan, onClose }: { editor: EditorClient | 
       ) : (
         <div className="packet-body" aria-busy={packet.isFetching}>
           {editor ? (
-            <div className="packet-topic">
-              <label htmlFor={topicId} className="packet-topic-header">
-                {words.packetTopicHeader}
-              </label>
-              <textarea
-                id={topicId}
-                rows={3}
-                aria-describedby={topic.nowReads === null ? captionId : `${captionId} ${nowReadsId}`}
-                placeholder={data.topicPlaceholder}
-                value={topic.text}
-                data-unsaved={topic.unsaved}
-                onChange={(event) => topic.type(event.target.value)}
-              />
-              <p id={captionId} className="note">
-                {showsSeededCaption(topic.text, data.researchQuestion)
-                  ? whose(words.packetTopicSeeded, copy.spaces.teams.packetTopicSeeded)
-                  : words.packetTopicUnseeded}
-              </p>
-              <NotSaved id={nowReadsId} failure={topic.failure} nowReads={topic.nowReads} />
-            </div>
+            <TopicField ref={topicField} editor={editor} plan={plan} data={data} />
           ) : (
             (plan.inquiryText ?? '').trim() !== '' && (
               <div className="packet-topic">
@@ -250,5 +218,52 @@ export function PacketSheet({ editor, plan, onClose }: { editor: EditorClient | 
         </button>
       </div>
     </Modal>
+  );
+}
+
+/** The topic as its field has it, for the sheet's Done. */
+type Topic = ReturnType<typeof useSavedText>;
+
+/**
+ * The topic as typed, saved half a second after the typing stops (`scheduleTopicRender()`), a blank one as none, and the packet then
+ * rendered again. It opens on the plan's as the editor holds it (`openPlanDraft`), which each write sets at once, and never on a
+ * packet's answer, which may be older; a live draft is never replaced by one. A sheet that goes within the pause, as the editor's
+ * page is left, saves it all the same, as the app's task applies it. It is a part of its own since it is there once the packet is:
+ * what someone else has written in it is in view from then (`readingTime`).
+ */
+function TopicField({ ref, editor, plan, data }: { ref: Ref<Topic>; editor: EditorClient; plan: VisitPlan; data: VisitPacket }) {
+  const topicId = useId();
+  const captionId = useId();
+  const nowReadsId = useId();
+  const topic = useSavedText({
+    called: { key: fieldKey('visitPlan', plan.id, 'inquiryText'), label: words.packetTopicHeader, of: plan.name || copy.visits.untitled },
+    held: plan.inquiryText ?? '',
+    version: plan.version?.number,
+    save: (text, version) => editVisit(editor, plan.id, { inquiryText: text }, version),
+    same: (one, other) => !topicIsUncommitted(one, other),
+    pause: topicPause,
+  });
+  useImperativeHandle(ref, () => topic);
+  return (
+    <div className="packet-topic">
+      <label htmlFor={topicId} className="packet-topic-header">
+        {words.packetTopicHeader}
+      </label>
+      <textarea
+        id={topicId}
+        rows={3}
+        aria-describedby={topic.nowReads === null ? captionId : `${captionId} ${nowReadsId}`}
+        placeholder={data.topicPlaceholder}
+        value={topic.text}
+        data-unsaved={topic.unsaved}
+        onChange={(event) => topic.type(event.target.value)}
+      />
+      <p id={captionId} className="note">
+        {showsSeededCaption(topic.text, data.researchQuestion)
+          ? whose(words.packetTopicSeeded, copy.spaces.teams.packetTopicSeeded)
+          : words.packetTopicUnseeded}
+      </p>
+      <NotSaved id={nowReadsId} failure={topic.failure} nowReads={topic.nowReads} />
+    </div>
   );
 }

@@ -16,6 +16,7 @@ import { framesPass, gate } from '../test/held';
 import { exportContents, me } from '../test/notes';
 import { preferences } from '../test/research';
 import { ProblemAnswer, ready, renderAt, stubServer } from '../test/renderRoute';
+import { saving } from '../test/saving';
 
 const cuba = vi.hoisted(() => {
   const id = 'team-6f1d2c3b-4a59-4687-9a0b-1c2d3e4f5061';
@@ -521,6 +522,9 @@ describe('Settings ▸ Data in a team’s space', () => {
     });
     renderAt('/settings/data', { askSession: true });
     const button = await screen.findByRole('button', { name: 'Erase Research…' });
+    // What was typed in one of the team's collections, and wasn't saved, is told of over the page until there is no such collection.
+    act(() => void saving('Note', 'The Berlin crisis', { why: 'Eli changed this collection.' }));
+    const line = () => screen.queryByRole('region', { name: copy.wordsLeft.region });
     await userEvent.click(button);
     const dialog = await screen.findByRole('alertdialog', { name: 'Erase the research of Cuba Desk?' });
     expect(await within(dialog).findByText('3 Research Notes')).toBeTruthy();
@@ -530,8 +534,10 @@ describe('Settings ▸ Data in a team’s space', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: 'Erase' }));
     expect(await within(dialog).findByText(copy.spaces.eraseChanged)).toBeTruthy();
     expect(await within(dialog).findByText('4 Research Notes')).toBeTruthy();
+    expect(line()?.textContent).toContain('Eli changed this collection.');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Erase' }));
     expect(await screen.findByText('Erased 6 records of Cuba Desk’s research.')).toBeTruthy();
+    expect(line()).toBeNull();
     expect(document.activeElement).toBe(button);
     expect(sent(fetch)).toEqual([3, 4].map((count) => ['POST', '/holdings/erase', { expected: { notes: count, member_search_runs: 2, record_versions: 9 } }]));
     // The page's own count is read again.

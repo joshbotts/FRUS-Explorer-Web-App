@@ -54,6 +54,16 @@ struct ServerFixture {
 
     var router: Router<APIRequestContext> { buildRouter(state: state, resources: resources, reader: reader) }
     var app: some ApplicationProtocol { Application(router: router) }
+
+    /// Puts the file of another export in the place of the index served, as an import does a moment before the server turns to
+    /// it. A stack over the index can't be opened then, and an app that has opened none tells a request that needs one to wait.
+    func putAnotherIndexInPlace() throws {
+        var next = SyntheticExport()
+        next.exportedAt = "2026-10-07T09:00:00Z"
+        let staged = directory.url.appendingPathComponent("next.sqlite")
+        try next.write(to: staged)
+        #expect(rename(staged.path, files.liveIndex.path) == 0)
+    }
 }
 
 extension ServerConfiguration {

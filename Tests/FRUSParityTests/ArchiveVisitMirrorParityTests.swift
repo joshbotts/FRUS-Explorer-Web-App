@@ -178,7 +178,7 @@ import Testing
             (Self.editor, #"toast = String(localized: "archiveVisit.duplicate.toast", defaultValue: "Duplicated as “\(copy.displayName)”")"#,
              Self.screen, #"tell(copy.visits.duplicated(copied.displayName));"#),
             (Self.editor, #"plan.replaceInquiryTopic(with: pending.question)"#,
-             Self.screen, #"onReplace={() => editVisit(editor, plan.id, { inquiryText: dialog.question })}"#),
+             Self.screen, #"() => editVisit(editor, plan.id, { inquiryText: dialog.question }))}"#),
             (Self.editor, #"let name = ArchiveVisitPlanWrites.name(fromDraft: nameDraft) if name == nil { nameDraft = plan.name }"#,
              Self.screen, #"needless: (draft) => draft.trim() === '',"#),
             // The tiers' sheet: each tier's members, the stored targets it holds.
