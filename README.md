@@ -21,7 +21,7 @@ Phase 6, teams, began on 19 December, with the product's new name.
 
 **The image** is `ghcr.io/joshbotts/frus-explorer-for-teams:edge`, for amd64 and arm64. It holds every semantic vector and the search model. Its first release under this name comes at phase 6's end. The two before were published under the image's earlier name, `ghcr.io/joshbotts/frus-explorer-light`: `1.0-1861.1` on 22 November, for FRUS Explorer 1.0, and `1.1-1865.1` on 16 December, from the build that ended phase 5.
 
-**The server compiles the Mac app's own Swift code** from a pinned submodule: the app's tag `1.1.1-release`, `4313ab3a`, since 26 December, FRUS Explorer 1.1.1 (1867) at index version 81, which was waiting for the App Store's approval that day. So `edge` serves the exports of 1.1.1 (1867). The release `:1.1-1865` serves those of FRUS Explorer 1.1 (1865), on the App Store since 13 December, and the release `:1.0-1861` those of 1.0 (1861), the App Store's build before it.
+**The server compiles the Mac app's own Swift code** from a pinned submodule: `c43039b7` since 26 December, two commits past the app's tag `1.1.1-release`, FRUS Explorer 1.1.1 (1867) at index version 81, which was waiting for the App Store's approval that day. So `edge` serves the exports of 1.1.1 (1867). The release `:1.1-1865` serves those of FRUS Explorer 1.1 (1865), on the App Store since 13 December, and the release `:1.0-1861` those of 1.0 (1861), the App Store's build before it.
 
 **Where to read more:**
 - [`docs/INSTALL.md`](docs/INSTALL.md), the install guide;
