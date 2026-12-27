@@ -353,11 +353,13 @@ function DeleteSavedSearch({ search, onClose }: { search: SavedSearch; onClose: 
   // The smart collections linked to it, by the names their rows print. The question reads them again unless they were just
   // read, since one can have been linked meanwhile: undefined until then.
   const collections = useQuery(collectionsQuery);
+  // Refused, or not asked for since the browser is offline: a list from before isn't gone by.
+  const unread = collections.isPaused || (collections.isError && !collections.isFetching);
   const supplies =
-    collections.isFetching || collections.isError
+    unread || collections.isFetching
       ? undefined
       : collections.data?.items.filter((collection) => collection.savedSearchId === search.id).map((collection) => collection.listName);
-  const read = supplies ? suppliedLine(supplies) : collections.isError && !collections.isFetching ? words.deleteUnread : undefined;
+  const read = supplies ? suppliedLine(supplies) : unread ? words.deleteUnread : undefined;
   // What it has said of them stands, though they are read again behind it.
   const [supplied, setSupplied] = useState(read);
   if (supplied === undefined && read !== undefined) setSupplied(read);

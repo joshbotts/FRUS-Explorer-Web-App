@@ -1,3 +1,4 @@
+import { onlineManager } from '@tanstack/react-query';
 import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -386,6 +387,31 @@ describe('saved searches in Search', () => {
     await waitFor(() => expect(message()).toBe(stays));
     expect(heldOff(remove())).toBe(false);
     await waitFor(() => expect(heard.at(-1)).toBe('This search supplies no smart collections.'));
+  });
+
+  it('doesn’t go by the collections from before where they can’t be asked for, as with no network (S42a)', async () => {
+    const none = { total: 0, items: [] };
+    server({ '/api/v1/me/saved-searches': { total: 1, items: [saved({ id: 'S1', name: 'Treaties' })] }, '/api/v1/me/collections': none });
+    const { client } = renderAt('/search?keywords=x');
+    await userEvent.click(await screen.findByRole('button', { name: 'Saved searches' }));
+    const sheet = within(await screen.findByRole('dialog', { name: 'Saved Searches' }));
+    const remove = await sheet.findByRole('button', { name: 'Delete Treaties' });
+    await waitFor(() => expect(client.getQueryData(['collections'])).toEqual(none));
+    try {
+      act(() => {
+        onlineManager.setOnline(false);
+        client.setQueryData(['collections'], none, { updatedAt: Date.now() - 60_000 });
+      });
+      await userEvent.click(remove);
+      const question = await screen.findByRole('alertdialog', { name: 'Delete “Treaties”?' });
+      expect(document.getElementById(question.getAttribute('aria-describedby')!)?.textContent).toBe(
+        'The saved search is deleted. The documents it finds are not. The app couldn’t check which smart collections this search supplies. ' +
+          'Any it supplies will have no documents without it.',
+      );
+      expect(heldOff(within(question).getByRole('button', { name: 'Delete' }))).toBe(false);
+    } finally {
+      act(() => onlineManager.setOnline(true));
+    }
   });
 
   it('takes a saved search that is already gone, deleted by a teammate or in another window, as deleted (S42a)', async () => {

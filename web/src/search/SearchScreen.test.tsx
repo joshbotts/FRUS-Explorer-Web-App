@@ -1,9 +1,10 @@
+import { focusManager } from '@tanstack/react-query';
 import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { SearchItem, SearchResultList } from '../api/types';
 import { heldOff } from '../test/access';
-import { gate } from '../test/held';
+import { framesPass, gate } from '../test/held';
 import { coverage, ProblemAnswer, ready, renderAt, sortChoices, stubServer } from '../test/renderRoute';
 
 afterEach(() => {
@@ -310,6 +311,19 @@ describe('the researcher’s own writing in a search', () => {
     expect(await screen.findByRole('button', { name: 'Tags 2 tags, clear this filter' })).toBeTruthy();
   });
 
+  /** The reader goes to another window and comes back, and what the page asks for again is answered. */
+  async function comingBack() {
+    try {
+      act(() => {
+        focusManager.setFocused(false);
+        focusManager.setFocused(true);
+      });
+      await framesPass();
+    } finally {
+      focusManager.setFocused(undefined);
+    }
+  }
+
   /** A search refused for a tag that is none of the user's, by either engine, as the server refuses it; `theirs` are. */
   const refusing = (path: string, theirs: { id: string }[], found: SearchResultList) => ({
     [path]: (url: URL) => {
@@ -390,12 +404,45 @@ describe('the researcher’s own writing in a search', () => {
     expect(urls(fetch).filter((url) => url === '/api/v1/me/tags')).toHaveLength(2);
   });
 
+  it('keeps the refusal and its button as they were when the reader comes back to the window, and asks again as Search is pressed (S42a)', async () => {
+    const theirs = [berlin];
+    const fetch = server({
+      '/api/v1/me/tags': () => ({ total: theirs.length, items: [...theirs] }),
+      ...refusing('/api/v1/search', theirs, list([item({ displayTitle: 'Telegram' })])),
+    });
+    renderAt(`/search?keywords=treaties&userTagIds=${cuba.id}`);
+    const without = await screen.findByRole('button', { name: 'Search Without It' });
+    without.focus();
+    const asked = () => urls(fetch).filter((url) => url.startsWith('/api/v1/search?')).length;
+    const before = asked();
+    await comingBack();
+    expect(asked()).toBe(before);
+    expect(document.activeElement).toBe(without);
+    // The tag is theirs again, as an import from another window can bring it back.
+    theirs.push(cuba);
+    await userEvent.type(screen.getByRole('searchbox', { name: 'Search the documents' }), '{Enter}');
+    expect(await screen.findByRole('link', { name: 'Telegram' })).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
   it('sends the reader to the Tags filter where which tag is gone can’t be known', async () => {
     const answers = refusing('/api/v1/search', [], list([]));
-    for (const unknowable of [{ '/api/v1/me/tags': new ProblemAnswer(503, 'NOT_READY', 'Try again.') }, { '/api/v1/me': { ...me, userData: false } }]) {
+    const again = gate();
+    let reads = 0;
+    const unreadable = async () => {
+      reads += 1;
+      if (reads > 1) await again.opened;
+      return new ProblemAnswer(503, 'NOT_READY', 'Try again.');
+    };
+    for (const unknowable of [{ '/api/v1/me/tags': unreadable }, { '/api/v1/me': { ...me, userData: false } }]) {
       server({ ...answers, ...unknowable });
       renderAt(`/search?keywords=treaties&userTagIds=${cuba.id}`);
-      expect(await screen.findByText('Clear the Tags filter to search without it.')).toBeTruthy();
+      // It comes once the refusal has been read out, and is read out too, once.
+      const way = await screen.findByText('Clear the Tags filter to search without it.');
+      expect(way.getAttribute('role')).toBe('alert');
+      await comingBack();
+      expect(way.isConnected).toBe(true);
+      expect(reads).toBe(2);
       expect(screen.queryByRole('button', { name: 'Search Without It' })).toBeNull();
       expect(screen.getByRole('button', { name: 'Tags 1 tag, clear this filter' })).toBeTruthy();
       cleanup();

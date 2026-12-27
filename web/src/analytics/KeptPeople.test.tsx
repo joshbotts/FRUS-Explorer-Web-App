@@ -205,7 +205,7 @@ describe('the add field and the focus search', () => {
     expect((within(await screen.findByRole('list', { name: 'Matching people' })).getByRole('button') as HTMLButtonElement).disabled).toBe(true);
   });
 
-  it('list the first six, and say that no one has the name, that no one is gathered yet, or why it can’t be looked up', async () => {
+  it('list the first six, as they say, and say that no one has the name, that no one is gathered yet, or why it can’t be looked up', async () => {
     const many = now.map((name) => ({ rollupId: number(name), name, mentions: 2 }));
     server({
       '/api/v1/analytics/people/search': (url: URL) => {
@@ -220,7 +220,7 @@ describe('the add field and the focus search', () => {
     const type = (name: string) => fireEvent.change(field, { target: { value: name } });
     type('a');
     expect(within(await screen.findByRole('list', { name: 'Matching people' })).getAllByRole('button')).toHaveLength(6);
-    await waitFor(() => expect(said()).toBe('6 matching people'));
+    await waitFor(() => expect(said()).toBe('The first 6 matching people'));
     type('zz');
     expect(await screen.findByText('No name in the lists of persons in this server’s volumes matches “zz.”')).toBeTruthy();
     await waitFor(() => expect(said()).toBe('No name in the lists of persons in this server’s volumes matches “zz.”'));

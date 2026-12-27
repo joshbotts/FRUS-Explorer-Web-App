@@ -74,6 +74,12 @@ import { Snippet } from './Snippet';
 
 const route = getRouteApi('/search');
 
+/**
+ * Whether a search is asked for again as the reader comes back to the window: not one refused for a tag that is gone, since
+ * the refusal, with the button the reader may be on, would go and come back under them (S42a). Search asks for it again.
+ */
+const unlessRefusedForTag = (query: { state: { error: unknown } }) => !refusedForTag(query.state.error);
+
 export function SearchScreen() {
   const state = route.useSearch();
   const navigate = route.useNavigate();
@@ -121,10 +127,14 @@ export function SearchScreen() {
   const keywordResults = useQuery({
     ...keywordQuery,
     enabled: keywordQuery.enabled && modeSettled && !rowsByMeaning && !listByMeaning && !layered,
+    refetchOnWindowFocus: unlessRefusedForTag,
   });
-  const meaningResults = useQuery(meaningQuery(rowsState, reviewed, asksMeaning));
-  const layerResults = useQuery(layerQuery(state, heldKey, heldField, reviewed, layered && (engine === 'keywords' || offersMeaning)));
-  const heldSummary = useQuery(heldQuery(heldKey, heldField));
+  const meaningResults = useQuery({ ...meaningQuery(rowsState, reviewed, asksMeaning), refetchOnWindowFocus: unlessRefusedForTag });
+  const layerResults = useQuery({
+    ...layerQuery(state, heldKey, heldField, reviewed, layered && (engine === 'keywords' || offersMeaning)),
+    refetchOnWindowFocus: unlessRefusedForTag,
+  });
+  const heldSummary = useQuery({ ...heldQuery(heldKey, heldField), refetchOnWindowFocus: unlessRefusedForTag });
   const results: UseQueryResult<SearchResultList, unknown> = layered ? layerResults : rowsByMeaning ? meaningResults : keywordResults;
   const layer = layered ? (results.data as LayeredSearchResult | undefined)?.layer : undefined;
   // The held list as the server says it last: a layer's own account of it, or its row's.
@@ -184,8 +194,14 @@ export function SearchScreen() {
     if (keepsUserData && shownRun !== undefined) record();
   }, [keepsUserData, shownRun]);
 
+  /** Asks again for a held list that was refused, or couldn't be read, as the reader searches inside it or changes a filter. */
+  function askForTheListAgain() {
+    if (heldSummary.isError) void queryClient.refetchQueries({ queryKey: heldQuery(heldKey, heldField).queryKey, exact: true });
+  }
+
   /** A new search, or a changed filter, starts at the first page. */
   function update(changes: Partial<SearchState>) {
+    askForTheListAgain();
     void navigate({ search: (previous: SearchState) => ({ ...previous, ...changes, offset: undefined }) });
   }
 
@@ -204,6 +220,7 @@ export function SearchScreen() {
     // refusal or a server fault, or once an index is ready. So does the account of a search that
     // found nothing.
     if (keywords === state.keywords && state.offset === undefined && layered) {
+      askForTheListAgain();
       void queryClient.refetchQueries({ queryKey: layerQuery(state, heldKey, heldField, reviewed, true).queryKey, exact: true });
     } else if (keywords === state.keywords && state.offset === undefined && byMeaning) {
       void queryClient.refetchQueries({ queryKey: meaningQuery(state, reviewed, true).queryKey, exact: true });
@@ -376,8 +393,10 @@ export function SearchScreen() {
   const heldError = heldSummary.error instanceof ApiError ? heldSummary.error : undefined;
   const layerError = layerResults.error instanceof ApiError ? layerResults.error : undefined;
   // One refused for a tag that is gone is kept, with what was asked inside it: the refusal shows in place of the results, and
-  // its button holds the list again without the tag (S42a). A server that keeps no tags has no button to give, and lets go.
-  const listRefusal = held && refusedForTag(heldError) && (me.isPending || keepsUserData) ? heldError : undefined;
+  // its button holds the list again without the tag (S42a). Where the space keeps no tags, or they can't be read to say which
+  // is gone, there is no button to give, and the list is let go of, so that its tag can be taken off in the filters.
+  const nameless = tags.isError && unknownTags(tagIdsAsked, userTags).length === 0;
+  const listRefusal = held && refusedForTag(heldError) && (me.isPending || (keepsUserData && !nameless)) ? heldError : undefined;
   const refusal =
     held && heldError && !listRefusal && heldError.status >= 400 && heldError.status < 500
       ? heldError

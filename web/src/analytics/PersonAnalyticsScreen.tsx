@@ -575,7 +575,8 @@ function PeopleMatching({ name, isChosen, onPick }: { name: string; isChosen: (p
   const shown = found?.people.slice(0, shownMatches) ?? [];
   // That no one has the name is not that this server has yet to gather the people in its volumes: Search's field says each.
   const none = found?.gathering ? copy.search.person.gathering : found && insideQuotes(copy.search.person.none(found.typed));
-  useAnswerSaid(name, !found || matches.isPlaceholderData ? undefined : shown.length > 0 ? words.matchCount(shown.length) : none, { fromTheFirst: true });
+  const listed = shown.length < (found?.people.length ?? 0) ? words.matchesCut(shown.length) : words.matchCount(shown.length);
+  useAnswerSaid(name, !found || matches.isPlaceholderData ? undefined : shown.length > 0 ? listed : none, { fromTheFirst: true });
   if (matches.isError) {
     return (
       <p className="error" role="alert">

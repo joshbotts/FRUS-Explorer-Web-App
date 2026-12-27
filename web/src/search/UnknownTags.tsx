@@ -33,8 +33,11 @@ export function UnknownTagsRefusal({
   }, [outdated, client]);
   const me = useQuery(meQuery);
   const read = useQuery({ ...tagsQuery, enabled: me.data?.userData === true });
-  // Which of them are gone is not known while the list is read, nor ever on a server that keeps none.
+  // Which of them are gone is not known while the list is read, nor ever on a server that keeps none. The way on, once given,
+  // stands while the list is read again, as it is when the reader comes back to the window.
   const unread = me.isPending || read.isFetching || (outdated && !reread);
+  const [settled, setSettled] = useState(!unread);
+  if (!settled && !unread) setSettled(true);
   return (
     <div className="zero-result">
       <h3>{copy.zeroResult.title}</h3>
@@ -44,7 +47,12 @@ export function UnknownTagsRefusal({
           {copy.search.searchWithout(count)}
         </button>
       ) : (
-        !unread && <p className="caption">{copy.search.clearUnknownTags(1)}</p>
+        // An alert too, since it comes after the one above has been read out.
+        settled && (
+          <p className="caption" role="alert">
+            {copy.search.clearUnknownTags(1)}
+          </p>
+        )
       )}
     </div>
   );

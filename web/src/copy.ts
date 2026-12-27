@@ -3706,6 +3706,8 @@ export const copy = {
     table: 'Chart data',
     matches: 'Matching people',
     matchCount: (count: number) => (count === 1 ? '1 matching person' : `${count} matching people`),
+    /** Said where more have the name than the list shows, which the app's cuts without a word. */
+    matchesCut: (count: number) => `The first ${count} matching people`,
   },
   /**
    * Cross-Reference Analytics (S24g), in the app's words: its title, References made's bars, the axes, the matrix's
