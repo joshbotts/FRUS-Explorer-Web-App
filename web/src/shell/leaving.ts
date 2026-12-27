@@ -8,11 +8,11 @@
 // have signed out meanwhile, or someone else signed in: a page the browser kept whole shows nothing until it has asked who is
 // reading, and one left open, for another window or another tab, reads nothing again until then. A page is its reader's
 // (api/reader.ts): for anyone else it is loaded anew, with nothing of theirs, as it is once they have signed out.
-import { focusManager, type QueryClient } from '@tanstack/react-query';
+import { focusManager, type Query, type QueryClient } from '@tanstack/react-query';
 import { useEffect, useEffectEvent } from 'react';
 import { disownTheLast } from '../api/addresses';
 import { forgetTheTab, isSignedOut, noteSignedOut, sessionQuery, signedOutHere, signings } from '../api/auth';
-import { requestAsWhoever } from '../api/base';
+import { pageSpace, request, requestAsWhoever } from '../api/base';
 import { begunSoFar, everythingAnswered, noteGoing, nothingUnderWay, onRefused, onTaken, refusals } from '../api/changes';
 import { ApiError } from '../api/client';
 import { hearTheTabs, signingsInTheBrowser } from '../api/otherTabs';
@@ -34,6 +34,7 @@ import {
   someoneElseReads,
   stayNow,
 } from '../api/reader';
+import { type SpacesAnswer, spacesPath, spacesQuery, teamsIn } from '../api/spaces';
 import type { AuthSession, Me } from '../api/types';
 import { meQuery } from '../api/userData';
 import { dropMemories, keepMemories } from './tabMemory';
@@ -44,8 +45,8 @@ const fields = new Set<{ send: () => void; refused: () => boolean }>();
 /**
  * For a field that saves what is typed in it, a moment after the typing stops or as the field is left: `send`, which sends what
  * waits, if anything does, is called as the field leaves the page, its row deleted or its screen left, and as the page itself is
- * left; and `refused` says, from when the field is told, whether it holds words the server refused, which the way to another
- * space stays for.
+ * left; and `refused` says, from when the field is told, whether it holds words that no change on its way takes, since the server
+ * refused them or they are still to be sent, which the way to another space stays for.
  */
 export function useSentOnLeaving(send: () => void, refused: () => boolean): void {
   const sendNow = useEffectEvent(send);
@@ -69,7 +70,7 @@ export function dialogOpen(): boolean {
   return document.querySelector('dialog[open]') !== null;
 }
 
-/** Whether the page itself holds what the reader has yet to finish: words in a field that the server refused, or a dialog. */
+/** Whether the page itself holds what the reader has yet to finish: words in a field that no change on its way takes, or a dialog. */
 export function unfinishedHere(): boolean {
   return dialogOpen() || [...fields].some((field) => field.refused());
 }
@@ -106,11 +107,11 @@ type Untold = 'yet' | 'never';
  * its own, the way to one or a refusal. Where the server has accounts of its own it says so itself, and whatever else answers, as a
  * page that says it is being worked on, says nothing of it.
  */
-async function answerOf<T extends object>(path: string): Promise<T | null | Untold> {
+async function answerOf<T extends object>(path: string, asks = requestAsWhoever): Promise<T | null | Untold> {
   const another = hasAccounts() ? 'yet' : null;
   try {
     const signal = AbortSignal.timeout(patience.answer);
-    const answer = await requestAsWhoever(path, { headers: { Accept: 'application/json' }, redirect: 'manual', signal });
+    const answer = await asks(path, { headers: { Accept: 'application/json' }, redirect: 'manual', signal });
     if (answer.ok) return answer.headers.get('Content-Type')?.includes('json') ? ((await answer.json()) as T) : another;
     const refusal = await ApiError.from(answer);
     if (isSignedOut(refusal)) return null;
@@ -132,6 +133,21 @@ async function whoReads(): Promise<Reading> {
   if (session.auth === 'local' && !session.signedIn) return null;
   const me = await answerOf<Me>('/api/v1/me');
   return me === null || typeof me === 'string' ? me : { session, me };
+}
+
+/**
+ * Has a team's page know, before any of it is drawn, whether its reader is still in the team, and in what role (S39c). A server
+ * that can't say leaves that to the page's own queries; and an answer from before the page has `goneAgain` may be older than what
+ * it has by now.
+ */
+async function askWhichTeams(client: QueryClient, goneAgain: () => boolean): Promise<void> {
+  if (pageSpace === null) return;
+  // In the page's reader's name, whose teams it is about, whoever may have signed in by now.
+  const answer = await answerOf<SpacesAnswer>(spacesPath, request);
+  if (goneAgain() || answer === null || typeof answer === 'string') return;
+  client.setQueryData(spacesQuery.queryKey, teamsIn(answer));
+  // By the end of which they are the team's no longer, or are as they were.
+  await screensTold();
 }
 
 /** Draws the page and any dialog on it, or nothing of them, with the focus, the scroll and what is written on it kept. */
@@ -157,15 +173,45 @@ let timesGone = 0;
 /** Whether the page is being loaded anew, until it has gone: nothing it is told by then draws it again, or is read on it. */
 let givesWay = false;
 
+/** Whether a query's answer is what the reader's teams have, shown in their own space beside what is theirs. */
+const ofTeams = ({ meta }: Query) => meta?.ofTeams === true;
+
+/** Until the screens are told of what the queries have come to, which is in a task of its own, queued as they came to it. */
+const screensTold = () => new Promise<void>((next) => setTimeout(next));
+
+/**
+ * Reads again what the page shows of its reader's teams, which it waits for before any of it is drawn, since they may be in one
+ * no longer (S40a). Someone in no team has nothing to wait for. Only the last asking may call for it: one from before the page
+ * went again would have this one's reading begun anew, and this one done waiting before it came.
+ */
+async function readOfTeams(client: QueryClient): Promise<void> {
+  // A first reading still on its way as the page was left would answer for this one, with what they were in then.
+  void client.cancelQueries({ predicate: ofTeams });
+  await client.refetchQueries({ type: 'active', predicate: ofTeams });
+  await screensTold();
+}
+
+/**
+ * Takes that from the page instead, where it is to be drawn before that has been read again: to be asked for `anew` at once, its
+ * reader being there, or with the rest, once they are known to be.
+ */
+async function dropOfTeams(client: QueryClient, anew: boolean): Promise<void> {
+  if (anew) void client.resetQueries({ predicate: ofTeams });
+  else for (const query of client.getQueryCache().findAll({ predicate: ofTeams })) query.reset();
+  await screensTold();
+}
+
 /**
  * A page the browser kept whole as it was left, and brings back by Back or Forward, holds what it did then, and someone may
- * have signed out since in another space's, or someone else signed in. So it was left undrawn, and is drawn once the same
- * person is known to be reading, everything on it then read again but what never goes out of date, as a pass over the index
- * that the reader asked for; for anyone else, or no one, it is loaded anew, since nothing on it is theirs, nor is what the tab
- * keeps, which a sign-out in another tab leaves there. A server that can't say leaves it as it was, and so does one that hasn't
- * said in some seconds, and the page goes on asking until it does, or says that it won't. But where someone has `signedSince` it was
- * left, in or out, on a page of the browser's, or the tab has been another's since, it is shown to no one unless the server says that
- * its reader is there: else it is loaded anew at once, and with no network that is the browser's own page, which says there is none.
+ * have signed out since in another space's, or someone else signed in. So it was left undrawn. Once the same person is known to
+ * be reading, everything on it is read again but what never goes out of date, as a pass over the index that the reader asked
+ * for, and it is drawn once what it shows of their teams' is there (`readOfTeams`), and a team's page once it is known whether
+ * they are in the team (`askWhichTeams`); for anyone else, or no one, it is loaded anew, since nothing on it is theirs, nor is
+ * what the tab keeps, which a sign-out in another tab leaves there. A server that can't say leaves it as it was, but without what
+ * it showed of their teams' (`dropOfTeams`), and so does one that hasn't said, or hasn't given that, in some seconds; and the page
+ * goes on asking who is reading until it is told, or told that it won't be. But where someone has `signedSince` it was left, in or
+ * out, on a page of the browser's, or the tab has been another's since, it is shown to no one unless the server says that its reader
+ * is there: else it is loaded anew at once, and with no network that is the browser's own page, which says there is none.
  */
 async function broughtBack(client: QueryClient, signedSince: boolean): Promise<void> {
   const [time, signed, stay] = [timesGone, signings(), stayNow()];
@@ -179,53 +225,58 @@ async function broughtBack(client: QueryClient, signedSince: boolean): Promise<v
   window.addEventListener('pagehide', release, { once: true });
   // Taken away again before it was told, it asks again as it comes back; and one that gives way to the next asks no more.
   const goneAgain = () => givesWay || time !== timesGone;
+  // Whether the page is its reader's to see, though the server may yet say otherwise; and whether what their teams have is being read.
+  let [theirs, reading] = [!signedSince && !anothers, false];
   const draws = () => {
     drawn(true);
     release();
   };
-  const untold = () => {
-    if (!signedSince && !anothers) draws();
-    // What the tab keeps says whose it is, which the next page goes by.
-    else loadAnew({ back: true, keeping: true });
+  const untold = async () => {
+    if (goneAgain() || !undrawn()) return;
+    if (theirs) {
+      await dropOfTeams(client, reading);
+      if (!goneAgain()) draws();
+      // What the tab keeps says whose it is, which the next page goes by.
+    } else loadAnew({ back: true, keeping: true });
   };
-  const late = setTimeout(() => {
-    if (!goneAgain()) untold();
-  }, patience.back);
+  setTimeout(() => void untold(), patience.back);
   let now = await whoReads();
   while (now === 'yet' && !goneAgain()) {
-    untold();
+    await untold();
     await new Promise((next) => setTimeout(next, patience.back));
     if (!goneAgain()) now = await whoReads();
   }
-  clearTimeout(late);
-  if (goneAgain()) return;
-  if (typeof now === 'string') {
-    untold();
-    return;
-  }
-  // Someone who has signed in or out on it meanwhile has it hold nothing of its last reader's, whatever is said of them later.
-  if (signed !== signings()) {
-    draws();
-    return;
-  }
+  if (typeof now === 'string') await untold();
+  if (goneAgain() || typeof now === 'string') return;
   const who = now?.me.userId ?? null;
-  if (who !== before || (who === null && anothers)) {
-    loadAnew({ back: true, keeping: who !== null && who === lastInTheTab() });
-    return;
+  // Someone who has signed in or out on it meanwhile has it hold nothing of its last reader's, whatever is said of them later.
+  if (signed === signings()) {
+    if (who !== before || (who === null && anothers)) {
+      loadAnew({ back: true, keeping: who !== null && who === lastInTheTab() });
+      return;
+    }
+    if (who !== null && anothers) {
+      // The tab is its reader's again, with nothing of theirs who have had it since.
+      forgetTheTab();
+      noteReader(who);
+    }
+    if (now !== null) {
+      theirs = true;
+      client.setQueryData(sessionQuery.queryKey, now.session);
+      client.setQueryData(meQuery.queryKey, now.me);
+      // Left again meanwhile, it asks once more as it is come back to, and reads then.
+      if (stay !== stayNow()) await untold();
+      else {
+        noteWhoIsThere(now.me.userId);
+        reading = owed.everything;
+        const ofTheirTeams = reading ? Promise.all([askWhichTeams(client, goneAgain), readOfTeams(client)]) : undefined;
+        // The rest at once too, though it isn't waited for.
+        readWhatIsOwed(client, (query) => !ofTeams(query));
+        await ofTheirTeams;
+      }
+    }
   }
-  if (who !== null && anothers) {
-    // The tab is its reader's again, with nothing of theirs who have had it since.
-    forgetTheTab();
-    noteReader(who);
-  }
-  draws();
-  if (now === null) return;
-  client.setQueryData(sessionQuery.queryKey, now.session);
-  client.setQueryData(meQuery.queryKey, now.me);
-  // Left again meanwhile, it asks once more as it is come back to, and reads then.
-  if (stay !== stayNow()) return;
-  noteWhoIsThere(now.me.userId);
-  readWhatIsOwed(client);
+  if (!goneAgain()) draws();
 }
 
 /**
@@ -234,9 +285,9 @@ async function broughtBack(client: QueryClient, signedSince: boolean): Promise<v
  */
 const owed = { stale: false, everything: false };
 
-function readWhatIsOwed(client: QueryClient): void {
+function readWhatIsOwed(client: QueryClient, these: (query: Query) => boolean = () => true): void {
   // But not what never goes out of date, as a pass over the index that the reader asked for.
-  if (owed.everything) void client.invalidateQueries({ predicate: ({ options }) => (options as { staleTime?: unknown }).staleTime !== Infinity });
+  if (owed.everything) void client.invalidateQueries({ predicate: (query) => (query.options as { staleTime?: unknown }).staleTime !== Infinity && these(query) });
   // And has go on what was to be asked again while the tab was hidden.
   if (owed.stale) readStale();
   Object.assign(owed, { stale: false, everything: false });
@@ -374,8 +425,9 @@ export function watchTheReader(client: QueryClient): () => void {
         client.setQueryData(sessionQuery.queryKey, now.session);
       }
       if (unheard && now !== null) timer = setTimeout(() => void ask(), patience.again);
-      // Whoever is signed in as it is told may not be a moment later, once it is left, and it reads nothing for them.
-      if (stayNow() !== null) readWhatIsOwed(client);
+      // Whoever is signed in as it is told may not be a moment later, once it is left, and it reads nothing for them. A page that is
+      // yet to be drawn waits for some of that first (`broughtBack`).
+      if (stayNow() !== null && !undrawn()) readWhatIsOwed(client);
     }
   };
   /**

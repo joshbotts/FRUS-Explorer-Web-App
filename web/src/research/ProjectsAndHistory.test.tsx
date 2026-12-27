@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { forgetTheTab } from '../api/auth';
 import { nothingUnderWay } from '../api/changes';
 import type { HistoryPage, ProjectHome } from '../api/research';
+import type { EditorClient } from '../api/roles';
 import type { ProjectList } from '../api/types';
 import { createNote, createTag } from '../api/userData';
 import { recordSearchRun, resetSearchHistory } from '../search/searchHistory';
@@ -528,7 +529,7 @@ describe('Project Home’s freshness', () => {
       'POST /api/v1/me/tags': { id: 'T9', name: 'Grain' },
       'POST /api/v1/me/volumes/frus1961-63v06/documents/d1/notes': { id: 'N9', volumeId: 'frus1961-63v06', documentId: 'd1' },
     });
-    const client = new QueryClient();
+    const client = new QueryClient() as EditorClient;
     client.setQueryData(['projectHome', grain], home);
     await createTag(client, 'Grain');
     expect(client.getQueryState(['projectHome', grain])?.isInvalidated).toBe(true);

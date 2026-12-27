@@ -57,6 +57,8 @@ describe('Settings ▸ Data', () => {
       screen.getByText('One Markdown file per research note, with a citation and link back to the source document. Compatible with Obsidian and similar note-taking tools.'),
     ).toBeTruthy();
     expect(document.title).toBe('Data – FRUS Explorer for Teams');
+    // One's own research is erased by no control here: a team's is, for its managers (S39c).
+    expect(screen.queryByRole('button', { name: /^Erase/ })).toBeNull();
   });
 
   describe('the files the browser asks for itself', () => {

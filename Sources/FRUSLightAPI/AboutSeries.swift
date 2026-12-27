@@ -613,12 +613,12 @@ enum SeriesScopeBar {
 enum SeriesAnalyticsCopy {
     /// What the foot of the pages on production and on regions says of a scope.
     static func scopeLine(_ name: String) -> String {
-        insideQuotes(String(format: appWords("series.caveats.scope %@", "These charts count only the volumes in your scope, “%@”. To see the rest, choose Whole series above."), name))
+        SemanticMapPlateScope.insideQuotes(String(format: appWords("series.caveats.scope %@", "These charts count only the volumes in your scope, “%@”. To see the rest, choose Whole series above."), name))
     }
 
     /// The same on the page about administrations, which has a line fewer in a scope.
     static func administrationsScopeLine(_ name: String) -> String {
-        insideQuotes(String(format: appWords("series.admin.caveats.scope %@", "These charts count only the volumes in your scope, “%@”. An administration’s coverage span isn’t shown, because the app has it only for the whole series. To see the rest, choose Whole series above."), name))
+        SemanticMapPlateScope.insideQuotes(String(format: appWords("series.admin.caveats.scope %@", "These charts count only the volumes in your scope, “%@”. An administration’s coverage span isn’t shown, because the app has it only for the whole series. To see the rest, choose Whole series above."), name))
     }
 
     /// What stands in place of a president's volumes where the scope has no document of that term dated to one day.

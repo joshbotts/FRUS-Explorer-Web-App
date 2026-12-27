@@ -411,7 +411,9 @@ struct UserDataServices: Sendable {
 /// Since PLAN's S38c, before step 4, a group whose routes keep a space's records finds the space, `space`: under
 /// /api/v1/me the person's own, and under /api/v1/spaces/{spaceId} a team they are a member of, someone outside it
 /// answered as for a team that doesn't exist; and the role the census gives the route the router matched, which a
-/// member must hold, a route the census doesn't name answering nothing (`SpaceCensus`).
+/// member must hold, a route the census doesn't name answering nothing (`SpaceCensus`). A change with a body has both read
+/// again once all of the body is there (PLAN's S39c), since its sender may take as long over it as they like, and an
+/// import's is long: someone taken out of the team meanwhile changes nothing of it with a request they had open.
 struct UserDataGuard: RouterMiddleware {
     typealias Context = APIRequestContext
     let services: UserDataServices
@@ -453,6 +455,13 @@ struct UserDataGuard: RouterMiddleware {
         }
         if let access, let route { try route.check(access) }
         guard let access, !access.isOwn else { return try await next(request, context) }
+        var request = request
+        if let route, Self.hasBody(request) {
+            try await JSONBody.collect(&request, limit: bodyLimit)
+            let now = try await SpaceGuard.team(access.space.id, for: user, store: services.store)
+            try route.check(now)
+            context.access = now
+        }
         do {
             return try await next(request, context)
         } catch {
@@ -482,15 +491,21 @@ struct UserDataGuard: RouterMiddleware {
     /// Step 4's body: one it has is declared JSON, or one of the group's `mediaTypes`, of `limit` bytes at
     /// most by its length.
     static func checkBody(_ request: Request, limit: Int, mediaTypes: Set<String> = UserDataGuard.json) throws {
-        let length = request.headers[.contentLength].flatMap { Int($0) }
-        if (length ?? 0) > 0 || request.headers[.transferEncoding] != nil {
+        if hasBody(request) {
             guard JSONBody.isType(request.headers[.contentType], among: mediaTypes) else {
                 throw APIProblem(.unsupportedMediaType, code: "UNSUPPORTED_MEDIA_TYPE",
                                  detail: mediaTypes == UserDataGuard.json ? "A change's body must be JSON, sent as application/json."
                                      : "The body must be sent as \(mediaTypes.sorted().joined(separator: " or ")).")
             }
-            if let length, length > limit { throw JSONBody.tooLarge(limit) }
+            if let length = length(request), length > limit { throw JSONBody.tooLarge(limit) }
         }
+    }
+
+    private static func length(_ request: Request) -> Int? { request.headers[.contentLength].flatMap { Int($0) } }
+
+    /// Whether `request` has a body, by the headers that must say so.
+    static func hasBody(_ request: Request) -> Bool {
+        (length(request) ?? 0) > 0 || request.headers[.transferEncoding] != nil
     }
 }
 
@@ -511,21 +526,26 @@ enum JSONBody {
         return APIProblem(.contentTooLarge, code: "CONTENT_TOO_LARGE", detail: "A change's body here may be at most \(size).")
     }
 
-    /// The body as `T`: a JSON object holding only `fields`, as a query string may hold only the
-    /// parameters a route takes, of `limit` bytes at most, the route's group's. Any other is refused,
-    /// as is a body that is not such an object.
-    static func decode<T: Decodable>(_ type: T.Type, from request: Request, fields: Set<String>,
-                                     limit: Int = UserDataServices.bodyLimit) async throws -> T {
-        let buffer: ByteBuffer
+    /// The whole of `request`'s body, of `limit` bytes at most, which it then holds for whoever reads it next.
+    @discardableResult
+    static func collect(_ request: inout Request, limit: Int) async throws -> ByteBuffer {
         do {
-            buffer = try await request.body.collect(upTo: limit)
+            return try await request.collectBody(upTo: limit)
         } catch is NIOTooManyBytesError {
             // A body sent in chunks, whose length no header gave.
             throw tooLarge(limit)
         } catch let error as HTTPError where error.status == .contentTooLarge {
             throw tooLarge(limit)
         }
-        let data = Data(buffer: buffer)
+    }
+
+    /// The body as `T`: a JSON object holding only `fields`, as a query string may hold only the
+    /// parameters a route takes, of `limit` bytes at most, the route's group's. Any other is refused,
+    /// as is a body that is not such an object.
+    static func decode<T: Decodable>(_ type: T.Type, from request: Request, fields: Set<String>,
+                                     limit: Int = UserDataServices.bodyLimit) async throws -> T {
+        var request = request
+        let data = Data(buffer: try await collect(&request, limit: limit))
         guard let object = try? JSONDecoder().decode([String: Ignored].self, from: data) else {
             throw APIProblem(.badRequest, code: "INVALID_BODY", detail: "The body must be a JSON object.")
         }
@@ -615,6 +635,8 @@ enum UserDataRoutes {
             return EditedResponse(headers: [.cacheControl: "no-store"], response: body)
         }
         SpaceRoutes.addList(to: me, services: services)
+        // The person's teams' notes on a document, beside their own (PLAN's S40a).
+        TeamNoteRoutes.add(to: me, services: services, resources: resources)
         // A curator's corrections of the index everyone shares, a classification and the people (PLAN's S21g).
         CorrectionRoutes.add(to: me, services: services, resources: resources, reader: reader, provider: provider, indexer: reviews?.indexer)
         // The verdicts on Related Documents' semantic matches (PLAN's S26d).

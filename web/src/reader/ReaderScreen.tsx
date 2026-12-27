@@ -29,6 +29,7 @@ import { lastPanelVisible, rememberPanelVisible, useDocumentMode, useSyncedPrefe
 import { useScheme } from '../shell/AppShell';
 import { handBack } from '../shell/focus';
 import { useHeadingReady } from '../shell/headingFocus';
+import { useEditorClient } from '../shell/role';
 import { useAddressOf } from '../shell/useAddressOf';
 import { plainTitle, useDocumentTitle } from '../shell/useDocumentTitle';
 import { LinkCard } from './LinkCard';
@@ -83,7 +84,7 @@ async function recordArrival(client: QueryClient, address: string, volumeId: str
 
 export function ReaderScreen() {
   const { volumeId, documentId } = route.useParams();
-  const { rail, note } = route.useSearch();
+  const { rail, note, researchNote } = route.useSearch();
   const navigate = route.useNavigate();
   const queryClient = useQueryClient();
   const citeToggle = useRef<HTMLButtonElement>(null);
@@ -129,6 +130,7 @@ export function ReaderScreen() {
   const [composing, setComposing] = useState(false);
   // The selection the bar's Excerpt freezes, while the Add Excerpt to Collection picker is open (S18d).
   const [excerpting, setExcerpting] = useState<ExcerptCapture | null>(null);
+  const editor = useEditorClient();
   // The selection the bar's Look Up in NARA reads, while its sheet is open (PLAN's S22e).
   const [lookingUp, setLookingUp] = useState<LookUpSelection | null>(null);
   // Whether the review of what an update changed is open (PLAN's S21f).
@@ -364,7 +366,8 @@ export function ReaderScreen() {
     const toggle = rail === 'research' ? researchToggle : citeToggle;
     highlights.hideBar();
     setFocusRail(next !== undefined);
-    const search = (previous: ReaderSearch): ReaderSearch => ({ ...previous, rail: next });
+    // The research note an address names was the open rail's to go to (S40a).
+    const search = (previous: ReaderSearch): ReaderSearch => ({ ...previous, rail: next, researchNote: undefined });
     // Where the rail covers the text, its toggle takes the focus once the text is no longer set aside.
     void navigate({ search, replace: true }).then(() => {
       if (!next) handBack(() => toggle.current);
@@ -527,6 +530,7 @@ export function ReaderScreen() {
           undrawnHighlights={highlights.undrawn}
           pendingHighlightId={pendingHighlight?.documentKey === documentKey ? pendingHighlight.id : null}
           onPendingUsed={() => setPendingHighlight(null)}
+          namedNoteId={researchNote}
           autoFocus={focusRail}
           onClose={() => setRail(undefined)}
           onClassificationChanged={() => {
@@ -536,8 +540,9 @@ export function ReaderScreen() {
         />
       )}
       {/* Outside the text's part of the page, which is inert while the rail is a sheet over it. */}
-      {composing && keepsUserData && (
+      {composing && keepsUserData && editor && (
         <NoteEditor
+          editor={editor}
           volumeId={volumeId}
           documentId={documentId}
           onClose={() => {
@@ -547,8 +552,9 @@ export function ReaderScreen() {
           }}
         />
       )}
-      {excerpting && (
+      {excerpting && editor && (
         <CollectionPicker
+          editor={editor}
           document={{ volumeId, documentId }}
           excerpt={excerpting}
           onClose={() => {

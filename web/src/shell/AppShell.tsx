@@ -29,6 +29,7 @@ import { lastSaidToBeThere, noteLeft, openedAnew } from '../api/reader';
 import { meQuery } from '../api/userData';
 import { copy } from '../copy';
 import { type Appearance, useAppearance, useResolvedScheme } from '../settings/preferences';
+import { mayLeave } from './closed';
 import { caretBeforeFocus } from './focus';
 import { requestHeadingFocus } from './headingFocus';
 import { everythingSaved, loadAnew, onceFinished, watchThePageGo } from './leaving';
@@ -39,6 +40,7 @@ import { SignInScreen } from './SignInScreen';
 import { SpaceSwitcher } from './SpaceSwitcher';
 import { useStanding } from './standing';
 import { StandingScreen } from './TeamPages';
+import { watchTyping } from './unsaved';
 
 /** How long Sign Out waits for what is under way before the header says that it does, in milliseconds, as a switch of spaces does. */
 const slow = 500;
@@ -68,7 +70,7 @@ export function AppShell() {
   // The space the page stands in (S39a). At a team's address nothing is asked of the team, or drawn, until the reader is
   // known to be in it.
   const { standing, teams } = useStanding(entered);
-  const team = standing.kind === 'team' || standing.kind === 'gone' ? standing.team : null;
+  const team = standing.kind === 'team' ? standing.team : null;
   const inSpace = entered && (standing.kind === 'own' || team !== null);
   // Whose page it is, where people sign in.
   const heldBack = useHeldBack(session, me);
@@ -122,9 +124,11 @@ export function AppShell() {
    * goes on under the sign-in page, and the page is loaded anew as someone else signs in on it, or, if they do in another tab, once
    * the file is answered. It stays as it is if the server could not be told, since its cookie would. A page closed while it waits
    * ends the session as it goes, since whoever is next at the browser would have it. But it ends no session of anyone's who has
-   * signed in in another tab while it waited, unless they press it too: the page is only loaded anew for them.
+   * signed in in another tab while it waited, unless they press it too: the page is only loaded anew for them. Where the page holds
+   * words that nothing keeps, whoever pressed it is asked first (S39c).
    */
   async function leave() {
+    if (!(await mayLeave())) return;
     // Asked once, however often it is pressed; but again by whoever has signed in since, whose then takes the place of the last.
     if (leaving.current?.after === signingsInTheBrowser()) return;
     const mine = (leaving.current = { after: signingsInTheBrowser() });
@@ -215,6 +219,8 @@ export function AppShell() {
   // Another space's page is another page (S39a), so what a field has yet to save is sent as this one goes, and it asks who is
   // reading if the browser brings it back.
   useEffect(() => watchThePageGo(queryClient), [queryClient]);
+  // And what they type is noted, to be told from what the page showed them, should the team the page stands in be theirs no more.
+  useEffect(watchTyping, []);
 
   /**
    * Opens a tool from the header's Analytics menu. The menu hands the focus back to its button as it closes, and a new
@@ -298,7 +304,7 @@ export function AppShell() {
         </nav>
         {/* Before the projects, which are the space's. */}
         {entered && (teams.length > 0 || team) && <SpaceSwitcher here={team} teams={teams} />}
-        {inSpace && <ProjectPicker />}
+        {inSpace && <ProjectPicker viewer={team?.role === 'viewer'} />}
         <label className="appearance">
           {copy.appearance.label}{' '}
           <select value={appearance} onChange={(event) => setAppearance(event.target.value as Appearance)}>

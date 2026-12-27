@@ -17,6 +17,7 @@ import { Underline } from '@tiptap/extension-underline';
 import { UndoRedo } from '@tiptap/extensions';
 import type { Mark as ProseMirrorMark } from '@tiptap/pm/model';
 import { type EditorState, Plugin, PluginKey } from '@tiptap/pm/state';
+import { darkThemeColor } from './noteColor';
 import { pasteProps } from './paste';
 import { followableLink, followableScheme } from './runs';
 
@@ -68,35 +69,6 @@ export function activeAtStart(state: EditorState, name: string): boolean {
 export function toggleAtStart(editor: Editor, name: ToggledMark, focus = true): boolean {
   const chain = focus ? editor.chain().focus() : editor.chain();
   return activeAtStart(editor.state, name) ? chain.unsetMark(name).run() : chain.setMark(name).run();
-}
-
-/** The page under the note's text in the dark theme, app.css's `--bg` there. */
-const darkPage = [0x1c, 0x1c, 0x1e];
-
-/** WCAG's relative luminance of an sRGB colour, its channels 0 to 255. */
-function luminance(channels: readonly number[]): number {
-  const [r = 0, g = 0, b = 0] = channels.map((channel) => {
-    const value = channel / 255;
-    return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
-  });
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-}
-
-/**
- * The colour a note's text is drawn in on the dark theme: its own when it is at 4.5:1 or more on the
- * dark page (WCAG 1.4.3), else mixed with white just enough to be, the web's own. The Mac draws a
- * stored colour as it is in either appearance, so one picked on a light page can be unreadable on a
- * dark one; the note keeps its own colour either way.
- */
-export function darkThemeColor(hex: string): string {
-  const channels = [0, 2, 4].map((at) => Number.parseInt(hex.slice(at, at + 2), 16));
-  const page = luminance(darkPage);
-  let mixed = channels;
-  for (let white = 0; white <= 100; white++) {
-    mixed = channels.map((channel) => Math.round(channel + ((255 - channel) * white) / 100));
-    if ((luminance(mixed) + 0.05) / (page + 0.05) >= 4.5) break;
-  }
-  return `#${mixed.map((channel) => channel.toString(16).padStart(2, '0')).join('')}`.toUpperCase();
 }
 
 /**

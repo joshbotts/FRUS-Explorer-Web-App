@@ -177,21 +177,215 @@ export const copy = {
       'This page belongs to a team you aren’t a member of, or to one that no longer exists. If a teammate sent you the link, ask one of the team’s managers to add you.',
     unreadTitle: 'Your teams could not be read',
     tryAgain: 'Try Again',
-    gone: (name: string) => `You are no longer in ${name}.`,
-    goneBody:
-      'You were removed from the team, or it was deleted. What you wrote on this page is still here, but the team can’t save it. Copy what you want to keep before you go.',
+    /** In the place of a team's page whose reader is in the team no longer (S39c), with the words they were writing on it. */
+    goneTitle: (name: string) => `You’re no longer in ${name}`,
+    goneBody: 'You left the team, you were removed from it, or it was deleted. This page can’t show you its research anymore.',
+    /** The same for one who has just left it, here. */
+    leftBody: 'You left the team. What you added to its research stays with the team.',
+    goneWords: 'What You Were Writing',
+    goneWordsBody: 'These words aren’t saved anywhere. Copy what you want to keep before you leave this page.',
+    goneText: (number: number, of: number) => (of === 1 ? 'Your text' : `Text ${number} of ${of}`),
+    copy: 'Copy',
+    goneCopy: (name: string) => `Copy: ${name}`,
+    goneCopyFailed: 'The browser did not allow copying. The text is selected: press ⌘C or Ctrl+C.',
+    /** Before a sign-out that would take those words with it. */
+    leaveWordsTitle: 'Sign out without copying what you were writing?',
+    leaveWordsBody: 'These words aren’t saved anywhere, and signing out takes them away.',
     /** What a request refused for it says, where the page shows its refusals. */
     refused: (name?: string) =>
       name ? `You are no longer in ${name}, so this can’t be read or saved there.` : 'You aren’t in this team, so nothing of it can be read or saved.',
+    /** And one refused because the reader's role in the team has changed since the page read it (S39c). */
+    viewersOnly: (name = 'the team') =>
+      `You can read the research in ${name}, but you can’t change it. Ask one of the team’s managers to make you an editor.`,
+    managersOnly: (name = 'the team') => `Only a manager of ${name} can do this.`,
+    /** Over the screen, once the role the reader has in the team changes while they are on it. */
+    roleNow: {
+      viewer: (name: string) => `You’re now a viewer in ${name}. You can read its research, but you can’t change it.`,
+      editor: (name: string) => `You’re now an editor in ${name}. You can add, change, and delete its research.`,
+      manager: (name: string) => `You’re now a manager of ${name}. You can also run the team, in Settings ▸ Members.`,
+    },
+    /** Under it, over what they had typed in a field that went before the server refused it for the role. */
+    roleWords: 'What you were writing wasn’t saved. Copy what you want to keep before you go to another page.',
     /** Settings' second list in a team's space, under the team's own, which has the team's name. */
     ownSettings: 'Yours in Every Space',
-    managersData: 'Only the team’s managers can export its research as JSON or import into it.',
+    managersData: 'Only the team’s managers can export its research as JSON, import into it, or erase it.',
+    /** Settings ▸ Data's erasure of all that a team keeps (S39c), its managers', in the words of Administration's erasure of a user's. */
+    erase: 'Erase the Team’s Research',
+    eraseLead: 'Erase everything the team keeps here, for every member. The team, its members, and their roles stay.',
+    eraseAction: 'Erase Research…',
+    eraseTitle: (name: string) => `Erase the research of ${name}?`,
+    eraseMessage: 'All of it is erased, for every member, and can’t be brought back but from a backup. The team, its members, and their roles stay.',
+    eraseChanged: 'What the team holds changed since it was counted, so nothing was erased. Here is what it holds now.',
+    erased: (name: string, count: number) =>
+      `Erased ${count.toLocaleString('en-US')} ${count === 1 ? 'record' : 'records'} of ${name}’s research.`,
     ownData: 'Your query log and your match feedback are yours, not the team’s.',
     toOwnData: 'Open Settings ▸ Data in Your Own Space',
     ownHistory: 'This is your own history, from every space you work in. The others in the team can’t see it.',
-    /** What the app's words call the reader's own, where a team's page has every member's (`shell/space.ts`'s `whose`). */
+    /**
+     * What a viewer of a team reads where an editor has a control, or words that tell of one (PLAN's S39c): a viewer is offered
+     * nothing the server would refuse, and told of nothing they can't do.
+     */
+    viewer: {
+      /** Beside the switcher, on every page of a team its reader only reads. */
+      mark: 'View only',
+      done: 'Done',
+      /** The header's way to Settings ▸ Projects, where an editor manages them. */
+      projects: 'All Projects',
+      // A document's rail and its review.
+      noTags: 'The team has no tags on this document.',
+      noHighlights: 'The team has no highlights on this document.',
+      noNotes: 'The team has no notes on this document.',
+      noSummary: 'The team has no summary of this document.',
+      formattingKept: 'This note’s formatting can’t be shown here.',
+      /** `review.excerptsFooter`, but for its last sentence, which leads to an editor. */
+      reviewExcerptsFooter:
+        'A quotation is a copy, so a correction cannot change what it prints — what it can change is whether those words are still in the record it cites. This is the same check that runs when a collection is exported, and it reads the whole document, footnotes included. So a quotation can be affected by a correction described above as touching only the notes, and a quotation can fail this check for reasons older than any correction.',
+      // The lists, each before it holds anything.
+      noCollections: 'Collections the team makes appear here.',
+      emptyCollection: 'This collection has no entries yet.',
+      // Of the saved search a smart collection follows, each the app's words without what an editor can do about it.
+      smartMissing: 'The linked saved search could not be found. It may have been deleted.',
+      smartDeletedTag: 'This saved search filters by a tag that has been deleted, here or on another device, so this collection has no documents.',
+      noVisits:
+        'An Archives Visit uses information drawn from documents’ source notes and footnotes to generate a draft research-trip plan. Those the team makes appear here.',
+      noSavedSearches: 'Searches the team saves appear here.',
+      noCorpora: 'A working corpus is a fixed set of documents captured from a result set. Those the team saves appear here.',
+      corporaFooter: 'A corpus is captured from a result set, in Search results, and kept on this server for the team.',
+      corporaFilterFooter: 'A working corpus is a fixed set of documents. Applying one searches only inside it.',
+      noScopes: 'A scope is a set of volumes someone assembles. Those the team makes appear here.',
+      /** The members of a scope that the server's catalog doesn't list, which an editor sees as they edit it. */
+      unlisted: (ids: string[]) => `${ids.length === 1 ? 'Volume ID' : 'Volume IDs'}: ${ids.join(', ')}.`,
+      scopesFilterFooter: 'Applying a scope fills the volume picker with its indexed members.',
+      noTagsYet: 'No tags yet. Tags are labels for research notes and documents. Those the team makes appear here.',
+      // An Archives Visit's targets, whose halves an editor switches, and its packet.
+      switchedOff: (half: string) => `${half} (switched off)`,
+      allOff: 'Every document’s contributions are switched off.',
+      visitDocumentsFooter:
+        'Each document contributes through two kinds of annotation: its own source note and its footnotes’ citations to unprinted material. References beyond FRUS exist on only about 13% of documents.',
+      packetEmpty: 'This plan has no documents, so its packet has nothing to list.',
+      // Analytics, where an editor can also save a working corpus.
+      rangeMenuHelp: 'Search in the displayed date range, or build a word cloud from it',
+      languageSource:
+        'Every document placed by an AI model’s measurement of its meaning. Regions are named by the vocabulary that distinguishes them. Select a document to open it, draw a lasso to count a set, or pick two poles to see the series along an axis you set.',
+      // Project Home, and Settings' Projects and Tags, whose order each reader sets for themselves.
+      openVisit: 'Open the Archives Visit',
+      noFocusTags: 'The project has no focus tags.',
+      noFocusSubjects: 'The project has no focus subjects.',
+      activeProjectFooter:
+        'You choose this for yourself: each member of the team has an active project of their own. The header links to its Project Home, and Browse and Search show its research question.',
+      projectsFooter: 'This order is yours alone. It’s also the order of the Active Project picker and the project switcher.',
+      tagsOrderFooter: 'This order is yours alone. It’s also the order of the team’s tags in Search.',
+    },
+    /**
+     * What the app's words call the reader's own, where a team's page has every member's (`shell/space.ts`'s `whose`): a list
+     * named My or Your is the team's, and a sentence says the team where the app's says you, unless it is of what the reader
+     * alone keeps or does. PLAN's S39c chose them.
+     */
     teams: {
+      // The names of lists, and of what they hold.
+      tags: 'The Team’s Tags',
+      rowTags: 'The team’s tags',
+      corpora: 'The Team’s Working Corpora',
+      scopes: 'The Team’s Volume Scopes',
+      browseScopes: 'The Team’s Scopes',
+      templates: 'The Team’s Templates',
+      inspectorAnnotations: 'The Team’s Annotations',
+      annotations: 'The team’s annotations',
+      research: (kind: string) => `The Team’s Research: ${kind}`,
       userWritten: 'The team’s',
+      // Search and Browse.
+      searchNotes: 'Search the body text of the team’s research notes',
+      searchSummaries: 'Search the text of generated AI summaries and the team’s own',
+      savedSearchesHelp: 'Browse and re-run the team’s saved searches',
+      savedSearchDeleteMessage: 'The saved search is deleted for everyone in the team. The documents it finds are not.',
+      corpusDuplicate: 'The team already has a corpus with this name. Both will be kept.',
+      corpusDeleteMessage:
+        'The corpus is deleted. Its documents, and searches saved inside it, are not. Any corpora made from it stay as they are.',
+      corporaFooter:
+        'A corpus is captured from a result set, in Search results, and kept on this server for the team. Select corpora to build a new one from the team’s existing captures; each seed corpus stays as it was.',
+      scopesCoverage: 'Volume sets the team assembles, most recently edited first. Scopes also narrow Search.',
+      countScopeHelp: 'Count only the volumes you choose: a subseries, a volume, a subject, or one of the team’s volume scopes.',
+      // A document's review, which is the team's record, made for every member.
+      reviewFooter:
+        'Marking the document reviewed clears it from “Changed by an update” for everyone in the team. Highlights stay flagged until someone confirms each one, and the next update re-opens the document if it changes again.',
+      /** The server's sentence, in the app's words, for a document an update removed. */
+      reviewVanished:
+        'This document is no longer in the volume — either a volume update removed it, or a change to how the app reads the volume no longer finds it. Everything the team attached to it is kept until someone removes it.',
+      reviewHighlightsFooter:
+        'Confirm keeps a highlight exactly where it is and clears its warning for everyone in the team. Where the app can find the passage again it offers to move the highlight, showing you the words and what surrounds them — it never moves one on its own, and it never guesses when the words appear more than once.',
+      // Research.
+      loadingResearch: 'Loading the team’s research…',
+      noNotes: 'No notes yet. Notes the team writes from a document appear here.',
+      noneUpdated: 'No document the team has annotated has changed since it was indexed on this server.',
+      noneAnnotated: 'Research notes, tags, highlights, and collections the team adds from the document view will appear here.',
+      noneWithNotes:
+        'Notes the team writes on a document will appear here. A document the team has only tagged, highlighted, or collected appears under All Research Documents instead.',
+      // Project Home.
+      focusTagsFooter: 'Documents the team has tagged with the chosen tags anchor this project’s Suggested Next.',
+      /** Of what the team collected or annotated, and of nothing its members read, whose history is filed under no project of a team's. */
+      focusSubjectsSuggested: 'Suggested from the project’s volumes',
+      focusSubjectsSuggestedDetail: 'Subjects that recur across the volumes the team has collected or annotated in this project.',
+      leadsPlaceholder:
+        'As the team adds documents to this project’s collections, related documents it hasn’t gathered yet will surface here.',
+      /** The team's notes alone: what its members read and search is each one's own history. */
+      recentEmpty: 'No activity in this project yet. Notes the team adds to it appear here.',
+      relatedOne: 'Related to 1 of the team’s documents',
+      relatedMany: (count: number) => `Related to ${count.toLocaleString('en-US')} of the team’s documents`,
+      reachVolume: (documents: number, seeds: number) =>
+        `${documents.toLocaleString('en-US')} ${documents === 1 ? 'document' : 'documents'} · reached from ${seeds.toLocaleString('en-US')} of the team’s`,
+      // Archives Visits.
+      visitsCaption: 'Plans for consulting the records behind the team’s documents',
+      loadingVisits: 'Loading the team’s Archives Visits…',
+      visitInfoBody:
+        'A target is one archival unit, such as a lot file or a central-file class. “Published from this file” counts the documents whose own source notes name it. “Cited in footnotes” counts the footnotes that cite something there that FRUS doesn’t print. A target can have either or both, and the two counts are never added, because they answer different questions. One document can seed several targets, each prioritized on its own. A row is stored only once someone in the team gives it a tier, a note, or an exclusion — the rest derives from the document seeds each time, so it always reflects the index this server serves.',
+      storedCaption:
+        'None of this plan’s documents leads to this target on this server. A volume may not be indexed here, or someone in the team may have removed or switched off the document it came from. The app keeps the target’s tier, note, or exclusion until someone removes it.',
+      /** Read through `insideQuotes`, as `visits.supersededCaption` is. */
+      supersededCaption: (target: string) =>
+        `This target is now part of “${target}”, which shows its own tier, note, or exclusion. The app keeps the ones the team gave this target until someone removes it.`,
+      supersededExcluded: 'The team excluded it from the packet when it was a target of its own.',
+      packetBuilding: 'Reading the documents’ source notes…',
+      packetTopicSeeded:
+        'Seeded from the project’s research question — edit freely. The drafts include what you write here, never the stored note.',
+      // Collections.
+      collectionUnavailable: 'This collection was deleted, or is not the team’s.',
+      collectionDelete:
+        'Its section headings, note blocks and headnotes go with it. The documents in it, and the team’s notes and highlights on them, stay.',
+      entryDeleteHeadnote:
+        'Its headnote and its settings in this collection go with it. The document, and the team’s notes and highlights on it, stay.',
+      entryDeleteSettings: 'Its settings in this collection go with it. The document, and the team’s notes and highlights on it, stay.',
+      dateLineCaption: 'Prints under the team’s title, above the words As published: and the volume’s own heading and dateline.',
+      dateLineWithoutTitle:
+        'Not printed: a date line that the team sets prints only under a title of the team’s. Give the document a title to print it.',
+      generatedNoteCaption:
+        'Written from the team’s overrides on what the collection’s documents print: the team’s titles, dates and headnotes, and what is left out. Prints nothing where there is nothing to say.',
+      noteOnTheTextLine:
+        'This collection’s export adds the team’s own changes to what FRUS volumes printed: it adds the team’s titles or headnotes, or leaves something out. A Note on the Text would say so.',
+      wordingSubtitle: 'The team’s own words for the labels an export prints. A word left empty prints the app’s default.',
+      /** A team's export prints no query log, whose searches are each member's own. */
+      methodAppendixDetail: 'A team’s collection prints no query log, since each member’s searches are their own.',
+      fromFilePrints: 'These passages came with the collection file, and print until you select passages above.',
+      fromFileKept: 'These passages came with the collection file. They are kept, and print again if no passage above is selected.',
+      // Settings.
+      tagsOrderFooter:
+        'This order is yours alone. It’s also the order of the team’s tags in the note editor, the document tag picker, and Search.',
+      projectsFooter:
+        'This order is yours alone. It’s also the order of the Active Project picker, the project switcher, and the note editor’s project list.',
+      activeProjectFooter:
+        'You choose this for yourself: each member of the team has an active project of their own. The app files the notes, collections, Archives Visits, and summaries you add under it, but not your history. The team’s lists still show everything, whichever project is active. In Global Context, new work belongs to no project.',
+      noProjects: 'No projects yet. A project gathers the notes, collections, Archives Visits, and summaries of one line of research.',
+      projectManageFooterOnly:
+        'Merging needs a second project to merge into. Deleting keeps the team’s notes and collections. It only unlinks them from this project.',
+      projectManageFooter:
+        'Merging moves everything filed here into the project you choose. Deleting keeps the team’s notes and collections. It only unlinks them from this project.',
+      projectDeleteMessage:
+        'Its research question and focus settings go with it. The team’s notes, collections, Archives Visits, and summaries stay, but they no longer belong to this project.',
+      mergeExplanation: (name: string) =>
+        `The app moves every note, collection, Archives Visit, and summary in “${name}” to the project you choose. Then it deletes “${name}”, with its research question and focus settings.`,
+      importLead:
+        'Import the file FRUS Explorer writes on the Mac with Settings ▸ Data & Recovery ▸ Export as JSON; turn on Include AI-Generated Summaries there to bring its summaries. Each record keeps its id from the Mac, and a record the team already has is replaced only by a newer copy. Nothing here is deleted.',
+      reportKeptNote: 'Replaced: the team had an older copy here. Kept: the team had a copy as new or newer.',
+      // What goes out: an export, and a send to Zotero.
       includeNotes: 'Include the team’s research notes',
       nativeHint:
         'Shares an editable copy of this collection: its documents, settings, sections, prose and headnotes, each headnote named by who wrote it. Recipients open it in FRUS Explorer and download any volumes they don’t have. The team’s research notes stay private unless you include them above.',
@@ -263,13 +457,34 @@ export const copy = {
             ? 'Unknown tag'
             : `${unknown.toLocaleString('en-US')} unknown tags`,
     },
-    /** What such a search says in place of its results, as the kit's `DeletedTagCopy.emptyResult` does, with the way on: the web's own. */
+    /**
+     * What such a search says in place of its results, as the kit's `DeletedTagCopy.emptyResult` does, and the button under
+     * it, `searchWithout`, which leaves the tag out of this run alone (S42a). The web's own are the button where the page
+     * can't tell which of several tags is gone, and the way on where a page has no button.
+     */
     unknownTags: (count: number) =>
       count === 1
-        ? 'This search filters by a tag that has been deleted or belongs to someone else, so it finds nothing. Clear the Tags filter to search without it.'
-        : `This search filters by ${count.toLocaleString('en-US')} tags that have been deleted or belong to someone else, so it finds nothing. Clear the Tags filter to search without them.`,
+        ? 'This search filters by a tag that has been deleted or belongs to someone else, so it finds nothing.'
+        : `This search filters by ${count.toLocaleString('en-US')} tags that have been deleted or belong to someone else, so it finds nothing.`,
+    searchWithout: (count: number) => (count === 1 ? 'Search Without It' : 'Search Without Them'),
+    searchWithoutTags: 'Search Without Tags',
+    clearUnknownTags: (count: number) =>
+      count === 1 ? 'Clear the Tags filter to search without it.' : 'Clear the Tags filter to search without them.',
     /** A row's tags, the web's name for the list of the Mac's ◆ chips. */
     rowTags: 'Your tags',
+    /**
+     * The Person field (S42a), in the words of the app's Filters (`SearchFilterView.personSection`), where "your volumes"
+     * are this server's, and "the app finishes indexing" is the server's too. The list's name is the web's own.
+     */
+    person: {
+      placeholder: 'Search by person name…',
+      help: 'Type a person’s name to filter results to documents that mention them.',
+      matches: 'Matching people',
+      none: (name: string) => `No name in the lists of persons in this server’s volumes matches “${name}”.`,
+      cut: (shown: number, total: number) =>
+        `These are ${shown.toLocaleString('en-US')} of the ${total.toLocaleString('en-US')} people whose names match. Type more of the name to see the others.`,
+      gathering: 'People appear here once this server finishes indexing its volumes.',
+    },
     volumes: 'Volumes',
     removeVolume: (title: string) => `Remove ${title}`,
     /** A filter token's field, as the Mac's search window names it; a recalled search's phrase, prefix and excluded terms are the web's own. */
@@ -365,7 +580,9 @@ export const copy = {
    * Saved searches (S17e), in the words of the Mac's Save Search sheet (`SaveSearchSheet`), its toolbar's two
    * bookmark buttons and its Saved Searches sheet (`SavedSearchesView`), with the NEW capsule and "+N since last
    * run". The sheet's empty line, which names the Mac's bookmark button, and the line for what a Mac's saved
-   * search sets that a recall here runs without, are the web's own.
+   * search sets that a recall here runs without, are the web's own. The question before one is deleted (S42a) is the
+   * app's (`DeleteQuestion.savedSearch(named:smartCollections:)`), but for its first sentence: the app's says that the
+   * reader's other devices lose the search too, once they sync, and here it's a team's other members (`spaces.teams`).
    */
   savedSearches: {
     save: 'Save this search',
@@ -388,6 +605,20 @@ export const copy = {
     renameSave: 'Save',
     renameCancel: 'Cancel',
     delete: 'Delete',
+    /** A search with no name, as a rename can leave one, isn't named. */
+    deleteTitle: (name: string) => (name.trim() === '' ? 'Delete Saved Search?' : `Delete “${name.trim()}”?`),
+    deleteMessage: 'The saved search is deleted. The documents it finds are not.',
+    /** What it supplies, one smart collection by its name and several by how many. */
+    deleteCollection: (name: string) =>
+      `This search supplies the documents for the smart collection “${name}”, which will have none without it.`,
+    deleteCollections: (count: number) =>
+      `This search supplies the documents for ${count.toLocaleString('en-US')} smart collections, which will have none without it.`,
+    /** The web's own, whose question can come before the collections are read. That there are none is said aloud alone, once they are. */
+    deleteReading: 'Checking which smart collections this search supplies…',
+    deleteSuppliesNone: 'This search supplies no smart collections.',
+    deleteUnread: 'The app couldn’t check which smart collections this search supplies. Any it supplies will have no documents without it.',
+    deleteConfirm: 'Delete',
+    deleteCancel: 'Cancel',
     newBadge: 'NEW',
     fresh: (count: number) => `+${count.toLocaleString('en-US')} since last run`,
     notRecalled: (names: readonly string[]) => `Runs here without what only the Mac’s search sets: ${names.join(', ')}.`,
@@ -631,6 +862,8 @@ export const copy = {
     mentionCountSpokenOne: (count: string) => `${count} document`,
     mentionCountSpokenMany: (count: string) => `${count} documents`,
     possibleDuplicate: 'Possible duplicate',
+    /** The spelling a volume prints by which a name found someone whose own name lacks it (S42a), as the app's Person filter says it. */
+    alsoPrinted: (spelling: string) => `Also printed as “${spelling}”`,
     candidateHelp: 'May be the same as another person — open to review',
     taggingCaption: (volumes: string) =>
       `People are tagged in ${volumes}, and only those volumes' people appear here. In the others, search for the names.`,
@@ -1901,6 +2134,28 @@ export const copy = {
       `${count.toLocaleString('en-US')} ${count === 1 ? unit : `${unit}s`}`,
     /** Its two largest units, "2 hours, 23 minutes", as the app's reads. */
     elapsed: (units: readonly string[]) => units.join(', '),
+  },
+  /**
+   * The notes the reader's teams have on the document, beside their own in the Research rail (PLAN's S40a), and the note that an
+   * address names. The web's own, since the app has one library, its reader's.
+   */
+  teamNotes: {
+    title: (team: string) => `Notes in ${team}`,
+    /** Over each note: who wrote it, with whoever changed it last if that was someone else. */
+    writtenAndChangedBy: (writer: string, name: string) => `${writer}, changed by ${name}`,
+    /** And for a note from before the server kept who wrote each. */
+    changedBy: (name: string) => `Changed by ${name}`,
+    writerUnknown: 'Writer not known',
+    showMore: 'Show More',
+    showLess: 'Show Less',
+    open: (team: string) => `Open in ${team}`,
+    /** The page stays, as for the header's switcher (`spaces.kept`), with what to press again to go all the same. */
+    kept: 'Something you started isn’t saved or finished, so this page is still open. Open the note again to leave without it.',
+    unread: (why: string) => `Your teams’ notes on this document couldn’t be read. ${why}`,
+    /** In the place of a team's notes, once the reader is in the team no longer (S39c). */
+    gone: (team: string) => `You’re no longer in ${team}, so its notes aren’t shown here.`,
+    /** At an address that names a note the document no longer has. */
+    notHere: 'The note this link leads to isn’t here. It may have been deleted.',
   },
   /**
    * The rail's Summary section: the Mac's summary block's label, its prompt's name and its history
@@ -3687,6 +3942,8 @@ export const copy = {
     table: 'Chart data',
     matches: 'Matching people',
     matchCount: (count: number) => (count === 1 ? '1 matching person' : `${count} matching people`),
+    /** Said where more have the name than the list shows, which the app's cuts without a word. */
+    matchesCut: (count: number) => `The first ${count} matching people`,
   },
   /**
    * Cross-Reference Analytics (S24g), in the app's words: its title, References made's bars, the axes, the matrix's
@@ -3948,7 +4205,7 @@ export const copy = {
     deleteTitle: (name: string) => (name.trim() === '' ? 'Delete Tag?' : `Delete “${name.trim()}”?`),
     /** The app's counts the notes and the documents, which no answer here does. */
     deleteMessage: 'Deleting removes this tag from every note and document that carries it; nothing else is deleted.',
-    /** Its sentence for the saved searches that filter by the tag; Merge Tag says it too. One's name is read through `insideQuotes`. */
+    /** Its sentence for the saved searches that filter by the tag. One's name is read through `insideQuotes`. */
     deleteSearch: (name: string) => `This tag is a filter in the saved search “${name}”, which will find nothing without it.`,
     deleteSearches: (count: number) =>
       `This tag is a filter in ${count.toLocaleString('en-US')} saved searches, which will find nothing without it.`,
@@ -3958,12 +4215,9 @@ export const copy = {
   mergeTag: {
     title: 'Merge Tag',
     into: (name: string) => `Merge “${name}” into:`,
-    /**
-     * Read through `insideQuotes`, whose period goes inside the name's quotation marks. The app switches the saved searches
-     * that filter by the tag too. This server leaves them, so the page says what they come to (`tagEditor.deleteSearch`).
-     */
+    /** Read through `insideQuotes`, whose period goes inside the name's quotation marks. */
     explanation: (name: string) =>
-      `The app switches every note and document that uses “${name}” to the tag you choose. Then it deletes “${name}”.`,
+      `The app switches every note, document, and saved search that uses “${name}” to the tag you choose. Then it deletes “${name}”.`,
     cancel: 'Cancel',
     confirm: 'Merge',
   },
@@ -3981,6 +4235,52 @@ export const copy = {
     saved: (name: string) => `Others now see you as ${name}.`,
     none: 'This server has no sign-in: you’re its one user, and no one else sees your name.',
     userDataOff: 'This server keeps no user data, so it keeps no name of yours to show.',
+  },
+  /**
+   * Settings ▸ Members (PLAN's S39c), the web's own, in a team's space: who is in the team, for each of them; what its managers
+   * do there; and leaving it. A person is named as Administration ▸ Teams names them.
+   */
+  members: {
+    title: 'Members',
+    roles:
+      'Viewers can read the team’s research. Editors can also add to it, change it, and delete from it. Managers can also add and remove members, set roles, and export, import, or erase the team’s research.',
+    loading: 'Loading the team’s members…',
+    caption: (team: string) => `The members of ${team}, by name`,
+    name: 'Name',
+    role: 'Role',
+    actions: 'Actions',
+    /** The reader's own row. */
+    you: (name: string) => `${name}, you`,
+    /** Someone who can't sign in until an admin enables their account, or gives it a password. */
+    cannotSignIn: (name: string) => `${name}, can’t sign in`,
+    /** A role as a sentence names it. */
+    asRole: { viewer: 'a viewer', editor: 'an editor', manager: 'a manager' },
+    roleSet: (name: string, role: string) => `${name} is now ${role}.`,
+    remove: 'Remove…',
+    removeA11y: (name: string) => `Remove ${name}`,
+    removeTitle: (name: string, team: string) => `Remove ${name} from ${team}?`,
+    removeMessage: 'They can’t open the team’s research from then on. What they added to it stays with the team.',
+    removeConfirm: 'Remove',
+    removed: (name: string, team: string) => `Removed ${name} from ${team}.`,
+    add: 'Add a Member',
+    addLocal: 'The name of their account on this server.',
+    addHeader: 'The name the proxy signs them in by. If the server doesn’t hold that person yet, it makes their user.',
+    addAction: 'Add Member',
+    added: (name: string, role: string) => `Added ${name} as ${role}.`,
+    already: (name: string) => `${name} is already in the team. Set their role in the list.`,
+    leave: 'Leave the Team',
+    leaveLead: 'What you added to the team’s research stays with the team.',
+    leaveAction: 'Leave…',
+    leaveA11y: (team: string) => `Leave ${team}`,
+    leaveTitle: (team: string) => `Leave ${team}?`,
+    leaveMessage: 'You can’t open the team’s research from then on, unless one of its managers adds you again. What you added to it stays with the team.',
+    leaveConfirm: 'Leave',
+    /** In place of another role and a way out, whose absence would puzzle the one who runs the team; `others`, where it has more managers, who can't sign in. */
+    onlyManager: (others: boolean) =>
+      `You’re the team’s only manager${others ? ' who can sign in' : ''}, and a team always has one. To leave, or to give yourself another role, make someone else a manager first.`,
+    /** To what else a manager does, in Settings ▸ Data. */
+    data: 'To export, import, or erase the team’s research, open',
+    toData: 'Settings ▸ Data',
   },
   /** Settings ▸ Data, the web's own pane, with the app's Markdown export in its words. */
   dataSettings: {
@@ -4877,6 +5177,17 @@ export const copy = {
       member: (name: string, role: string) => `${name}, ${role}`,
       rename: 'Rename…',
       renameA11y: (name: string) => `Rename ${name}`,
+      /** Another manager beside those the team has (S39c), someone in it already or new to it. */
+      manage: 'Add a Manager…',
+      manageA11y: (name: string) => `Add a Manager to ${name}`,
+      manageTitle: (name: string) => `Add a manager to ${name}`,
+      manageMessage: 'A member you name becomes a manager. Someone who isn’t in the team yet joins it as one.',
+      manageField: 'Manager’s name',
+      manageSave: 'Add Manager',
+      managed: (name: string, team: string) => `${name} is now a manager of ${team}.`,
+      managesAlready: (name: string, team: string) => `${name} is already a manager of ${team}.`,
+      /** Under a team none of whose managers can sign in, as each says beside its name. */
+      noManager: 'None of this team’s managers can sign in, so no one can run it. Add another manager.',
       delete: 'Delete…',
       deleteA11y: (name: string) => `Delete ${name}`,
       make: 'Make a Team',

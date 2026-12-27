@@ -5,6 +5,7 @@
 import { queryOptions, type QueryClient } from '@tanstack/react-query';
 import type { AdminJob } from './admin';
 import { getJSON } from './client';
+import type { EditorClient } from './roles';
 import type { Highlight } from './types';
 import { change } from './userData';
 
@@ -116,7 +117,7 @@ function reviewed(client: QueryClient, volumeId: string, documentId: string) {
  * Mark Reviewed: the user's review of the change the sheet showed, as the app's ledger records it; refused
  * (`DOCUMENT_CHANGED`) when another update has changed the document since.
  */
-export async function markReviewed(client: QueryClient, shown: DocumentChange): Promise<DocumentChange> {
+export async function markReviewed(client: EditorClient, shown: DocumentChange): Promise<DocumentChange> {
   const answer = (await change<DocumentChange>(client, 'POST', `${documentPath(shown.volumeId, shown.documentId)}/review`, {
     contentHash: shown.contentHash ?? '',
     changeKind: shown.changeKind ?? null,
@@ -126,14 +127,14 @@ export async function markReviewed(client: QueryClient, shown: DocumentChange): 
 }
 
 /** Confirm: the highlight kept where it is, at the version of the text the sheet judged by. */
-export async function confirmHighlight(client: QueryClient, volumeId: string, documentId: string, id: string, renderingVersion: string) {
+export async function confirmHighlight(client: EditorClient, volumeId: string, documentId: string, id: string, renderingVersion: string) {
   const answer = (await change<Highlight>(client, 'POST', `/api/v1/me/highlights/${segment(id)}/confirm`, { renderingVersion }))!;
   await reviewed(client, volumeId, documentId);
   return answer;
 }
 
 /** Move Here: the highlight moved to where the kit's search found its passage, which the server finds again. */
-export async function moveHighlight(client: QueryClient, volumeId: string, documentId: string, id: string, renderingVersion: string) {
+export async function moveHighlight(client: EditorClient, volumeId: string, documentId: string, id: string, renderingVersion: string) {
   const answer = (await change<Highlight>(client, 'POST', `/api/v1/me/highlights/${segment(id)}/move`, { renderingVersion }))!;
   await reviewed(client, volumeId, documentId);
   return answer;

@@ -8,8 +8,8 @@
 // at once, and neither loses a word. The header's switcher opens the same page of another space, by keyboard; what was typed
 // just before is saved, by the switcher and by the browser's own Back; and a checklist, which a reload ends, is as its reader
 // left it as they come back from another space. A link a teammate sends opens its page once its reader has signed in. Someone
-// whose team goes while they write keeps what they wrote, and is led to their own space; a viewer's note is refused in the
-// server's words, and kept. And someone in no team sees no switcher, and asks for nothing of any.
+// whose team goes while they write keeps what they wrote, and is led to their own space. And someone in no team sees no switcher,
+// and asks for nothing of any. What a viewer meets, and the team's own page, are roles-in-spaces.spec.ts's.
 // scripts/compose-smoke --e2e runs it with FRUS_E2E_TEAMS, on its server with accounts, under a path and at the root.
 import type { BrowserContext, Page } from '@playwright/test';
 import { axeCheck } from './axe';
@@ -18,7 +18,7 @@ import { expect, test, textIn } from './fixtures';
 import { backTabTo, tabTo } from './keyboard';
 import { type Kept, kept, lists, removeNew } from './leftovers';
 import { getJSON, send, settle } from './notes';
-import { type Made, makeResearch, routes, settled, volume } from './routes';
+import { type Made, makeResearch, settled, teamRoutes, volume } from './routes';
 import { comeBack, keepsAPageToItsReader, keepsNothingInTheTab, type Person } from './sharedBrowser';
 
 test.skip(!password, 'needs FRUS_E2E_PASSWORD, as scripts/compose-smoke gives it');
@@ -62,7 +62,7 @@ function wronglyAsked(page: Page): string[] {
     if (!path.startsWith('api/v1/')) return;
     const named = request.headers()['x-frus-space'] ?? null;
     const right = headerless.test(path)
-      ? named === null && (!path.startsWith('api/v1/me') || personal.test(path)) && (!path.startsWith('api/v1/spaces/') || path.startsWith(`${team()}/`))
+      ? named === null && (!path.startsWith('api/v1/me') || personal.test(path)) && (!path.startsWith('api/v1/spaces/') || `${path}/`.startsWith(`${team()}/`))
       : named === vienna || (named === null && readersPage.test(path));
     if (!right) wrong.push(`${request.method()} ${path}, in ${named ?? 'no space'}`);
   });
@@ -94,7 +94,7 @@ test.describe('every route, as an editor of a team', () => {
 
   test.beforeEach(({ context }) => context.addCookies(session));
 
-  for (const [name, address] of routes) {
+  for (const [name, address] of teamRoutes) {
     test(name, async ({ page }) => {
       const wrong = wronglyAsked(page);
       await page.goto(inTeam(address(made)));
@@ -188,7 +188,9 @@ test.describe('records of one id in a person’s own space and in a team’s, wi
         const seen = ((window as unknown as { frusSeen: string[] }).frusSeen = [] as string[]);
         const look = () => {
           const fields = [...document.querySelectorAll('input, textarea')].map((field) => (field as HTMLInputElement).value);
-          const found = other.exec([document.title, document.body?.textContent ?? '', ...fields].join('\n'));
+          // But what the rail shows of a team's beside one's own notes, which says whose it is (S40a).
+          const words = [...document.querySelectorAll('.rail [data-team]')].reduce((all, team) => all.replace(team.textContent, ''), document.body?.textContent ?? '');
+          const found = other.exec([document.title, words, ...fields].join('\n'));
           if (found && !seen.includes(found[0])) seen.push(found[0]);
         };
         new MutationObserver(look).observe(document, { childList: true, subtree: true, characterData: true, attributes: true });
@@ -562,8 +564,8 @@ test('opens a link a teammate sends at its page in the team, once its reader has
 
 // ─── Who may not, and who isn't there ───────────────────────────────────────
 
-test('keeps what someone was writing as their team goes, says why, and leads to their own space', async ({ browser, baseURL }) => {
-  // Deleted; a team a manager takes someone out of answers them as one that is gone (S39c).
+test('keeps what someone was writing as their team is deleted, says why, and leads to their own space', async ({ browser, baseURL }) => {
+  // One a manager takes someone out of answers them the same (roles-in-spaces.spec.ts).
   const geneva = await makeTeam(browser, baseURL, 'Geneva Desk', { eli: 'editor' });
   let there = true;
   const eli = await visitor(browser, baseURL, 'eli', /status of 404/);
@@ -576,17 +578,10 @@ test('keeps what someone was writing as their team goes, says why, and leads to 
     await deleteTeam(browser, baseURL, geneva);
     there = false;
     await editor.getByRole('button', { name: 'Save' }).click();
-    await expect(textIn(editor.getByRole('alert'), 'You are no longer in Geneva Desk, so this can’t be read or saved there.')).toBeVisible();
-    await expect(body).toHaveText('What the desk knew, and when.');
-    await axeCheck(page);
-
-    // Once the editor is closed, the page under it says it too, with the way out.
-    await editor.getByRole('button', { name: 'Discard' }).click();
-    await page.getByRole('alertdialog').getByRole('button', { name: 'Discard Changes' }).click();
-    const gone = page.getByRole('alert').filter({ hasText: 'You are no longer in Geneva Desk.' });
-    await expect(gone).toBeVisible();
-    await axeCheck(page);
-    await gone.getByRole('link', { name: 'Go to Your Own Space' }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'You’re no longer in Geneva Desk' })).toBeFocused();
+    await expect(page.getByRole('main').getByRole('textbox', { name: 'Your text' })).toHaveValue('What the desk knew, and when.');
+    await page.getByRole('button', { name: 'Copy: Your text' }).click();
+    await page.getByRole('link', { name: 'Go to Your Own Space' }).click();
     await expect(page).toHaveURL(new URL('research/notes', baseURL).href);
     await expect(page.getByRole('heading', { level: 1, name: 'All Notes' })).toBeVisible();
     await switcher(page, 'Your Own Space').click();
@@ -596,23 +591,6 @@ test('keeps what someone was writing as their team goes, says why, and leads to 
   } finally {
     await eli.context.close();
     if (there) await deleteTeam(browser, baseURL, geneva);
-  }
-});
-
-test('says what the server says of a viewer’s note, and keeps it', async ({ browser, baseURL }) => {
-  const vida = await visitor(browser, baseURL, 'vida', /status of 403/);
-  try {
-    await vida.page.goto(inTeam(`doc/${volume}/d1?rail=research`));
-    await vida.page.getByRole('button', { name: 'Add Note', exact: true }).click();
-    const editor = vida.page.getByRole('dialog');
-    const body = editor.getByRole('textbox', { name: 'Research note body' });
-    await write(vida.page, body, 'What Vida saw.');
-    await editor.getByRole('button', { name: 'Save' }).click();
-    await expect(editor.getByRole('alert')).toContainText('This needs a team\'s editor role, which vida does not hold');
-    await expect(body).toHaveText('What Vida saw.');
-    expect(vida.problems).toEqual([]);
-  } finally {
-    await vida.context.close();
   }
 });
 

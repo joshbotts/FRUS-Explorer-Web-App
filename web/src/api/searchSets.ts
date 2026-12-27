@@ -2,10 +2,11 @@
 // saved as, captured as, or runs inside. Each list is the user's, read as the server sorts it, and asked
 // again after a change to it, and after an import, which can bring any of the three (`researchImported`).
 import { queryOptions, type QueryClient, type QueryKey } from '@tanstack/react-query';
-import { getJSON } from './client';
+import { ApiError, getJSON } from './client';
 import { formEncode } from './form';
 import type { Coverage, RecordStamp } from './types';
-import { fromVersion, versionToSend } from './recordVersions';
+import { fromVersion, putAnswer, versionToSend } from './recordVersions';
+import type { EditorClient } from './roles';
 import { ask, change, noteForReader, recordChanged } from './userData';
 import { filterFields, type SearchState } from '../search/searchState';
 
@@ -143,7 +144,7 @@ export const savedSearchesQuery = queryOptions({
   retry: false,
 });
 
-export async function saveSearch(client: QueryClient, name: string, state: SearchState): Promise<SavedSearch> {
+export async function saveSearch(client: EditorClient, name: string, state: SearchState): Promise<SavedSearch> {
   const saved = (await change<SavedSearch>(client, 'POST', '/api/v1/me/saved-searches', { name, search: searchString(state) }))!;
   void client.invalidateQueries({ queryKey: ['savedSearches'] });
   return saved;
@@ -162,7 +163,7 @@ async function versioned<T>(work: Promise<T>, refresh: () => void): Promise<T> {
   }
 }
 
-export async function renameSavedSearch(client: QueryClient, id: string, name: string, version?: number): Promise<SavedSearch> {
+export async function renameSavedSearch(client: EditorClient, id: string, name: string, version?: number): Promise<SavedSearch> {
   const path = `/api/v1/me/saved-searches/${segment(id)}`;
   const saved = await versioned(
     fromVersion('savedSearch', id, version, async (sent) => (await change<SavedSearch>(client, 'PATCH', path, { name }, sent))!, (made) => made.version?.number),
@@ -172,9 +173,14 @@ export async function renameSavedSearch(client: QueryClient, id: string, name: s
   return saved;
 }
 
-export async function deleteSavedSearch(client: QueryClient, id: string, version?: number): Promise<void> {
+/** Deletes a saved search, from `version`; one already deleted elsewhere is deleted. */
+export async function deleteSavedSearch(client: EditorClient, id: string, version?: number): Promise<void> {
   const path = `/api/v1/me/saved-searches/${segment(id)}`;
-  await versioned(change(client, 'DELETE', path, undefined, versionToSend('savedSearch', id, version)), () => savedSearchesChanged(client));
+  try {
+    await versioned(change(client, 'DELETE', path, undefined, versionToSend('savedSearch', id, version)), () => savedSearchesChanged(client));
+  } catch (error) {
+    if (!(error instanceof ApiError && error.code === 'SAVED_SEARCH_NOT_FOUND')) throw error;
+  }
   savedSearchesChanged(client);
 }
 
@@ -223,7 +229,7 @@ export function workingCorpusQuery(id: string) {
  * list it names (S27e).
  */
 export async function previewCapture(
-  client: QueryClient,
+  client: EditorClient,
   state: SearchState,
   reviewed: readonly string[],
   engine: 'keywords' | 'meaning' = 'keywords',
@@ -238,7 +244,7 @@ export async function previewCapture(
 }
 
 export async function saveCorpus(
-  client: QueryClient,
+  client: EditorClient,
   name: string,
   state: SearchState,
   reviewed: readonly string[],
@@ -292,7 +298,7 @@ export async function previewDerivation(client: QueryClient, request: CorpusDeri
 }
 
 /** The corpus made, saved under `name`, or the kit's name where it is empty; the lists are asked again. */
-export async function saveDerivedCorpus(client: QueryClient, request: CorpusDerivationRequest, name: string): Promise<WorkingCorpus> {
+export async function saveDerivedCorpus(client: EditorClient, request: CorpusDerivationRequest, name: string): Promise<WorkingCorpus> {
   const corpus = (await change<WorkingCorpus>(client, 'POST', '/api/v1/me/working-corpora/derived', {
     ...request,
     name,
@@ -302,7 +308,7 @@ export async function saveDerivedCorpus(client: QueryClient, request: CorpusDeri
   return corpus;
 }
 
-export async function renameCorpus(client: QueryClient, id: string, name: string, version?: number): Promise<WorkingCorpus> {
+export async function renameCorpus(client: EditorClient, id: string, name: string, version?: number): Promise<WorkingCorpus> {
   const refresh = () => {
     void client.invalidateQueries({ queryKey: ['workingCorpora'] });
     void client.invalidateQueries({ queryKey: workingCorpusQuery(id).queryKey });
@@ -316,7 +322,7 @@ export async function renameCorpus(client: QueryClient, id: string, name: string
   return corpus;
 }
 
-export async function deleteCorpus(client: QueryClient, id: string, version?: number): Promise<void> {
+export async function deleteCorpus(client: EditorClient, id: string, version?: number): Promise<void> {
   await versioned(change(client, 'DELETE', `/api/v1/me/working-corpora/${segment(id)}`, undefined, versionToSend('workingCorpus', id, version)), () => {
     void client.invalidateQueries({ queryKey: ['workingCorpora'] });
     void client.invalidateQueries({ queryKey: workingCorpusQuery(id).queryKey });
@@ -364,18 +370,18 @@ export function volumeScopeQuery(id: string) {
 
 /** Each change to a scope answers the scope as it then stands, which its page and editor show at once. */
 function scopeChanged(client: QueryClient, scope: VolumeScope) {
-  client.setQueryData(volumeScopeQuery(scope.id).queryKey, scope);
+  putAnswer(client, volumeScopeQuery(scope.id).queryKey, scope);
   void client.invalidateQueries({ queryKey: ['volumeScopes'] });
 }
 
-export async function createScope(client: QueryClient, fields: { name?: string; volumeIds?: string[] } = {}): Promise<VolumeScope> {
+export async function createScope(client: EditorClient, fields: { name?: string; volumeIds?: string[] } = {}): Promise<VolumeScope> {
   const scope = (await change<VolumeScope>(client, 'POST', '/api/v1/me/volume-scopes', fields))!;
   scopeChanged(client, scope);
   return scope;
 }
 
 export async function editScope(
-  client: QueryClient,
+  client: EditorClient,
   id: string,
   fields: { name?: string; volumeIds?: string[] },
   version?: number,
@@ -393,7 +399,7 @@ export async function editScope(
   return scope;
 }
 
-export async function deleteScope(client: QueryClient, id: string, version?: number): Promise<void> {
+export async function deleteScope(client: EditorClient, id: string, version?: number): Promise<void> {
   await versioned(change(client, 'DELETE', `/api/v1/me/volume-scopes/${segment(id)}`, undefined, versionToSend('volumeScope', id, version)), () => {
     void client.invalidateQueries({ queryKey: ['volumeScopes'] });
     void client.invalidateQueries({ queryKey: volumeScopeQuery(id).queryKey });

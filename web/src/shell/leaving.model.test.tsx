@@ -7,6 +7,7 @@
 import { cleanup, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { counted, underWay } from '../api/changes';
+import { numbers } from '../test/random';
 import { browser, leaveFor, useSentOnLeaving, whenFinished } from './leaving';
 
 const sequences = 1500;
@@ -18,17 +19,6 @@ beforeEach(() => {
 });
 afterEach(() => vi.useRealTimers());
 const pass = (time: number) => vi.advanceTimersByTimeAsync(time);
-
-/** Numbers from 0 to 1 in the same order each time for one seed (mulberry32). */
-function numbers(seed: number): () => number {
-  let state = seed;
-  return () => {
-    state = (state + 0x6d2b79f5) | 0;
-    let mixed = Math.imul(state ^ (state >>> 15), state | 1);
-    mixed ^= mixed + Math.imul(mixed ^ (mixed >>> 7), mixed | 61);
-    return ((mixed ^ (mixed >>> 14)) >>> 0) / 2 ** 32;
-  };
-}
 
 /** One sequence, and what the page did in it that the model doesn't allow, if anything; `stayed` counts the choices it stayed for. */
 async function play(seed: number, stayed: { count: number }): Promise<string | null> {
@@ -48,7 +38,7 @@ async function play(seed: number, stayed: { count: number }): Promise<string | n
   let counts = 0;
   let busySinceRefusal = false;
   let dialog: HTMLElement | null = null;
-  const held = () => dialog !== null || fields.some(({ state }) => state.refused || (state.saysUnsent && state.unsent));
+  const held = () => dialog !== null || fields.some(({ state }) => state.refused || state.unsent);
 
   const unanswered: { what: string; answer: (taken: boolean) => void }[] = [];
   let lastAnswer = 0;
@@ -80,18 +70,18 @@ async function play(seed: number, stayed: { count: number }): Promise<string | n
     return () => counted(sent, said).then(taken, refused);
   }
 
-  /** A field that says it holds words not yet sent, as Project Home's question, or only those refused, as a visit's name. */
-  function field(saysUnsent: boolean) {
-    const state = { saysUnsent, unsent: false, refused: false, typed: 0 };
+  /** A field that saves what is typed in it, and says that it holds words no change on its way takes. */
+  function field() {
+    const state = { unsent: false, refused: false, typed: 0 };
     const send = () => {
       if (!state.unsent) return;
       state.unsent = false;
       void make('words', { onRefusal: () => void (state.refused = !state.unsent) })();
     };
-    renderHook(() => useSentOnLeaving(send, () => state.refused || (state.saysUnsent && state.unsent)));
+    renderHook(() => useSentOnLeaving(send, () => state.refused || state.unsent));
     return { state, send };
   }
-  const fields = [field(true), field(false)];
+  const fields = [field(), field()];
   const putBack = () => fields.forEach(({ state }) => Object.assign(state, { unsent: false, refused: false }));
   const close = () => {
     dialog?.remove();

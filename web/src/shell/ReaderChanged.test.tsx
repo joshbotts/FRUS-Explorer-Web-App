@@ -9,6 +9,7 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ProjectHome } from '../api/research';
+import type { EditorClient } from '../api/roles';
 import { createTag, importStatusQuery } from '../api/userData';
 import { copy } from '../copy';
 import { hearing, said } from '../test/access';
@@ -1082,7 +1083,7 @@ describe('a page left open as its reader signs out in another tab', () => {
     await act(async () => asked.open());
     expect(await screen.findByRole('button', { name: /^Berlin/ })).toBeTruthy();
     // And whatever changes from then on.
-    await act(() => createTag(client, 'Cuba'));
+    await act(() => createTag(client as EditorClient, 'Cuba'));
     expect(await screen.findByRole('button', { name: /^Cuba/ })).toBeTruthy();
     expect(browser.reload).not.toHaveBeenCalled();
   });
@@ -1175,7 +1176,7 @@ describe.each([...ways, ['through a proxy that passes on nothing of whose page i
     at.who = vida;
     // Hers, and he is there again by the time the server has answered.
     act(() => void window.dispatchEvent(new Event('focus')));
-    const made = createTag(client, 'Berlin').then(() => 'taken', (error: ApiError) => error.code);
+    const made = createTag(client as EditorClient, 'Berlin').then(() => 'taken', (error: ApiError) => error.code);
     at.who = eli;
     await act(async () => first.open());
     await settle();

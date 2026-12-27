@@ -1,8 +1,10 @@
 // The version a page's change names (S38d): the version the page read, carried past the page's own changes answered
 // since, and never past another window's; and each record's changes sent in turn, so that one names what the one
-// before it made. The maps are the module's own, so each test takes records of its own.
-import { describe, expect, it } from 'vitest';
-import { fromVersion, inTurnOf, noteOwnVersion, noteRecordAt, versionToSend } from './recordVersions';
+// before it made; and a change's answer that stands on the page, whatever was asked for before it. The maps are the module's own,
+// so each test takes records of its own.
+import { QueryClient, QueryObserver } from '@tanstack/react-query';
+import { describe, expect, it, vi } from 'vitest';
+import { fromVersion, inTurnOf, noteNamed, noteOwnVersion, noteRecordAt, putAnswer, versionNamed, versionToSend } from './recordVersions';
 
 describe('the version a change names', () => {
   it('is the one the page read, where the page has made no change of the record since', () => {
@@ -49,6 +51,13 @@ describe('the version a change names', () => {
     noteOwnVersion('note', 'N7', 5, 6);
     noteRecordAt('note', 'N7', 6);
     expect(versionToSend('note', 'N7', 4)).toBe(6);
+  });
+
+  it('is known of a change that failed, by what it failed with', () => {
+    const [failed, other] = [new TypeError('Failed to fetch'), new TypeError('Failed to fetch')];
+    noteNamed(failed, 4);
+    noteNamed(other, undefined);
+    expect([versionNamed(failed), versionNamed(other), versionNamed('neither')]).toEqual([4, undefined, undefined]);
   });
 
   it('names the carried version as it is sent, and notes the answer’s', async () => {
@@ -108,5 +117,44 @@ describe('a record’s changes', () => {
     const after = inTurnOf('visitPlan', 'P7', async () => 'sent after a refusal');
     await expect(refused).rejects.toThrow('refused');
     await expect(after).resolves.toBe('sent after a refusal');
+  });
+});
+
+describe('a change’s answer', () => {
+  it('stands where the page reads the record, over a reading begun before it, and until the next', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const queryKey = ['visit', 'P9'];
+    client.setQueryData(queryKey, 'Berlin');
+    let answer: (name: string) => void = () => {};
+    const reading = client.fetchQuery({ queryKey, queryFn: () => new Promise<string>((done) => (answer = done)) });
+    putAnswer(client, queryKey, 'Vienna');
+    answer('Berlin');
+    // Whoever waits for that reading is given what the page has.
+    expect(await reading).toBe('Vienna');
+    expect(client.getQueryData(queryKey)).toBe('Vienna');
+    expect(client.getQueryState(queryKey)?.fetchStatus).toBe('idle');
+    expect(await client.fetchQuery({ queryKey, queryFn: () => 'Laos' })).toBe('Laos');
+  });
+
+  it('has the record read again where it called a reading off, which may have been of a change made since', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const queryKey = ['visit', 'P10'];
+    client.setQueryData(queryKey, 'Berlin');
+    const answers: ((name: string) => void)[] = [];
+    const page = new QueryObserver(client, { queryKey, queryFn: () => new Promise<string>((done) => answers.push(done)), staleTime: Infinity });
+    const leave = page.subscribe(() => {});
+    // The change is made, someone else makes another, and the page reads that before it has the first one's answer.
+    void client.invalidateQueries({ queryKey });
+    expect(answers).toHaveLength(1);
+    putAnswer(client, queryKey, 'Vienna');
+    expect(client.getQueryData(queryKey)).toBe('Vienna');
+    await vi.waitFor(() => expect(answers).toHaveLength(2));
+    answers[1]!('Laos');
+    await vi.waitFor(() => expect(client.getQueryData(queryKey)).toBe('Laos'));
+    // With none under way, it asks for none.
+    putAnswer(client, queryKey, 'Hanoi');
+    await new Promise((done) => setTimeout(done, 20));
+    expect([client.getQueryData(queryKey), answers.length]).toEqual(['Hanoi', 2]);
+    leave();
   });
 });

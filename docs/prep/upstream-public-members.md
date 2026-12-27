@@ -1,8 +1,8 @@
 # Upstream: six of the kit's members are public (FRUS-Explorer#2432)
 
-Filed on 26 December 2026, from what S38a found. The same day a web session opened [FRUS-Explorer#2434](https://github.com/joshbotts/FRUS-Explorer/pull/2434) for it, together with #2433 (`upstream-linux-sqlite-tests.md`), cut from `v2` at `1f224be9`. It waits for the owner's Mac check and merge. The lines below are the web's at `main` `9fc3fe25`, and the app's at the pin, `4313ab3a`.
+Filed on 26 December 2026, from what S38a found. The same day a web session opened [FRUS-Explorer#2434](https://github.com/joshbotts/FRUS-Explorer/pull/2434) for it, together with #2433 (`upstream-linux-sqlite-tests.md`), cut from `v2` at `1f224be9`. It merged that day, at 20:53 UTC, as `c43039b7`, and the pin moved there the same evening (Taken, below). The lines below are the web's at `main` `9fc3fe25`, and the app's at the pin before, `4313ab3a`.
 
-**S42b needs it,** in wave 6: without `FacetBucket`'s initializer the server can't have the kit sort and filter the volumes' rows by name, as the app's panel does. So the pull request and a pin move past it land before S42b starts. PLAN's row for S42b ends by telling its session to file an issue for this and leave the names for the next pin move. That issue is #2432, so those words go with the pin move, and the names stay in the row.
+**S42b needs it,** in wave 6: without `FacetBucket`'s initializer the server can't have the kit sort and filter the volumes' rows by name, as the app's panel does. So the pull request and a pin move past it land before S42b starts. PLAN's row for S42b ended by telling its session to file an issue for this and leave the names for the next pin move. That issue is #2432, so those words went with the pin move, and the names stay in the row.
 
 ## What it makes public
 
@@ -43,3 +43,14 @@ The five functions change by the one word. The initializer was the compiler's, a
 ## Then, S42b: a volume's name in the facets
 
 S42b has `buckets(_:in:)` (`Facets.swift` :332) make each volume's row again with `FacetBucket(key:label:count:)`, as the app's `FacetPanelView.rows(for:in:)` does (:987). It then needs the catalogue, from the routes (:216 and :269) and from `FacetsAPIParityTests` (:58, :161, :190 and :221). The rows are sorted and filtered after that (:216), so both go by the name, as in the app. The label is the app's `volumeLabel(_:entry:)` (:1106): the volume's topic and then its tag, "Germany and Austria · 1948 v2"; the tag alone where the title says no more; and the id where the catalogue has no entry. The kit's `VolumeLabels.distilledVolumeLabelParts(volumeId:subseries:title:)`, public already, gives the two parts. A row's key stays the id, so what a reader chooses (:269) and an address with it stay as they are.
+
+## Taken
+
+By the pin's move to `c43039b7` on 26 December (the log's entry, Session 38g, second follow-up), steps 1 to 5:
+- **Step 1:** the golden files were made again from S38a's export, by the owner's choice, and only their provenance and the index summary's timings changed.
+- **Step 2:** the four copies and the ranking are gone, and each caller names the kit's. Over the fixtures the server's answers, recorded before and after, are the same byte for byte. One thing differs that the fixtures can't show: in a list, after a name that holds an Arabic or a Hebrew letter, the kit's `quotedList(_:locale:)` leaves the comma outside the quotation mark, where the copy put it inside. The app's lists do the same, so it's the kit's to mend, and it has been filed as [FRUS-Explorer#2435](https://github.com/joshbotts/FRUS-Explorer/issues/2435) since 27 December.
+- **Step 3:** the tests that held the copies are gone, and the rest changed as above.
+- **Step 4:** `scripts/kit-tests-left-out` is empty.
+- **Step 5:** the records say so.
+
+S42b's part is still to do. `Facets.swift` changed by its comment alone, so the lines above still hold.

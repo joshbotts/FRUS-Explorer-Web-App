@@ -38,12 +38,15 @@ export function outcomeLine(done: string, outcome: CorrectionOutcome, undone = f
 
 export function PersonSheet({
   row,
+  opened,
   list,
   curator,
   onClose,
   onSaid,
 }: {
   row: PersonRow;
+  /** The version of the list the row was drawn from. The list can have been read again since, and number everyone otherwise. */
+  opened: string | undefined;
   list: PeopleList;
   curator: boolean;
   /** Called once it has closed, with what a correction did, or nothing. */
@@ -93,7 +96,7 @@ export function PersonSheet({
    */
   async function correct(done: string, send: (version: string) => Promise<CorrectionOutcome>) {
     if (busy || !data) return;
-    if (data.version !== list.version) {
+    if (data.version !== opened || list.version !== opened) {
       changed();
       return;
     }

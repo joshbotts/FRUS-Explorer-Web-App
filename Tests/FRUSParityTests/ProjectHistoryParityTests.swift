@@ -140,12 +140,10 @@ import Testing
              "Tags are labels you apply to research notes and documents. They work in every project.", "settings",
              "tagsFooter: 'Tags are labels you apply to research notes and documents. They work in every project.'"),
             (settings, "SettingsView", "settings.tags.merge.title", "Merge Tag", "mergeTag", "title: 'Merge Tag'"),
-            // The web's names no saved search: `UserStore.mergeTag` moves the tag on notes and documents, and a saved search
-            // that filters by it keeps it.
             (settings, "SettingsView", "settings.tags.merge.explanation",
              #"The app switches every note, document, and saved search that uses “\(name)” to the tag you choose. Then it deletes “\(name)”."#,
              "mergeTag",
-             "`The app switches every note and document that uses “${name}” to the tag you choose. Then it deletes “${name}”.`"),
+             "`The app switches every note, document, and saved search that uses “${name}” to the tag you choose. Then it deletes “${name}”.`"),
             (home, "ProjectHomeView", "project.home.title", "Project Home", "projectHome", "title: 'Project Home'"),
             (home, "ProjectHomeView", "project.home.missing.title", "No Project Selected", "projectHome", "missingTitle: 'No Project Selected'"),
             (home, "ProjectHomeView", "project.home.missing.detail", "Choose a project from the project picker to see its workspace.",
@@ -342,8 +340,9 @@ import Testing
         }
         // A name's closing quotation mark takes the comma or the period after it, in the two merges' explanations.
         #expect(settings.contains(#"SemanticMapPlateScope.insideQuotes(String(localized: "settings.tags.merge.explanation","#))
-        #expect(try Self.web("settings/ProjectsSettings.tsx").contains("{insideQuotes(copy.projects.mergeExplanation(source.name))}"))
-        #expect(try Self.web("settings/TagEditor.tsx").contains("{[insideQuotes(copy.mergeTag.explanation(source.name)), searchesLine].filter(Boolean).join(' ')}"))
+        #expect(try Self.web("settings/ProjectsSettings.tsx")
+            .contains("{insideQuotes(whose(copy.projects.mergeExplanation(source.name), copy.spaces.teams.mergeExplanation(source.name)))}"))
+        #expect(try Self.web("settings/TagEditor.tsx").contains("{insideQuotes(copy.mergeTag.explanation(source.name))}"))
         // So does one saved search's, in the question about a tag; and the question names every search that filters by it.
         #expect(questions.contains(#"parts.append(SemanticMapPlateScope.insideQuotes(String(format: String(localized: "tag.delete.savedSearch %@","#))
         NoteViewParityTests.expect(try Self.web("settings/TagEditor.tsx"), holds: [
@@ -417,11 +416,13 @@ import Testing
             #"const whitespacesAndNewlines = /^[\t\n\v\f\r\u{0085}\u{2028}\u{2029}\p{Zs}]+|[\t\n\v\f\r\u{0085}\u{2028}\u{2029}\p{Zs}]+$/gu;"#,
             "const project = projects.find((item) => item.id.toUpperCase() === activeProjectId.toUpperCase());",
             "const question = trimmedQuestion(project?.researchQuestion ?? ''); return question === '' ? undefined : question;",
-            "const related = lead.relatedCount === 1 ? copy.projectHome.relatedOne : copy.projectHome.relatedMany(lead.relatedCount);",
+            // In a team's space the team's documents, the web's own words (S39c).
+            "const related = count === 1 ? whose(copy.projectHome.relatedOne, copy.spaces.teams.relatedOne) : whose(copy.projectHome.relatedMany(count), copy.spaces.teams.relatedMany(count));",
             "return lead.isEditorialNote ? `${related} · ${copy.projectHome.editorialNote}` : related;",
         ], file: "projectRules.ts")
         NoteViewParityTests.expect(try Self.web("research/ProjectHomeScreen.tsx"), holds: [
-            "const trimmed = trimmedQuestion(text); if (trimmed === saved.current) return;",
+            "const sameQuestion = (one: string, other: string) => trimmedQuestion(one) === trimmedQuestion(other);",
+            "save: (text, read) => updateProject(editor, projectId, { researchQuestion: trimmedQuestion(text) }, read), same: sameQuestion,",
         ], file: "ProjectHomeScreen.tsx")
         NoteViewParityTests.expect(try Self.app("Search/SearchModels.swift"), holds: [
             "guard checklistMode, !loggingEnabled else { return nil }",
@@ -479,7 +480,7 @@ import Testing
             "{refs.length > 0 && (", "subjects={chosenSubjects(all, refs)}", "{showsSuggestions(search, suggested) && (",
             "subjects={filteredSubjects(all, search)}", "empty={copy.projectHome.focusSubjectsNoMatches}",
             "const next = toggledSubjects(latest.current ?? cachedRefs(client, projectId) ?? stored, ref);",
-            "unsent.current = ifStillTheirs((from) => updateProject(client, projectId, { defaultSubjectTagIds: [...next] }, from));",
+            "unsent.current = ifStillTheirs((from) => updateProject(editor, projectId, { defaultSubjectTagIds: [...next] }, from));",
             "const subjects = vocabulary.data ? chosenSubjects(vocabulary.data.items, chosen.refs) : (home.focusSubjects ?? []);",
         ], file: "FocusSubjects.tsx")
         // The editor's sections, search, rows and toggle.

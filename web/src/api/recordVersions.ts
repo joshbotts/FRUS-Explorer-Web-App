@@ -3,6 +3,7 @@
 // change. A page's own changes do not make what it shows stale: a change made before the page's earlier changes were
 // answered was made from the version they moved the record from, and is sent naming the version they moved it to.
 // A version another window or another member made is never noted here, so a change made from before theirs is refused.
+import type { QueryClient, QueryKey } from '@tanstack/react-query';
 import { ifStillTheirs } from './changes';
 
 /** The versions each record's own changes moved it from and to, as their answers gave them, by kind and id. */
@@ -54,6 +55,32 @@ export async function fromVersion<T>(
   const answer = await send(sent);
   noteOwnVersion(kind, id, sent, version(answer));
   return answer;
+}
+
+/** The version each change that failed had named, by what it failed with. */
+const namedBy = new WeakMap<Error, number>();
+
+/** Notes that a change naming `version` failed with `error`, which may tell nothing of whether it was made. */
+export function noteNamed(error: unknown, version: number | undefined) {
+  if (version !== undefined && error instanceof Error) namedBy.set(error, version);
+}
+
+/** The version that the change which failed with `error` had named: one made from it moved the record past it. */
+export function versionNamed(error: unknown): number | undefined {
+  return error instanceof Error ? namedBy.get(error) : undefined;
+}
+
+/**
+ * Puts a record where the page reads it, as a change's answer gives it: a reading still under way may have begun before the
+ * change, and would put it back as it was. That reading may as well have been of a change made since, so it is asked for again.
+ */
+export function putAnswer<Data>(client: QueryClient, queryKey: QueryKey, answer: Data) {
+  const only = { queryKey, exact: true };
+  const wasRead = client.isFetching(only) > 0;
+  // In this order the cache keeps what is put there as the reading is called off.
+  client.setQueryData(queryKey, answer);
+  const off = client.cancelQueries(only);
+  if (wasRead) void off.then(() => client.invalidateQueries(only));
 }
 
 /** Each record's changes in turn: one is sent once the one before it is answered, so that it names what that one made. */

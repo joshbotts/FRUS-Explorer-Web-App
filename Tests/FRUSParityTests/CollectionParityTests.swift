@@ -1556,9 +1556,9 @@ import Testing
                 "CollectionsScreen.tsx's row orders its buttons as the app's menu")
         NoteViewParityTests.expect(screen, holds: [
             "const [name, setName] = useState(collection.name);",
-            "onRename={(name, version) => renameCollection(client, renaming.id, name, version)}",
+            "onRename={(name, version) => renameCollection(editor, renaming.id, name, version)}",
             "{copy.collections.deleteTitle(collection.listName)}",
-            "<p id={messageId}>{copy.collections.deleteMessage}</p>",
+            "<p id={messageId}>{whose(copy.collections.deleteMessage, copy.spaces.teams.collectionDelete)}</p>",
         ], file: "CollectionsScreen.tsx")
         NoteViewParityTests.expect(try Self.app("Collections/CollectionOutline+App.swift"), holds: [
             "guard savedSearchId != nil else { return visibleRows(in: items, collapsedHeadingIds: collapsedHeadingIds) }",
@@ -1940,13 +1940,15 @@ import Testing
         let screen = try Self.web("collections/CollectionEditorScreen.tsx")
         NoteViewParityTests.expect(screen, holds: [
             "await whenAnswered(detail.id); const latest = client.getQueryData<CollectionDetail>(collectionQuery(detail.id).queryKey);",
-            "const holding = deletionHolding(entry, typed); if (!holding) { await remove(entryId); return; }",
+            "const holding = deletionHolding(entry, typed); if (!holding) { await remove(editor, entryId); return; }",
             // One question at a time, the first asked, and none over a dialog opened while the answers came.
             "if (document.querySelector('dialog[open]')) return; setDeleting((current) => current ?? { entryId, holding });",
-            "onRemove: unrecognized ? undefined : (typed) => void requestRemove(id, typed),",
-            "if (!confirmed) handBack(() => rowMenu(entryId)); else await remove(entryId);",
+            "onRemove: unrecognized ? undefined : (typed) => void requestRemove(editor, id, typed),",
+            "if (!confirmed) handBack(() => rowMenu(entryId)); else await remove(editor, entryId);",
             "{copy.collectionEditor.entryDeleteTitle[holding]}",
-            "<p id={messageId}>{copy.collectionEditor.entryDeleteMessage[holding]}</p>",
+            // The app's words by what the row holds, but for a document's in a team's space (S39c).
+            "const entryDeleteMessage: Record<EntryHolding, string> = { ...copy.collectionEditor.entryDeleteMessage,",
+            "<p id={messageId}>{entryDeleteMessage[holding]}</p>",
         ], file: "CollectionEditorScreen.tsx")
         let cancel = try #require(screen.range(of: "{copy.collectionEditor.entryDeleteCancel}"))
         let action = try #require(screen.range(of: "{copy.collectionEditor.entryDeleteAction[holding]}"))
@@ -1962,7 +1964,7 @@ import Testing
             "const override = entry.titleOverride?.trim() || undefined; const title = override ?? entry.header ?? entry.documentId;",
             #"{override && entry.header && <p className="meta entry-heading">{entry.header}</p>}"#,
             "{ kind: 'item', label: copy.collectionEditor.deleteHeadingOnly, onSelect: () => actions.onRemove?.(), destructive: true },",
-            "const pending = saver.pending; saver.flush(); onRemove(pending ? typed.current : undefined);",
+            "const pending = saver.pending; saver.flush(); onRemove(pending ? typed?.text : undefined);",
         ], file: "EntryRows.tsx")
         NoteViewParityTests.expect(try Self.web("collections/collectionRules.ts"), holds: [
             "if (entry.kind === 'prose' && typed !== undefined) return typed.replace(whitespacesAndNewlines, '') !== '' ? 'noteBlockText' : null; return entry.holds ?? null;",

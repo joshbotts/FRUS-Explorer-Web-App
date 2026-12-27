@@ -1,28 +1,35 @@
 // The People screen's rules, the app's (`Browser/PersonIndexView.swift`, `Browser/PersonCorrectionsView.swift`,
-// `Browser/VolumeSubjectsView.swift`, app code), mirrored: the list's filter, a row's spoken line, the merge picker's
+// `Browser/VolumeSubjectsView.swift`, app code), mirrored: the list by letter, a row's spoken line, the merge picker's
 // filter, the merge's question with its warning when the two records match different entries of the name authority,
 // a subject chip's spoken value and its pivot's count, each count in the one form at exactly one, grouped, as the
 // kit's `CountCopy` has it. The sheet's values, whether a section has any and the order within each are the server's,
-// from the kit (People.swift); PersonSheet.tsx lays the sections out in the app's order.
-import type { PeopleList, PersonRow, PersonSubject } from '../api/people';
+// from the kit (People.swift); PersonSheet.tsx lays the sections out in the app's order. Whom a typed name finds in the list
+// is the server's too, where the app's list matches a person's own name alone (FRUS-Explorer#2350, PLAN's S42a).
+import type { PeopleFound, PeopleList, PersonRow, PersonSubject } from '../api/people';
 import { counted } from '../browse/annotationRules';
 import { copy } from '../copy';
 
-/** `PersonIndexView.displaySections`: the rows whose name holds the query, case aside, by letter, empty letters left out. */
-export function displaySections(list: PeopleList, query: string): PeopleList['sections'] {
-  if (!query) return list.sections;
-  const q = query.toLowerCase();
+/**
+ * `PersonIndexView.displaySections`: the rows of the people `found`, by letter, empty letters left out, and every row where
+ * no name is looked up. People found in a list of another version have other numbers in this one, and narrow it to no one's.
+ */
+export function displaySections(list: PeopleList, found: Pick<PeopleFound, 'version' | 'rollupIds'> | null): PeopleList['sections'] {
+  if (found?.version !== list.version) return list.sections;
+  const numbers = new Set(found.rollupIds);
   return list.sections
-    .map((section) => ({ letter: section.letter, people: section.people.filter((row) => row.name.toLowerCase().includes(q)) }))
+    .map((section) => ({ letter: section.letter, people: section.people.filter((row) => numbers.has(row.rollupId)) }))
     .filter((section) => section.people.length > 0);
 }
 
 /**
  * `PersonIndexRow.accessibilityLabelText`: the name, the line, the documents that name the person and the suggestion, one
  * stop; the documents through `PersonIndexView.spokenMentionCount`, the kit's `CountCopy.documents`, "1 document" at one.
+ * The spelling a volume prints, where it is what the name typed found them by, comes after the name, as the app's Person
+ * filter has it (`PersonMatchRow`).
  */
-export function rowLabel(row: PersonRow): string {
+export function rowLabel(row: PersonRow, spelling?: string): string {
   const parts = [row.name];
+  if (spelling) parts.push(copy.people.alsoPrinted(spelling));
   if (row.subtitle) parts.push(row.subtitle);
   if (row.mentionCount > 0) {
     parts.push(counted(row.mentionCount, copy.people.mentionCountSpokenOne, copy.people.mentionCountSpokenMany));

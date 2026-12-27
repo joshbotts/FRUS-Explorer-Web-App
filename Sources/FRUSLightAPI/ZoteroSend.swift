@@ -442,6 +442,10 @@ enum ZoteroRoutes {
             return JobFailed(failure.detail)
         }
         try await job.step(checkingKey)
+        // Someone taken out of the team, or who left it, while the send's documents were being gathered, which can take a
+        // while, is sent none of its records (PLAN's S39c): `stopSends(of:from:)` found no send of theirs to stop then, and
+        // finds each one queued before it looked.
+        guard await SpaceGuard.stillMember(access, store: store) else { throw JobCancelled() }
         // The key as it is when the send runs: one removed since the send was asked for sends nothing.
         let key: String
         let keyUpdatedAt: Date
@@ -563,6 +567,15 @@ enum ZoteroRoutes {
     /// Stops each send from the team `space` that waits or runs, as `by` asked, once the team is deleted (PLAN's S38c).
     static func stopSends(from space: String, by: String?, in queue: any JobQueue) async {
         for job in await queue.jobs() where job.kind == .zoteroSend && !job.state.isFinished && self.space(ofJob: job.subject) == space {
+            _ = try? await queue.cancel(job.id, by: by)
+        }
+    }
+
+    /// Stops each send of `person`'s from the team `space` that waits or runs, as `by` asked, once they are no longer in the
+    /// team (PLAN's S39c): it takes the team's records to their own library, and the store keeps nothing of it after.
+    static func stopSends(of person: PersonID, from space: String, by: String?, in queue: any JobQueue) async {
+        for job in await queue.jobs() where job.kind == .zoteroSend && !job.state.isFinished && job.requestedBy == person.id
+            && self.space(ofJob: job.subject) == space {
             _ = try? await queue.cancel(job.id, by: by)
         }
     }

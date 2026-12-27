@@ -1,8 +1,9 @@
 // Browse's clusters (PLAN's S28d): the semantic map's regions as the Mac's Browse lists them (`ClustersIndexView`) and a
 // region's documents as it opens one (`ClusterDocumentsView`), each the kit's `ClustersAxis` (S28a) on the server, over
 // the map's reading (S28c); and Save as Working Corpus, the kit's capture of a region's members, at the app's 15,000.
-import { infiniteQueryOptions, queryOptions, type QueryClient } from '@tanstack/react-query';
+import { infiniteQueryOptions, queryOptions } from '@tanstack/react-query';
 import { getJSON } from './client';
+import type { EditorClient } from './roles';
 import type { CorpusCoverage, WorkingCorpus, WorkingCorpusDetail } from './searchSets';
 import { change } from './userData';
 
@@ -141,7 +142,7 @@ function timeZone(): string | undefined {
  * Save as Working Corpus: the server captures the region's members as the kit does, the first 15,000 with the whole count
  * beside them, and names the corpus by the map's rule and the time; the corpora's lists are asked again.
  */
-export async function saveClusterCorpus(client: QueryClient, cluster: number, layout: string): Promise<WorkingCorpus> {
+export async function saveClusterCorpus(client: EditorClient, cluster: number, layout: string): Promise<WorkingCorpus> {
   const saved = (await change<WorkingCorpus>(client, 'POST', '/api/v1/me/working-corpora/cluster', { cluster, layout, timeZone: timeZone() }))!;
   void client.invalidateQueries({ queryKey: ['workingCorpora'] });
   return saved;

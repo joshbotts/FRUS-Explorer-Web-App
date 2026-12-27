@@ -30,6 +30,7 @@ import { columnPath, niceStep, useWidth } from '../search/Readings';
 import { announce } from '../shell/announce';
 import { handBack } from '../shell/focus';
 import { requestHeadingFocus, useHeadingReady } from '../shell/headingFocus';
+import { useEditorClient } from '../shell/role';
 import { useDocumentTitle } from '../shell/useDocumentTitle';
 import { PlanPicker, type PlanPickerRequest } from '../visits/PlanPicker';
 import { ProvenanceChip } from './Chips';
@@ -376,15 +377,17 @@ export function Record({ collection }: { collection: ArchivalCollection }) {
 
 /**
  * `fetchCitingDocumentsForPlan(expected:)`: every indexed document drawn from the record, then the picker over the whole
- * set, the source alone, its basis saying so where the fetch's ceiling cut it; none fetched, no picker, as the app's.
+ * set, the source alone, its basis saying so where the fetch's ceiling cut it; none fetched, no picker, as the app's. A
+ * viewer of a team has none.
  */
 function AddCitingToVisit({ collection }: { collection: ArchivalCollection }) {
   const me = useQuery(meQuery);
+  const editor = useEditorClient();
   const [fetching, setFetching] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const [request, setRequest] = useState<PlanPickerRequest | null>(null);
   const button = useRef<HTMLButtonElement>(null);
-  if (me.data?.userData !== true) return null;
+  if (me.data?.userData !== true || !editor) return null;
   async function fetchSeeds() {
     if (fetching) return;
     setFetching(true);
@@ -424,6 +427,7 @@ function AddCitingToVisit({ collection }: { collection: ArchivalCollection }) {
       )}
       {request && (
         <PlanPicker
+          editor={editor}
           request={request}
           onClose={() => {
             setRequest(null);

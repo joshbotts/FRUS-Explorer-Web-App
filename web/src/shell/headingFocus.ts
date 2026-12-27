@@ -25,11 +25,12 @@ function focusHeadingIfReady(): void {
   requested = false;
   const read = taken === heading;
   taken = null;
-  const active = document.activeElement;
+  // What is hidden as the screen changes, as the header's links are at a team that has gone, has it for a moment more.
+  const active = document.activeElement?.closest('[hidden]') ? null : document.activeElement;
   if (read && active === heading) return;
   // Focus on a link that is still here, or that the reader moved elsewhere in the meantime, as into the frame, stays. So
   // does the heading's own, where Back goes from one document to another: it is the same heading, whose new words are said.
-  if (active && active !== document.body && active.tagName !== 'MAIN') announce(heading.textContent ?? '');
+  if (active && active !== document.body && active.tagName !== 'MAIN') announce(heading.textContent ?? '', { ofThePage: true });
   else heading.focus({ preventScroll: true });
 }
 

@@ -95,8 +95,10 @@ import { noteFocus } from '../shell/focus';
 import { useHeadingReady } from '../shell/headingFocus';
 import { MenuButton } from '../shell/MenuButton';
 import { useNotePage } from '../shell/notePage';
+import { useEditorClient } from '../shell/role';
 import { saveFile } from '../shell/saveFile';
 import { ScopePicker } from '../shell/ScopePicker';
+import { whose } from '../shell/space';
 import { useDocumentTitle } from '../shell/useDocumentTitle';
 import { addressScope, type ScopeGroup, scopeFields, scopeGroups, scopeValue, shortListPlace } from './analyticsRules';
 import { Empty } from './CorpusAnalyticsScreen';
@@ -207,7 +209,7 @@ function useMapScopes(reading: SemanticMapReadingContext | undefined): ScopeGrou
         { kind: 'savedSearch', items: research.savedSearches, label: words.research.savedSearch },
       ];
       const own = lists.filter((list) => list.items.length > 0).map((list) => ({
-        label: words.research.group(list.label),
+        label: whose(words.research.group(list.label), copy.spaces.teams.research(list.label)),
         options: list.items.map((item) => ({ value: `${setValue}${list.kind}:${item.id}`, label: item.name })),
       }));
       groups.splice(1, 0, ...own);
@@ -296,8 +298,10 @@ export function SemanticAnalyticsScreen() {
   const answer = regions.data;
   const whole = answer !== undefined && points.data !== undefined && points.data.byteLength === answer.documentCount * bytesPerPoint;
   const client = useQueryClient();
+  const permitted = useEditorClient();
   const me = useQuery(meQuery);
-  const canSave = me.data?.userData === true;
+  // Who saves what a card holds as a working corpus: anyone where the server keeps user data, but a viewer of a team (S39c).
+  const editor = me.data?.userData === true ? permitted : null;
 
   // The slice the address names, both poles or neither: its answer, and its points once it is laid out.
   const named: SemanticMapPoles | undefined = search.from !== undefined && search.to !== undefined ? { from: search.from, to: search.to } : undefined;
@@ -1083,8 +1087,7 @@ export function SemanticAnalyticsScreen() {
                       <LassoCard
                         key={lasso.serial}
                         capture={lasso.capture}
-                        canSave={canSave}
-                        onSave={() => saveLassoCorpus(client, lasso.path, scope, lasso.poles)}
+                        onSave={editor ? () => saveLassoCorpus(editor, lasso.path, scope, lasso.poles) : undefined}
                         onDismiss={() => {
                           setLasso(undefined);
                           keysRef.current?.focus();
@@ -1116,7 +1119,7 @@ export function SemanticAnalyticsScreen() {
                         layout={layout}
                         scope={scope}
                         scoped={scope !== undefined}
-                        canSave={canSave}
+                        editor={editor}
                         onDismiss={dismissRegion}
                         onShow={(key) => void show(key)}
                       />

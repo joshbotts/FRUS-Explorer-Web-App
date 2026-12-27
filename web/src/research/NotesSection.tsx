@@ -3,14 +3,17 @@
 // changed, a row that opens the note in the editor; then, just after a highlight is made, Add Note
 // to Highlight, which makes a note that the highlight takes as its own, as the app's link; and Add
 // Note. No row is deleted here, as none is in the app's rail: All Notes and the editor delete. A
-// document's note block from a research database says so under its text (S16e), the web's own line.
+// document's note block from a research database says so under its text (S16e), the web's own line. A viewer of a team
+// adds none, and a row opens the note for them to read (S39c).
 import { useRef, useState } from 'react';
 import { errorMessage } from '../api/client';
 import type { NoteSummary } from '../api/types';
 import { copy } from '../copy';
 import { NoteEditor } from './NoteEditor';
+import { NoteReading } from './NoteReading';
 import { railText, timeSince } from './notesRules';
 import { handBack } from '../shell/focus';
+import { useEditorClient } from '../shell/role';
 import { useNow } from '../shell/useNow';
 
 /** What the editor is open on: a note, a new one, or a new one for the pending highlight. */
@@ -23,6 +26,9 @@ export function NotesSection({
   error,
   pendingHighlightId,
   onPendingUsed,
+  namedNoteId,
+  namedNoteMissing = false,
+  onDeleted,
   toggle,
 }: {
   volumeId: string;
@@ -33,12 +39,18 @@ export function NotesSection({
   pendingHighlightId?: string | null;
   /** Add Note to Highlight was chosen: the highlight is no longer pending, saved or not, as the app's. */
   onPendingUsed?: () => void;
+  /** The note the address names, whose row is marked, and whether it isn't among these (`useNamedNote.ts`). */
+  namedNoteId?: string;
+  namedNoteMissing?: boolean;
+  /** Told, by its id, of a note that the reader deletes in its editor. */
+  onDeleted?: (id: string) => void;
   /** The section's disclosure, which takes focus when the row that opened the editor has gone. */
   toggle: { current: HTMLButtonElement | null };
 }) {
   const now = useNow();
   const list = useRef<HTMLDivElement>(null);
   const [composing, setComposing] = useState<Composing | null>(null);
+  const editor = useEditorClient();
   /** What opened the editor, which focus goes back to. */
   const opener = useRef<{ noteId?: string; action?: 'add' | 'addToHighlight' } | null>(null);
 
@@ -68,6 +80,12 @@ export function NotesSection({
   if (!notes) return <p role="status">{copy.notes.loading}</p>;
   return (
     <div ref={list}>
+      {namedNoteMissing && (
+        <p className="note note-not-here" tabIndex={-1}>
+          {copy.teamNotes.notHere}
+        </p>
+      )}
+      {notes.length === 0 && !editor && <p className="note">{copy.spaces.viewer.noNotes}</p>}
       {notes.length > 0 && (
         <ul className="note-list">
           {notes.map((note) => (
@@ -76,6 +94,7 @@ export function NotesSection({
                 type="button"
                 className="note-row"
                 data-id={note.id}
+                aria-current={note.id === namedNoteId ? 'true' : undefined}
                 aria-haspopup="dialog"
                 onClick={() => {
                   opener.current = { noteId: note.id };
@@ -92,40 +111,47 @@ export function NotesSection({
           ))}
         </ul>
       )}
-      <div className="note-actions">
-        {pendingHighlightId && (
+      {editor && (
+        <div className="note-actions">
+          {pendingHighlightId && (
+            <button
+              type="button"
+              className="add-note add-to-highlight"
+              aria-haspopup="dialog"
+              onClick={() => {
+                opener.current = { action: 'addToHighlight' };
+                setComposing({ linkedHighlightId: pendingHighlightId });
+                onPendingUsed?.();
+              }}
+            >
+              {copy.notes.addToHighlight}
+            </button>
+          )}
           <button
             type="button"
-            className="add-note add-to-highlight"
+            className="add-note"
             aria-haspopup="dialog"
             onClick={() => {
-              opener.current = { action: 'addToHighlight' };
-              setComposing({ linkedHighlightId: pendingHighlightId });
-              onPendingUsed?.();
+              opener.current = { action: 'add' };
+              setComposing({});
             }}
           >
-            {copy.notes.addToHighlight}
+            <span aria-hidden="true">+</span> {copy.notes.add}
           </button>
-        )}
-        <button
-          type="button"
-          className="add-note"
-          aria-haspopup="dialog"
-          onClick={() => {
-            opener.current = { action: 'add' };
-            setComposing({});
-          }}
-        >
-          <span aria-hidden="true">+</span> {copy.notes.add}
-        </button>
-      </div>
-      {composing && (
+        </div>
+      )}
+      {composing && !editor && 'note' in composing && <NoteReading note={composing.note} onClose={closed} />}
+      {composing && editor && (
         <NoteEditor
+          editor={editor}
           volumeId={volumeId}
           documentId={documentId}
           note={'note' in composing ? composing.note : undefined}
           linkedHighlightId={'note' in composing ? undefined : composing.linkedHighlightId}
-          onClose={closed}
+          onClose={(outcome) => {
+            if (outcome === 'deleted' && 'note' in composing) onDeleted?.(composing.note.id);
+            closed();
+          }}
         />
       )}
     </div>

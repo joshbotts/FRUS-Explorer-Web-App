@@ -9,11 +9,13 @@
 // Since PLAN's S34a a corpus is made from others here, as the app's list and a corpus's screen make one
 // (`CorpusDocumentsView`, `WorkingCorpusActions`): Select, and in the list Combine…, Documents in Common… and
 // Subtract…, or on a corpus's screen the documents chosen, a volume at a time or one by one, saved as a
-// corpus, or the rest of it (`CorpusDerivation.tsx`). A corpus's screen opens its Word Cloud (L65).
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+// corpus, or the rest of it (`CorpusDerivation.tsx`). A corpus's screen opens its Word Cloud (L65). A viewer of a team (S39c)
+// opens the corpora and their clouds, and chooses nothing, since what is chosen is only ever saved.
+import { useQuery } from '@tanstack/react-query';
 import { getRouteApi, Link, useNavigate } from '@tanstack/react-router';
 import { useId, useRef, useState } from 'react';
 import { ApiError, errorMessage } from '../api/client';
+import type { EditorClient } from '../api/roles';
 import {
   type CorpusDerivationRequest,
   deleteCorpus,
@@ -30,6 +32,8 @@ import { HeldButton } from '../shell/HeldButton';
 import type { MenuEntry } from '../shell/MenuButton';
 import { closeAtOnce, Modal } from '../shell/Modal';
 import { useVersionRead } from '../shell/recordChanged';
+import { useEditorClient } from '../shell/role';
+import { whose } from '../shell/space';
 import { useDocumentTitle } from '../shell/useDocumentTitle';
 import { corpusName } from '../search/WorkingCorpora';
 import { BrowseAxes } from './BrowseAxes';
@@ -63,8 +67,10 @@ export function CorporaScreen() {
   useDocumentTitle(copy.corpora.title);
   useHeadingReady(!corpora.isPending);
   const items = corpora.data?.items;
+  const editor = useEditorClient();
   const choosing = useChoosing();
-  const derivation = useDerivation(choosing);
+  const selecting = editor !== null && choosing.selecting;
+  const derivation = useDerivation(editor, choosing);
   const [subtracting, setSubtracting] = useState<{ first: WorkingCorpus; second: WorkingCorpus; opener: HTMLElement | null } | null>(null);
   // The corpora chosen, in the list's order, as the app's actions take them (`WorkingCorpusSelectionMenu`).
   const chosen = (items ?? []).filter((corpus) => choosing.chosen.has(corpus.id));
@@ -109,21 +115,23 @@ export function CorporaScreen() {
       ) : items.length === 0 ? (
         <div className="empty">
           <h2>{copy.corpora.emptyTitle}</h2>
-          <p>{copy.corpora.emptyDetail}</p>
+          <p>{editor ? copy.corpora.emptyDetail : copy.spaces.viewer.noCorpora}</p>
         </div>
       ) : (
         <>
-          {choosing.selecting ? (
+          {selecting ? (
             <SelectionBar choosing={choosing} count={chosen.length} entries={entries} />
           ) : (
-            <div className="manage">
-              <SelectButton choosing={choosing} />
-            </div>
+            editor && (
+              <div className="manage">
+                <SelectButton choosing={choosing} />
+              </div>
+            )
           )}
           {derivation.view}
-          <ul className={choosing.selecting ? 'volume-list choosing' : 'volume-list'} aria-label={copy.corpora.title}>
+          <ul className={selecting ? 'volume-list choosing' : 'volume-list'} aria-label={copy.corpora.title}>
             {items.map((corpus) =>
-              choosing.selecting ? (
+              selecting ? (
                 // While choosing, a press anywhere on the row chooses it or lets it go, as the app's row toggles
                 // (`WorkingCorpusChoiceRow`), and the row opens nothing.
                 <li key={corpus.id} className="volume-row choice-row">
@@ -157,8 +165,8 @@ export function CorporaScreen() {
               ),
             )}
           </ul>
-          <p className="note">{copy.corpora.listFooter}</p>
-          {subtracting && (
+          <p className="note">{editor ? whose(copy.corpora.listFooter, copy.spaces.teams.corporaFooter) : copy.spaces.viewer.corporaFooter}</p>
+          {subtracting && editor && (
             <SubtractDialog
               first={subtracting.first}
               second={subtracting.second}
@@ -189,8 +197,10 @@ export function CorpusScreen() {
   const [dialog, setDialog] = useState<'rename' | 'delete' | null>(null);
   const opener = useRef<HTMLButtonElement>(null);
   const navigate = useNavigate();
+  const editor = useEditorClient();
   const choosing = useChoosing();
-  const derivation = useDerivation(choosing);
+  const selecting = editor !== null && choosing.selecting;
+  const derivation = useDerivation(editor, choosing);
   // Its documents' keys, in the list's order, and those chosen, as the app's bar offers its two saves.
   const keys = (detail.data?.sections ?? []).flatMap((section) => section.documents.map(documentKey));
   const chosenKeys = keys.filter((key) => choosing.chosen.has(key));
@@ -252,34 +262,39 @@ export function CorpusScreen() {
                 {copy.corpora.wordCloud}
               </a>
             )}
-            {!choosing.selecting && <SelectButton choosing={choosing} />}
-            <button
-              type="button"
-              onClick={(event) => {
-                opener.current = event.currentTarget;
-                setDialog('rename');
-              }}
-            >
-              {copy.corpora.rename}
-            </button>
-            <button
-              type="button"
-              className="destructive"
-              onClick={(event) => {
-                opener.current = event.currentTarget;
-                setDialog('delete');
-              }}
-            >
-              {copy.corpora.delete}
-            </button>
+            {editor && (
+              <>
+                {!selecting && <SelectButton choosing={choosing} />}
+                <button
+                  type="button"
+                  onClick={(event) => {
+                    opener.current = event.currentTarget;
+                    setDialog('rename');
+                  }}
+                >
+                  {copy.corpora.rename}
+                </button>
+                <button
+                  type="button"
+                  className="destructive"
+                  onClick={(event) => {
+                    opener.current = event.currentTarget;
+                    setDialog('delete');
+                  }}
+                >
+                  {copy.corpora.delete}
+                </button>
+              </>
+            )}
           </div>
-          {choosing.selecting && <SelectionBar choosing={choosing} count={choosing.chosen.size} entries={entries} />}
+          {selecting && <SelectionBar choosing={choosing} count={choosing.chosen.size} entries={entries} />}
           {derivation.view}
           {detail.data.sections.map((section) => (
-            <CorpusVolume key={section.volumeId} section={section} choosing={choosing} />
+            <CorpusVolume key={section.volumeId} section={section} choosing={choosing} selecting={selecting} />
           ))}
-          {dialog === 'rename' && (
+          {dialog === 'rename' && editor && (
             <RenameCorpusDialog
+              editor={editor}
               corpus={corpus}
               onClose={() => {
                 setDialog(null);
@@ -287,8 +302,9 @@ export function CorpusScreen() {
               }}
             />
           )}
-          {dialog === 'delete' && (
+          {dialog === 'delete' && editor && (
             <DeleteCorpusDialog
+              editor={editor}
               corpus={corpus}
               onClose={(deleted) => {
                 setDialog(null);
@@ -309,7 +325,15 @@ export function CorpusScreen() {
  * row is its title and date where its volume is indexed and its ids where not, chosen by a press anywhere on it, and
  * opens nothing (`chosenRow`).
  */
-function CorpusVolume({ section, choosing }: { section: WorkingCorpusDetail['sections'][number]; choosing: ReturnType<typeof useChoosing> }) {
+function CorpusVolume({
+  section,
+  choosing,
+  selecting,
+}: {
+  section: WorkingCorpusDetail['sections'][number];
+  choosing: ReturnType<typeof useChoosing>;
+  selecting: boolean;
+}) {
   const heading = `corpus-${section.volumeId}`;
   const keys = section.documents.map(documentKey);
   const allChosen = keys.every((key) => choosing.chosen.has(key));
@@ -317,7 +341,7 @@ function CorpusVolume({ section, choosing }: { section: WorkingCorpusDetail['sec
     <section className="corpus-volume" aria-labelledby={heading}>
       <div className="corpus-volume-header">
         <h2 id={heading}>{section.title ?? section.volumeId}</h2>
-        {choosing.selecting && (
+        {selecting && (
           <button type="button" aria-describedby={heading} onClick={() => choosing.chooseAll(keys, !allChosen)}>
             {allChosen ? copy.corpora.unchooseVolume : copy.corpora.chooseVolume}
           </button>
@@ -325,7 +349,7 @@ function CorpusVolume({ section, choosing }: { section: WorkingCorpusDetail['sec
       </div>
       <ol className="document-list">
         {section.documents.map((document) =>
-          choosing.selecting ? (
+          selecting ? (
             <li key={document.documentId} className="choice-row">
               <label>
                 <input type="checkbox" checked={choosing.chosen.has(documentKey(document))} onChange={() => choosing.toggle(documentKey(document))} />
@@ -367,8 +391,7 @@ function CorpusVolume({ section, choosing }: { section: WorkingCorpusDetail['sec
   );
 }
 
-function RenameCorpusDialog({ corpus, onClose }: { corpus: WorkingCorpus; onClose: () => void }) {
-  const client = useQueryClient();
+function RenameCorpusDialog({ editor, corpus, onClose }: { editor: EditorClient; corpus: WorkingCorpus; onClose: () => void }) {
   const headingId = useId();
   const field = useRef<HTMLInputElement>(null);
   const body = useRef<HTMLDivElement>(null);
@@ -383,7 +406,7 @@ function RenameCorpusDialog({ corpus, onClose }: { corpus: WorkingCorpus; onClos
     if (name.trim() === '' || busy) return;
     setBusy(true);
     try {
-      await renameCorpus(client, corpus.id, name, version);
+      await renameCorpus(editor, corpus.id, name, version);
       closeAtOnce(close);
       announce(copy.said.renamed(name.trim()));
     } catch (error) {
@@ -431,8 +454,15 @@ function RenameCorpusDialog({ corpus, onClose }: { corpus: WorkingCorpus; onClos
   );
 }
 
-function DeleteCorpusDialog({ corpus, onClose }: { corpus: WorkingCorpus; onClose: (deleted: boolean) => void }) {
-  const client = useQueryClient();
+function DeleteCorpusDialog({
+  editor,
+  corpus,
+  onClose,
+}: {
+  editor: EditorClient;
+  corpus: WorkingCorpus;
+  onClose: (deleted: boolean) => void;
+}) {
   const headingId = useId();
   const messageId = useId();
   const cancel = useRef<HTMLButtonElement>(null);
@@ -444,7 +474,7 @@ function DeleteCorpusDialog({ corpus, onClose }: { corpus: WorkingCorpus; onClos
   }
   async function remove() {
     try {
-      await deleteCorpus(client, corpus.id, version);
+      await deleteCorpus(editor, corpus.id, version);
       deleted.current = true;
       closeAtOnce(close);
       announce(copy.said.deleted(corpusName(corpus)));
@@ -466,7 +496,7 @@ function DeleteCorpusDialog({ corpus, onClose }: { corpus: WorkingCorpus; onClos
       <h2 id={headingId} tabIndex={-1}>
         {copy.corpora.deleteTitle(corpusName(corpus))}
       </h2>
-      <p id={messageId}>{copy.corpora.deleteMessage}</p>
+      <p id={messageId}>{whose(copy.corpora.deleteMessage, copy.spaces.teams.corpusDeleteMessage)}</p>
       {failure && (
         <p className="error" role="alert">
           {failure}

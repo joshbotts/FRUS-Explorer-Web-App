@@ -26,6 +26,7 @@ import { isPreparingIndex } from '../noIndex';
 import { handBack } from '../shell/focus';
 import { useHeadingReady } from '../shell/headingFocus';
 import { MenuButton, type MenuEntry } from '../shell/MenuButton';
+import { useEditorClient } from '../shell/role';
 import { PlanPicker, type PlanPickerRequest } from '../visits/PlanPicker';
 import { plainTitle, useDocumentTitle } from '../shell/useDocumentTitle';
 import { ClassificationChip, ConfidenceChip, ProvenanceChip } from './Chips';
@@ -152,13 +153,14 @@ function Section({
 /**
  * `addToVisitMenu`: the Source Note's three-way add, where both claims meet, the note the drawn-from one and the footnotes'
  * pointers the pointed-at one; an option with nothing behind it is absent, and with none the menu is too. Each opens the
- * plan picker over this one document, under its halves.
+ * plan picker over this one document, under its halves. A viewer of a team has none.
  */
 function AddToVisit({ sources }: { sources: SourceExplorer }) {
   const me = useQuery(meQuery);
+  const editor = useEditorClient();
   const [request, setRequest] = useState<PlanPickerRequest | null>(null);
   const holder = useRef<HTMLDivElement>(null);
-  if (me.data?.userData !== true) return null;
+  if (me.data?.userData !== true || !editor) return null;
   // The rows a visit's packet takes (`packetPointers`), all but the Central Foreign Policy File's (FRUS-Explorer#2054).
   const references = sources.unprinted?.packetCount ?? 0;
   const present = (includeSource: boolean, includeExternalRefs: boolean) =>
@@ -178,6 +180,7 @@ function AddToVisit({ sources }: { sources: SourceExplorer }) {
       <MenuButton label={words.addVisit} entries={entries} />
       {request && (
         <PlanPicker
+          editor={editor}
           request={request}
           onClose={() => {
             setRequest(null);

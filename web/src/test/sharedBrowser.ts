@@ -58,7 +58,7 @@ export function sharedBrowser(answers: Record<string, Answer>, { auth = 'local',
     key,
     (url: URL, init?: RequestInit) => {
       const [named, method] = [readerNamed(init), init?.method ?? 'GET'];
-      const theirs = url.pathname.startsWith('/api/v1/me');
+      const theirs = /^\/api\/v1\/(?:me|spaces)(?:\/|$)/.test(url.pathname);
       if (theirs && at.who === null) return new ProblemAnswer(403, 'NOT_SIGNED_IN', 'This request carries no session that is current: sign in.');
       if (at.who !== null && actsForSomeone.test(url.pathname)) {
         if (!unheard && named !== null && decodeURIComponent(named) !== at.who.userId) return new ProblemAnswer(403, 'READER_CHANGED', 'The server’s own words.');

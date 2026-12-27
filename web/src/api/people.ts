@@ -4,7 +4,7 @@
 // Standalone server, or kept for the next export an Import server installs; either way what the browser holds of
 // the people, of search and of the document is asked for again. A sheet's subject chip asks for the volumes covering
 // its subject, its pivot (S21g's follow-up), which the bundled files answer whatever the index holds.
-import { queryOptions, type QueryClient } from '@tanstack/react-query';
+import { keepPreviousData, queryOptions, type QueryClient } from '@tanstack/react-query';
 import { getJSON } from './client';
 import { corpusQueryKeys, retryServerFaults } from './endpoints';
 import { change, searchesChanged } from './userData';
@@ -31,6 +31,40 @@ export interface PeopleList {
   count: number;
   sections: { letter: string; people: PersonRow[] }[];
   /** Whether it has no one in it while the server indexes volumes, whose people it lists once it has finished. */
+  gathering: boolean;
+}
+
+/** A person a typed name finds, as Search's Person field lists them (S42a): what tells them from anyone who shares their name. */
+export interface PersonOffered {
+  rollupId: number;
+  name: string;
+  /** The spelling a volume prints that has the words typed, where their own name lacks them. */
+  printedSpelling?: string;
+  /** Their role, as the volumes' lists of persons give it. */
+  role?: string;
+  /** Their years in those lists and the documents that mention them, "1961–1963 · 245 documents". */
+  yearsAndDocuments: string;
+}
+
+/** Whom a typed name finds, for Search's Person field: the first twenty of them, and how many there are. */
+export interface PeopleOffered {
+  /** The name that found them, since the last one's people stay while the next is asked for. */
+  typed: string;
+  people: PersonOffered[];
+  total: number;
+  /** Whether the server has yet to gather the people its volumes list, and so finds no one by any name. */
+  gathering: boolean;
+}
+
+/** Everyone in the People list a typed name finds (S42a), by their number in the list of the same `version`. */
+export interface PeopleFound {
+  /** The name that found them, since the last one's people stay while the next is asked for. */
+  typed: string;
+  version: string;
+  rollupIds: number[];
+  /** By number, the spelling a volume prints that has the words typed, for those whose own name lacks them. */
+  printedSpellings: Record<string, string>;
+  /** Whether the server has yet to gather the people its volumes list, and so finds no one by any name. */
   gathering: boolean;
 }
 
@@ -152,6 +186,35 @@ export const peopleQuery = queryOptions({
   retry: retryServerFaults,
 });
 
+/** The people `name` finds, for Search's Person field, asked for again while the server is still gathering them. */
+export function peopleOfferedQuery(name: string) {
+  return queryOptions({
+    queryKey: ['people', 'offered', name],
+    queryFn: async ({ signal }): Promise<PeopleOffered> => ({
+      ...(await getJSON<Omit<PeopleOffered, 'typed'>>('/api/v1/people/matches', new URLSearchParams({ q: name }), signal)),
+      typed: name,
+    }),
+    staleTime: 60_000,
+    placeholderData: keepPreviousData,
+    refetchInterval: (query) => (query.state.data?.gathering ? 15_000 : false),
+    retry: retryServerFaults,
+  });
+}
+
+/** Everyone in the list of `version` that `name` finds, asked for again while the server is still gathering them. */
+export function peopleFoundQuery(name: string, version: string) {
+  return queryOptions({
+    queryKey: ['people', 'filter', version, name],
+    queryFn: async ({ signal }): Promise<PeopleFound> => ({
+      ...(await getJSON<Omit<PeopleFound, 'typed'>>('/api/v1/people/filter', new URLSearchParams({ q: name }), signal)),
+      typed: name,
+    }),
+    staleTime: 60_000,
+    refetchInterval: (query) => (query.state.data?.gathering ? 15_000 : false),
+    retry: retryServerFaults,
+  });
+}
+
 export function personQuery(rollupId: number) {
   return queryOptions({
     queryKey: ['people', 'person', rollupId],
@@ -225,14 +288,14 @@ export async function undoPersonCorrection(client: QueryClient, id: string): Pro
 }
 
 export async function reclassify(client: QueryClient, volumeId: string, documentId: string, isEditorialNote: boolean): Promise<CorrectionOutcome> {
-  const path = `/api/v1/me/volumes/${segment(volumeId)}/documents/${segment(documentId)}/classification`;
+  const path = `/api/v1/me/volumes/${segment(volumeId)}/documents/${segment(documentId)}/classification` as const;
   const outcome = (await change<CorrectionOutcome>(client, 'PUT', path, { isEditorialNote }))!;
   corrected(client);
   return outcome;
 }
 
 export async function restoreClassification(client: QueryClient, volumeId: string, documentId: string): Promise<CorrectionOutcome> {
-  const path = `/api/v1/me/volumes/${segment(volumeId)}/documents/${segment(documentId)}/classification`;
+  const path = `/api/v1/me/volumes/${segment(volumeId)}/documents/${segment(documentId)}/classification` as const;
   const outcome = (await change<CorrectionOutcome>(client, 'DELETE', path))!;
   corrected(client);
   return outcome;

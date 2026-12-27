@@ -8,16 +8,19 @@
 // a Method Appendix, the kit's Markdown table and CSV of every search the trail holds, each its own
 // link, since a browser saves one file at a time; or the app's line while no search is recorded. From S26d, after
 // it, the app's Semantic Match Feedback, the verdicts on Related Documents' semantic matches (SemanticFeedbackSection).
-// In a team's space (S39a) the pane is the team's: its notes, for every member, and the JSON export and the import, which
-// its managers alone may do; the query log and the feedback are the reader's, and a link leads to them in their own space.
+// In a team's space (S39a) the pane is the team's: its notes, for every member, and the JSON export, the import and, from
+// S39c, the erasure of all it keeps (EraseTeamSection), which its managers alone may do; the query log and the feedback are the
+// reader's, and a link leads to them in their own space.
 import { useQuery } from '@tanstack/react-query';
 import { errorMessage } from '../api/client';
 import { appendixPath } from '../api/research';
 import { exportContentsQuery, meQuery, notesExportPath, notesQuery } from '../api/userData';
 import { copy } from '../copy';
 import { useHeadingReady } from '../shell/headingFocus';
+import { useManagerClient } from '../shell/role';
 import { addressIn, useSpace } from '../shell/space';
 import { useDocumentTitle } from '../shell/useDocumentTitle';
+import { EraseTeamSection } from './EraseTeamSection';
 import { ExportSection } from './ExportSection';
 import { ImportSection } from './ImportSection';
 import { OwnFile } from './OwnFile';
@@ -28,8 +31,9 @@ export function DataSettingsScreen() {
   const me = useQuery(meQuery);
   const keepsUserData = me.data?.userData === true;
   const team = useSpace();
-  const mayExport = !team || team.role === 'manager';
-  const contents = useQuery({ ...exportContentsQuery, enabled: keepsUserData && mayExport });
+  // The export and the import are everyone's in their own space, and a manager's in a team's.
+  const manager = useManagerClient();
+  const contents = useQuery({ ...exportContentsQuery, enabled: keepsUserData && manager !== null });
   const notes = useQuery({ ...notesQuery, staleTime: 0, enabled: keepsUserData });
   useDocumentTitle(copy.dataSettings.title);
   useHeadingReady(!me.isPending);
@@ -47,7 +51,7 @@ export function DataSettingsScreen() {
     const total = notes.data?.total;
     body = (
       <>
-        {mayExport ? <ExportSection contents={contents} /> : <p>{copy.spaces.managersData}</p>}
+        {manager ? <ExportSection contents={contents} /> : <p>{copy.spaces.managersData}</p>}
         {notes.isError ? (
           <p className="error" role="alert">
             {errorMessage(notes.error)}
@@ -73,7 +77,8 @@ export function DataSettingsScreen() {
             {keepsUserData && <SemanticFeedbackSection />}
           </>
         )}
-        {keepsUserData && mayExport && <ImportSection />}
+        {keepsUserData && manager && <ImportSection manager={manager} />}
+        {manager && team && <EraseTeamSection manager={manager} team={team} />}
       </>
     );
   }

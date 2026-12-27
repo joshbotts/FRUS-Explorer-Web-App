@@ -1,11 +1,9 @@
 // A Standalone server's reset over an index that opens but is damaged inside, as a failing disk leaves one: the kit's
 // wipe writes a new, empty index over it (FRUS-Explorer#2332), and the reset's pass indexes every volume again.
 //
-// The kit's own test of that wipe can't pass here. In one of its ten cases it asks for SQLite's quick check of an index
-// whose full-text table can't be opened, which the image's SQLite, 3.45.1, refuses to prepare, so
-// `scripts/kit-tests-left-out` names it, and these hold through the server's reset what it holds of the wipe: the same ten
-// tables; a sound index, with every volume in it again; and what no volume's file can give back kept, the documents an
-// update changed with the reviews made of them, and the names of the tags.
+// The kit's own test holds the wipe itself, `DamagedIndexTests`. These go through the server's reset, over the same ten
+// tables, and hold what it leaves: a sound index, with every volume in it again; and what no volume's file can give back
+// kept, the documents an update changed with the reviews made of them, and the names of the tags.
 
 import FRUSCoreKit
 import FRUSLightCore

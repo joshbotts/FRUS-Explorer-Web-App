@@ -4,9 +4,10 @@
 // the filter's My Working Corpora and My Volume Scopes, each row with what this server reaches of it,
 // a corpus applied as the search's document gate, a scope filling the volume filter with its indexed
 // members, and either refused with a warning, never searching unscoped, when the server holds none of it.
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { useId, useRef, useState } from 'react';
 import { errorMessage } from '../api/client';
+import type { EditorClient } from '../api/roles';
 import {
   previewCapture,
   saveCorpus,
@@ -18,6 +19,8 @@ import { copy } from '../copy';
 import { announce } from '../shell/announce';
 import { HeldButton } from '../shell/HeldButton';
 import { closeAtOnce, Modal } from '../shell/Modal';
+import { useEditorClient } from '../shell/role';
+import { whose } from '../shell/space';
 import { filterFields, type SearchState } from './searchState';
 
 /** A corpus's name in a list, or Untitled Corpus, as `CorporaAxis.displayName` gives it. */
@@ -27,12 +30,14 @@ export function corpusName(corpus: Pick<WorkingCorpus, 'name'>): string {
 
 /** The Save Working Corpus sheet, over what the server would capture of the search's rows less `reviewed`. */
 export function SaveCorpusDialog({
+  editor: client,
   state,
   reviewed,
   engine = 'keywords',
   within,
   onClose,
 }: {
+  editor: EditorClient;
   state: SearchState;
   reviewed: readonly string[];
   /** The engine the rows were found through: a search by meaning's list is saved as its own capture (S27d). */
@@ -41,7 +46,6 @@ export function SaveCorpusDialog({
   within?: string;
   onClose: () => void;
 }) {
-  const client = useQueryClient();
   const headingId = useId();
   const field = useRef<HTMLInputElement>(null);
   const body = useRef<HTMLDivElement>(null);
@@ -100,7 +104,7 @@ export function SaveCorpusDialog({
             placeholder={copy.corpora.namePlaceholder}
             onChange={(event) => setName(event.target.value)}
           />
-          {duplicate && <p className="warning">{copy.corpora.duplicate}</p>}
+          {duplicate && <p className="warning">{whose(copy.corpora.duplicate, copy.spaces.teams.corpusDuplicate)}</p>}
         </form>
         <h3>{copy.corpora.captured}</h3>
         {preview.isError ? (
@@ -158,7 +162,7 @@ export function CorpusBanner({ state, onLeave }: { state: SearchState; onLeave: 
   if (state.workingCorpusId === undefined) return null;
   const corpus = corpora.data?.items.find((item) => item.id === state.workingCorpusId);
   return (
-    <div className="corpus-banner" role="group" aria-label={copy.corpora.filterTitle}>
+    <div className="corpus-banner" role="group" aria-label={whose(copy.corpora.filterTitle, copy.spaces.teams.corpora)}>
       <span aria-hidden="true">▤ </span>
       <span className="name">{corpus ? copy.corpora.inside(corpusName(corpus)) : copy.corpora.insideUnknown}</span>
       <button type="button" className="chip" title={copy.corpora.leaveHelp} aria-label={copy.corpora.leave} onClick={onLeave}>
@@ -183,6 +187,7 @@ export function CorpusFilter({
   /** Called when Clear has left the corpus, and so removed itself. */
   onCleared: () => void;
 }) {
+  const editor = useEditorClient();
   const corpora = useQuery(workingCorporaQuery);
   const [warning, setWarning] = useState<string | null>(null);
   const items = [...(corpora.data?.items ?? [])].sort((a, b) => a.name.localeCompare(b.name, 'en-US'));
@@ -194,7 +199,7 @@ export function CorpusFilter({
   return (
     <details className="corpus-filter">
       <summary>
-        {copy.corpora.filterTitle} <span className="count">{summary}</span>
+        {whose(copy.corpora.filterTitle, copy.spaces.teams.corpora)} <span className="count">{summary}</span>
       </summary>
       <ul>
         {items.map((corpus) => {
@@ -246,7 +251,7 @@ export function CorpusFilter({
           {copy.corpora.clear}
         </button>
       )}
-      <p className="caption">{copy.corpora.filterFooter}</p>
+      <p className="caption">{editor ? copy.corpora.filterFooter : copy.spaces.viewer.corporaFilterFooter}</p>
     </details>
   );
 }
@@ -257,6 +262,7 @@ export function CorpusFilter({
  * kit resolves a scope; or refused with a warning when the server indexes none of them.
  */
 export function ScopeFilter({ update }: { update: (changes: Partial<SearchState>) => void }) {
+  const editor = useEditorClient();
   const scopes = useQuery(volumeScopesQuery);
   const [warning, setWarning] = useState<string | null>(null);
   const items = [...(scopes.data?.items ?? [])].sort((a, b) => a.name.localeCompare(b.name, 'en-US'));
@@ -264,7 +270,7 @@ export function ScopeFilter({ update }: { update: (changes: Partial<SearchState>
   return (
     <details className="scope-filter">
       <summary>
-        {copy.scopes.filterTitle} <span className="count">{copy.search.myTagsSummary(items.length)}</span>
+        {whose(copy.scopes.filterTitle, copy.spaces.teams.scopes)} <span className="count">{copy.search.myTagsSummary(items.length)}</span>
       </summary>
       <ul>
         {items.map((scope) => {
@@ -299,7 +305,7 @@ export function ScopeFilter({ update }: { update: (changes: Partial<SearchState>
           );
         })}
       </ul>
-      <p className="caption">{copy.scopes.filterFooter}</p>
+      <p className="caption">{editor ? copy.scopes.filterFooter : copy.spaces.viewer.scopesFilterFooter}</p>
     </details>
   );
 }

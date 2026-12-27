@@ -3,7 +3,8 @@
 // the URL keeps, the count its sheet gives, and its rows, the last changed first, each opening the
 // note in the editor, as the app's opens its sheet. Each row's Delete… asks the app's Delete Note?
 // question; it is a button of its own, the web's own, where the app's is in a context menu. A
-// document's note block from a research database says so in its row (S16e), the web's own line.
+// document's note block from a research database says so in its row (S16e), the web's own line. A viewer of a team opens a
+// note to read it, and deletes none (S39c).
 import { useQuery } from '@tanstack/react-query';
 import { getRouteApi } from '@tanstack/react-router';
 import { useId, useRef, useState } from 'react';
@@ -13,9 +14,12 @@ import { meQuery, notesQuery, projectsQuery, tagsQuery } from '../api/userData';
 import { copy } from '../copy';
 import { handBack } from '../shell/focus';
 import { useHeadingReady } from '../shell/headingFocus';
+import { useEditorClient } from '../shell/role';
+import { whose } from '../shell/space';
 import { useDocumentTitle } from '../shell/useDocumentTitle';
 import { DeleteNote } from './DeleteNote';
 import { NoteEditor } from './NoteEditor';
+import { NoteReading } from './NoteReading';
 import { countLine, filterNotes, noteDate, noteDetail, noteTitle } from './notesRules';
 import { ResearchNav } from './ResearchNav';
 
@@ -65,6 +69,7 @@ export function AllNotesScreen() {
   const list = useRef<HTMLUListElement>(null);
   const [editing, setEditing] = useState<NoteSummary | null>(null);
   const [deleting, setDeleting] = useState<{ note: NoteSummary; index: number } | null>(null);
+  const editor = useEditorClient();
   useDocumentTitle(copy.allNotes.title);
   useHeadingReady(!me.isPending);
 
@@ -169,7 +174,7 @@ export function AllNotesScreen() {
         {shown.length === 0 ? (
           <div className="empty">
             <h2>{copy.allNotes.noneTitle}</h2>
-            <p>{all.length === 0 ? copy.allNotes.empty : copy.allNotes.noneFiltered}</p>
+            <p>{all.length === 0 ? whose(copy.allNotes.empty, copy.spaces.teams.noNotes) : copy.allNotes.noneFiltered}</p>
           </div>
         ) : (
           <ul ref={list} className="all-notes" aria-label={copy.allNotes.title}>
@@ -179,7 +184,7 @@ export function AllNotesScreen() {
                 note={note}
                 detail={noteDetail(note, projectNames, tagNames)}
                 onOpen={() => setEditing(note)}
-                onDelete={() => setDeleting({ note, index })}
+                onDelete={editor ? () => setDeleting({ note, index }) : null}
               />
             ))}
           </ul>
@@ -196,8 +201,19 @@ export function AllNotesScreen() {
         {copy.allNotes.title}
       </h1>
       {body}
-      {editing && (
+      {editing && !editor && (
+        <NoteReading
+          note={editing}
+          onClose={() => {
+            const { id } = editing;
+            setEditing(null);
+            returnFocus(`button.all-notes-row[data-id="${CSS.escape(id)}"]`);
+          }}
+        />
+      )}
+      {editing && editor && (
         <NoteEditor
+          editor={editor}
           volumeId={editing.volumeId}
           documentId={editing.documentId}
           note={editing}
@@ -208,8 +224,9 @@ export function AllNotesScreen() {
           }}
         />
       )}
-      {deleting && (
+      {deleting && editor && (
         <DeleteNote
+          editor={editor}
           note={deleting.note}
           version={deleting.note.version?.number}
           onClose={(deleted) => {
@@ -235,7 +252,18 @@ export function AllNotesScreen() {
  * A row, as the app's: the note's first line, where it is and what it is filed under, and the day
  * it last changed; then its Delete….
  */
-function NoteRow({ note, detail, onOpen, onDelete }: { note: NoteSummary; detail: string; onOpen: () => void; onDelete: () => void }) {
+function NoteRow({
+  note,
+  detail,
+  onOpen,
+  onDelete,
+}: {
+  note: NoteSummary;
+  detail: string;
+  onOpen: () => void;
+  /** Null for a viewer of a team, who deletes none. */
+  onDelete: (() => void) | null;
+}) {
   const titleId = useId();
   const date = noteDate(note.lastModified);
   return (
@@ -248,9 +276,11 @@ function NoteRow({ note, detail, onOpen, onDelete }: { note: NoteSummary; detail
         {note.fromResearchDatabase && <span className="all-notes-origin">{copy.notes.fromResearchDatabase}</span>}
         {date && <span className="all-notes-date">{date}</span>}
       </button>
-      <button type="button" className="destructive delete-note" data-id={note.id} aria-haspopup="dialog" aria-describedby={titleId} onClick={onDelete}>
-        {copy.allNotes.delete}
-      </button>
+      {onDelete && (
+        <button type="button" className="destructive delete-note" data-id={note.id} aria-haspopup="dialog" aria-describedby={titleId} onClick={onDelete}>
+          {copy.allNotes.delete}
+        </button>
+      )}
     </li>
   );
 }

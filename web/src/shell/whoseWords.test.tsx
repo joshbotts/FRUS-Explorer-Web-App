@@ -3,11 +3,11 @@
 // in. Once its reader is back, nothing sends them but whoever is there, by a key in the field, by Enter or by a button, and the page
 // says that they aren't saved. Each field that saves by itself is here.
 import type { Editor } from '@tiptap/core';
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getFile } from '../api/client';
-import { noteReader } from '../api/reader';
+import { noteOthersMayHaveBeen, noteReader } from '../api/reader';
 import type { ProjectHome } from '../api/research';
 import { copy } from '../copy';
 import { said } from '../test/access';
@@ -16,8 +16,9 @@ import { gate } from '../test/held';
 import { preferences } from '../test/research';
 import { type Answer, renderAt } from '../test/renderRoute';
 import { countedElsewhere, eli, failures, pageGone, sharedBrowser, vida } from '../test/sharedBrowser';
-import { browser, useSentOnLeaving } from './leaving';
-import { doneWith, useWhoseWords } from './whoseWords';
+import { browser } from './leaving';
+import { useSavedText } from './useSaver';
+import { doneWith } from './whoseWords';
 
 const id = 'D0000000-0000-4000-8000-000000000000';
 const project = { id, name: 'Quarantine', researchQuestion: 'Who proposed it?', tally: '1 note' };
@@ -614,7 +615,7 @@ describe('words that may be someone else’s, in a field its reader has come bac
     expect(saysKept()).toBe(false);
     await act(async () => answered.open());
     await settle();
-    expect(taken).toEqual(['eli: ', 'eli: ']);
+    expect(taken).toEqual(['eli: ']);
     expect(saysKept()).toBe(false);
   });
 
@@ -798,42 +799,71 @@ describe('words that may be someone else’s, in a collection’s own places', (
     fireEvent.keyDown(again, { key: 'Escape' });
     await waitFor(() => expect(again.isConnected).toBe(false));
     await waitFor(() => expect(taken.slice(1)).toEqual(['eli: Eli’s own']));
+    // And with nothing in it unsaved, though someone else has been at the page since it was.
+    fireEvent.click(await screen.findByRole('button', { name: `${copy.collectionEditor.proseEdit}: ${copy.collectionEditor.proseLabel}` }));
+    const last = await screen.findByRole('textbox', { name: copy.collectionEditor.proseLabel });
+    for (const who of [vida, eli]) {
+      server.at.who = who;
+      other.postMessage(who.userId);
+      await settle();
+    }
+    expect(notice()).toBeNull();
+    fireEvent.keyDown(last, { key: 'Escape' });
+    await waitFor(() => expect(last.isConnected).toBe(false));
   });
 });
 
-it('are saved by what closes a sheet with the field in it, however it does so, and by nothing else that takes it from the page', () => {
-  const sends = vi.fn();
-  function Field() {
-    const whose = useWhoseWords();
-    useSentOnLeaving(
-      () => {
-        if (!whose.inDoubt()) sends();
-      },
-      () => false,
-    );
-    return <button onClick={whose.claim}>Type</button>;
-  }
-  function Sheet() {
-    const [open, setOpen] = useState(true);
-    if (!open) return null;
-    return (
-      <>
-        <Field />
-        <button onClick={() => doneWith(() => setOpen(false))}>Done</button>
-        <button onClick={() => setOpen(false)}>Close</button>
-      </>
-    );
-  }
-  for (const [button, times] of [['Done', 1], ['Close', 0]] as const) {
-    render(<Sheet />);
-    fireEvent.click(screen.getByRole('button', { name: 'Type' }));
-    countedElsewhere();
-    noteReader('eli');
-    countedElsewhere();
-    fireEvent.click(screen.getByRole('button', { name: button }));
-    expect(screen.queryByRole('button', { name: 'Type' })).toBeNull();
-    expect(sends).toHaveBeenCalledTimes(times);
-    sends.mockClear();
-    cleanup();
-  }
+describe.each([
+  ['a moment after the typing', 500],
+  ['once it is left', null],
+])('words that may be someone else’s, in a sheet’s field that saves %s', (_when, pause) => {
+  it.each([
+    ['', false],
+    [', though the save before them has yet to be answered', true],
+  ])('are saved by the sheet’s Done, and by nothing else that closes it, which is said%s', async (_how, unanswered) => {
+    for (const button of ['Done', 'Close']) {
+      const taken: string[] = [];
+      const answer = gate();
+      const save = async (words: string) => {
+        taken.push(words);
+        await answer.opened;
+      };
+      function Field() {
+        const field = useSavedText({ held: 'As it was', save, pause });
+        return <input aria-label="Words" value={field.text} onChange={(event) => field.type(event.target.value)} onBlur={field.leave} />;
+      }
+      function Sheet() {
+        const [open, setOpen] = useState(true);
+        if (!open) return null;
+        return (
+          <>
+            <Field />
+            <button onClick={() => doneWith(() => setOpen(false))}>Done</button>
+            <button onClick={() => setOpen(false)}>Close</button>
+            <p className="announcer" />
+          </>
+        );
+      }
+      noteReader('eli');
+      const { unmount } = render(<Sheet />);
+      const field = screen.getByRole('textbox');
+      const before = unanswered ? ['Eli’s first'] : [];
+      if (unanswered) {
+        fireEvent.change(field, { target: { value: 'Eli’s first' } });
+        fireEvent.blur(field);
+      }
+      fireEvent.change(field, { target: { value: 'The words there' } });
+      noteOthersMayHaveBeen();
+      fireEvent.blur(field);
+      await settle(600);
+      expect(taken).toEqual(before);
+      fireEvent.click(screen.getByRole('button', { name: button }));
+      expect(screen.queryByRole('textbox')).toBeNull();
+      await act(async () => answer.open());
+      await settle();
+      expect(taken).toEqual(button === 'Done' ? [...before, 'The words there'] : before);
+      unmount();
+      pageGone();
+    }
+  });
 });

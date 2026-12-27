@@ -16,30 +16,24 @@ import {
   type AdminUser,
   changeAccount,
   eraseResearch,
-  type ResearchHoldings,
   researchHoldings,
   type Role,
   setPassword,
   usersQuery,
 } from '../api/admin';
-import { ApiError, errorMessage } from '../api/client';
+import { errorMessage } from '../api/client';
 import { meQuery, researchImported } from '../api/userData';
 import { copy } from '../copy';
-import { useAnswerSaid } from '../shell/announce';
-import { restoreFocus } from '../shell/focus';
+import { ClearingDialog } from '../shell/ClearingDialog';
+import { focusAfterRequest } from '../shell/focus';
 import { closeAtOnce, Modal } from '../shell/Modal';
+import { RoleChoice } from '../shell/RoleChoice';
 import { AdminFrame, useAdmin } from './AdminPanes';
 
 const words = copy.admin.users;
 const roles: Role[] = ['reader', 'curator', 'admin'];
 
 type Feedback = { kind: 'done' | 'failed'; message: string } | null;
-
-/** Moves focus to `target` after a request, only while focus is within `area` or nowhere. Teams' too (S38b). */
-export function focusAfterRequest(area: HTMLElement | null, target: HTMLElement | null | undefined) {
-  const active = document.activeElement;
-  if (!active || active === document.body || area?.contains(active)) target?.focus();
-}
 
 export function UsersScreen() {
   const { allowed } = useAdmin();
@@ -128,7 +122,7 @@ function UserTable({ users, local, onFeedback }: { users: AdminUser[]; local: bo
             <tr key={user.id} data-user={user.id}>
               <th scope="row">{user.id}</th>
               <td>{user.displayName}</td>
-              <td>{local ? <RoleChoice user={user} onFeedback={onFeedback} /> : words.roles[user.role]}</td>
+              <td>{local ? <AccountRole user={user} onFeedback={onFeedback} /> : words.roles[user.role]}</td>
               <td>{user.lastSignInAt ? copy.admin.time(user.lastSignInAt) : copy.admin.never}</td>
               <td>{user.disabledAt ? words.disabled : user.hasPassword || !local ? words.active : words.noPassword}</td>
               <td>
@@ -210,58 +204,20 @@ function UserTable({ users, local, onFeedback }: { users: AdminUser[]; local: bo
   );
 }
 
-/**
- * A role chosen in its list and set with Set Role, so that no step through the list sends a change of its
- * own: one request at a time, the list showing the choice while it is sent, and the server's role again
- * once it has answered, whether it took the change or refused it.
- */
-function RoleChoice({ user, onFeedback }: { user: AdminUser; onFeedback: (feedback: Feedback) => void }) {
+/** An account's role, which the admin chooses and sets. */
+function AccountRole({ user, onFeedback }: { user: AdminUser; onFeedback: (feedback: Feedback) => void }) {
   const client = useQueryClient();
-  const [chosen, setChosen] = useState<Role | null>(null);
-  const [busy, setBusy] = useState(false);
-  const area = useRef<HTMLSpanElement>(null);
-  const button = useRef<HTMLButtonElement>(null);
-  const shown = chosen ?? user.role;
-
-  async function apply() {
-    if (busy || chosen === null || chosen === user.role) return;
-    setBusy(true);
+  async function set(role: Role) {
     onFeedback(null);
     try {
-      await changeAccount(client, user.id, { role: chosen });
+      await changeAccount(client, user.id, { role });
       await client.refetchQueries({ queryKey: ['admin', 'users'] });
       onFeedback({ kind: 'done', message: words.changed(user.id) });
     } catch (error) {
       onFeedback({ kind: 'failed', message: errorMessage(error) });
-    } finally {
-      closeAtOnce(() => {
-        setChosen(null);
-        setBusy(false);
-      });
-      focusAfterRequest(area.current, button.current);
     }
   }
-
-  return (
-    <span ref={area} className="role-choice">
-      <select aria-label={words.roleA11y(user.id)} value={shown} onChange={(event) => setChosen(event.target.value as Role)}>
-        {roles.map((role) => (
-          <option key={role} value={role}>
-            {words.roles[role]}
-          </option>
-        ))}
-      </select>{' '}
-      <button
-        ref={button}
-        type="button"
-        aria-label={words.setRoleA11y(user.id)}
-        aria-disabled={busy || chosen === null || chosen === user.role}
-        onClick={() => void apply()}
-      >
-        {words.setRole}
-      </button>
-    </span>
-  );
+  return <RoleChoice roles={roles} names={words.roles} role={user.role} person={user.id} onSet={set} />;
 }
 
 /** "Disable bob?", with Disable and Cancel, which wait for the change sent. */
@@ -434,133 +390,34 @@ function PasswordDialog({ user, onDone, onCancel }: { user: AdminUser; onDone: (
   );
 }
 
-/**
- * The non-empty holdings, in the export sheet's words; a team's deletion (S38b) names them so too. The records'
- * versions (S38d) go with them unnamed, since each is a record's, not one of its own.
- */
-export function holdingLines(holdings: ResearchHoldings): string[] {
-  const names: Record<string, string> = {
-    ...copy.dataSettings.types,
-    StoredKey: words.storedKeys,
-    SemanticFeedbackEntry: words.semanticFeedback,
-    StoppedZoteroSend: words.stoppedZoteroSends,
-    TeamSearchRun: words.teamSearchRuns,
-  };
-  return holdings.holdings.filter((holding) => holding.count > 0 && holding.type !== 'RecordVersion').map((holding) => words.holding(holding.count, names[holding.type] ?? holding.type));
-}
-
-/**
- * "Erase the research of bob?": what they hold, counted as the dialog opens, then Erase and Cancel, which
- * wait for the erasure sent; when what they hold changed meanwhile, the server erases nothing, and the
- * dialog counts again, says so, and asks once more, the focus where it was. The admin's own research erased
- * leaves nothing of it in what the app holds of theirs.
- */
+/** "Erase the research of bob?", with what they hold. The admin's own erased leaves nothing of it in what the app holds of theirs. */
 function EraseDialog({ user, onDone, onCancel }: { user: AdminUser; onDone: (message: string) => void; onCancel: () => void }) {
   const client = useQueryClient();
   const me = useQuery(meQuery);
-  const counted = useQuery({
-    queryKey: ['admin', 'holdings', user.id],
-    queryFn: ({ signal }) => researchHoldings(user.id, signal),
-    staleTime: 0,
-    gcTime: 0,
-    retry: false,
-    refetchOnWindowFocus: false,
-  });
-  const [busy, setBusy] = useState(false);
-  const [failure, setFailure] = useState<string | null>(null);
-  const [changed, setChanged] = useState(false);
-  /** How often it has been counted again, for what it then holds to be said each time. */
-  const [recounts, setRecounts] = useState(0);
-  const cancel = useRef<HTMLButtonElement>(null);
-  const eraser = useRef<HTMLButtonElement>(null);
-  const headingId = useId();
-  const messageId = useId();
-
-  async function erase() {
-    if (busy || !counted.data || counted.isFetching) return;
-    setBusy(true);
-    setFailure(null);
-    setChanged(false);
-    try {
-      const erased = await eraseResearch(client, counted.data);
-      if (user.id === me.data?.userId) {
-        researchImported(client);
-        void client.invalidateQueries({ queryKey: ['secrets'] });
-      }
-      onDone(words.erased(user.id, erased?.total ?? counted.data.total));
-    } catch (error) {
-      if (error instanceof ApiError && error.code === 'RESEARCH_CHANGED') {
-        await counted.refetch();
-        closeAtOnce(() => {
-          setChanged(true);
-          setRecounts((times) => times + 1);
-          setBusy(false);
-        });
-        // With nothing left to erase, there is no Erase. A reader who has gone on to Cancel meanwhile stays there.
-        restoreFocus(() => eraser.current ?? cancel.current);
-      } else {
-        setFailure(errorMessage(error));
-        setBusy(false);
-      }
-    }
-  }
-
-  const holds = counted.data;
-  // The question, which the dialog opens without: the count comes after it, and Erase with it.
-  useAnswerSaid(
-    String(recounts),
-    !holds || counted.isFetching
-      ? undefined
-      : holds.total === 0
-        ? words.eraseNothing(user.id)
-        : `${words.eraseHolds(user.id)} ${holdingLines(holds).join(', ')}. ${words.eraseMessage}`,
-    { fromTheFirst: true },
-  );
   return (
-    <Modal className="confirm admin-dialog" role="alertdialog" labelledBy={headingId} describedBy={messageId} initial={cancel} onCancel={() => !busy && onCancel()} onClose={onCancel}>
-      <h2 id={headingId} tabIndex={-1}>
-        {words.eraseTitle(user.id)}
-      </h2>
-      <div id={messageId}>
-        {counted.isError ? (
-          <p className="error" role="alert">
-            {errorMessage(counted.error)}
-          </p>
-        ) : !holds ? (
-          <p role="status">{words.eraseLoading}</p>
-        ) : holds.total === 0 ? (
-          <p>{words.eraseNothing(user.id)}</p>
-        ) : (
-          <>
-            <p className="error" role="alert">
-              {changed ? words.eraseChanged : ''}
-            </p>
-            <p>{words.eraseHolds(user.id)}</p>
-            <ul className="erase-holdings">
-              {holdingLines(holds).map((line) => (
-                <li key={line}>{line}</li>
-              ))}
-            </ul>
-            <p>{words.eraseMessage}</p>
-          </>
-        )}
-      </div>
-      {failure && (
-        <p className="error" role="alert">
-          {failure}
-        </p>
-      )}
-      <div className="actions">
-        <button ref={cancel} type="button" aria-disabled={busy} onClick={() => !busy && onCancel()}>
-          {copy.admin.cancel}
-        </button>
-        {holds && holds.total > 0 && (
-          <button ref={eraser} type="button" className="destructive" aria-disabled={busy || counted.isFetching} onClick={() => void erase()}>
-            {words.eraseConfirm}
-          </button>
-        )}
-      </div>
-    </Modal>
+    <ClearingDialog
+      counting={['admin', 'holdings', user.id]}
+      read={(signal) => researchHoldings(user.id, signal)}
+      clear={async (counted) => {
+        const erased = await eraseResearch(client, counted);
+        if (user.id === me.data?.userId) {
+          researchImported(client);
+          void client.invalidateQueries({ queryKey: ['secrets'] });
+        }
+        return erased;
+      }}
+      words={{
+        title: words.eraseTitle(user.id),
+        loading: words.eraseLoading,
+        holds: words.eraseHolds(user.id),
+        nothing: words.eraseNothing(user.id),
+        message: words.eraseMessage,
+        changed: words.eraseChanged,
+        confirm: words.eraseConfirm,
+      }}
+      onDone={(records) => onDone(words.erased(user.id, records))}
+      onCancel={onCancel}
+    />
   );
 }
 

@@ -6,7 +6,7 @@
 // where people sign in. They are grouped by the area each pane serves, under a line each and in the
 // order they are listed (PLAN's S20a): a new pane goes beside its area's kin, never at the end. In a team's space they
 // are two lists (S39a), what is the team's, under its name, and what is the reader's in whichever space they work: a new
-// pane goes in one of the two there.
+// pane goes in one of the two there. The team's begins with its Members (S39c), which one's own space has none of.
 import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { useId } from 'react';
@@ -83,6 +83,11 @@ export function SettingsPanes() {
         <>
           <p id={`${id}-team`}>{team.name}</p>
           <ul aria-labelledby={`${id}-team`}>
+            <li>
+              <Link to="/settings/members" activeProps={{ 'aria-current': 'page' }}>
+                {copy.members.title}
+              </Link>
+            </li>
             {research}
             {data}
           </ul>

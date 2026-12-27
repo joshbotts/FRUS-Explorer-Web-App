@@ -1,9 +1,11 @@
-import { cleanup, screen, waitFor, within } from '@testing-library/react';
+import { onlineManager } from '@tanstack/react-query';
+import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { CollectionListItem } from '../api/collections';
 import type { SavedSearch, VolumeScope, WorkingCorpus } from '../api/searchSets';
 import type { SearchItem, SearchResultList } from '../api/types';
-import { heldOff, said } from '../test/access';
+import { hearing, heldOff, said } from '../test/access';
 import { framesPass, gate } from '../test/held';
 import { coverage, ProblemAnswer, ready, renderAt, sortChoices, stubServer } from '../test/renderRoute';
 import { sent } from '../test/notes';
@@ -68,6 +70,7 @@ const server = (answers: Record<string, unknown> = {}) =>
     '/api/v1/me/saved-searches': { total: 0, items: [] },
     '/api/v1/me/working-corpora': { total: 0, items: [] },
     '/api/v1/me/volume-scopes': { total: 0, items: [] },
+    '/api/v1/me/collections': { total: 0, items: [] },
     '/api/v1/search': list([item('d1', 'Telegram'), item('d2', 'Memorandum')]),
     ...answers,
   });
@@ -182,26 +185,22 @@ describe('saved searches in Search', () => {
     expect(sent(calls(fetch, 'PATCH', '/api/v1/me/saved-searches/S1')[0]![1]).body).toEqual({ name: ' Talks ' });
     expect(document.activeElement).toBe(within(dialog).getByRole('button', { name: 'Rename Talks' }));
     await userEvent.click(within(dialog).getByRole('button', { name: 'Delete Talks' }));
+    await userEvent.click(within(await screen.findByRole('alertdialog', { name: 'Delete “Talks”?' })).getByRole('button', { name: 'Delete' }));
     expect(await within(dialog).findByText('No Saved Searches')).toBeTruthy();
+    await waitFor(() => expect(said()).toBe('Deleted  Talks .'));
     expect(within(dialog).getByText('Use Save this search in Search to save a search for quick access later.')).toBeTruthy();
     expect(document.activeElement).toBe(within(dialog).getByRole('heading', { name: 'Saved Searches' }));
   });
 
-  it('leaves the focus where the reader is, gone on before a rename or a deletion is answered (S36c)', async () => {
+  it('leaves the focus where the reader is, gone on before a rename is answered (S36c)', async () => {
     let items = [saved({ id: 'S1', name: 'Treaties', queryText: 'treaties' })];
     const renamed = gate();
-    const deleted = gate();
     server({
       '/api/v1/me/saved-searches': () => ({ total: items.length, items }),
       'PATCH /api/v1/me/saved-searches/S1': async () => {
         await renamed.opened;
         items = [{ ...items[0]!, name: 'Talks' }];
         return items[0];
-      },
-      'DELETE /api/v1/me/saved-searches/S1': async () => {
-        await deleted.opened;
-        items = [];
-        return null;
       },
     });
     renderAt('/search?keywords=x');
@@ -212,13 +211,7 @@ describe('saved searches in Search', () => {
     await userEvent.type(dialog.getByRole('textbox', { name: 'Rename' }), '{Enter}');
     done.focus();
     renamed.open();
-    const remove = await dialog.findByRole('button', { name: 'Delete Talks' });
-    await framesPass();
-    expect(document.activeElement).toBe(done);
-    await userEvent.click(remove);
-    done.focus();
-    deleted.open();
-    expect(await dialog.findByText('No Saved Searches')).toBeTruthy();
+    expect(await dialog.findByRole('button', { name: 'Rename Talks' })).toBeTruthy();
     await framesPass();
     expect(document.activeElement).toBe(done);
   });
@@ -250,49 +243,280 @@ describe('saved searches in Search', () => {
     expect(document.activeElement).toBe(field);
   });
 
-  it('gives the sheet’s heading the focus as a deleted search’s row goes with it, whatever else was answered since the press (S36c)', async () => {
-    const treaties = saved({ id: 'S1', name: 'Treaties', queryText: 'treaties' });
-    const suez = saved({ id: 'S2', name: 'Suez', queryText: 'suez' });
-    // Another search's rename; another's deletion, refused; or the deleted one's own form, opened.
-    for (const since of ['renamed', 'refused', 'opened'] as const) {
-      let items = [treaties, suez];
-      const first = gate();
-      const second = gate();
-      server({
-        '/api/v1/me/saved-searches': () => ({ total: items.length, items }),
-        'PATCH /api/v1/me/saved-searches/S1': async () => {
-          await first.opened;
-          items = [{ ...treaties, name: 'Talks' }, suez];
-          return items[0];
-        },
-        'DELETE /api/v1/me/saved-searches/S1': () => first.opened.then(() => new ProblemAnswer(503, 'NOT_READY', 'Try again in a moment.')),
-        'DELETE /api/v1/me/saved-searches/S2': async () => {
-          await second.opened;
-          items = items.filter(({ id }) => id !== 'S2');
-          return null;
-        },
-      });
-      renderAt('/search?keywords=x');
-      await userEvent.click(await screen.findByRole('button', { name: 'Saved searches' }));
-      const dialog = within(await screen.findByRole('dialog', { name: 'Saved Searches' }));
-      const remove = await dialog.findByRole('button', { name: 'Delete Suez' });
-      if (since === 'renamed') {
-        await userEvent.click(dialog.getByRole('button', { name: 'Rename Treaties' }));
-        await userEvent.type(dialog.getByRole('textbox', { name: 'Rename' }), '{Enter}');
+  it('asks before it deletes a saved search, as the app does, naming the smart collections it supplies, and Cancel and Escape leave it (S42a)', async () => {
+    const collection = (id: string, listName: string, savedSearchId?: string): CollectionListItem => ({
+      id, name: listName, listName, documentCount: 0, countLine: '0 documents', isSmart: savedSearchId !== undefined, savedSearchId, projectIds: [],
+    });
+    const items = [saved({ id: 'S1', name: ' Who? ' }), saved({ id: 'S2', name: 'Suez' }), saved({ id: 'S3', name: '' })];
+    const collections = [collection('C1', 'Berlin', 'S1'), collection('C2', 'Wall', 'S2'), collection('C3', 'Canal', 'S2'), collection('C4', 'Grain')];
+    const fetch = server({
+      '/api/v1/me/saved-searches': { total: items.length, items },
+      '/api/v1/me/collections': { total: collections.length, items: collections },
+    });
+    renderAt('/search?keywords=x');
+    await userEvent.click(await screen.findByRole('button', { name: 'Saved searches' }));
+    const sheet = within(await screen.findByRole('dialog', { name: 'Saved Searches' }));
+    await sheet.findByRole('button', { name: 'Delete Suez' });
+    await waitFor(() => expect(calls(fetch, 'GET', '/api/v1/me/collections')).toHaveLength(1));
+    await framesPass();
+    const stays = 'The saved search is deleted. The documents it finds are not.';
+    for (const [row, title, message] of [
+      ['Delete Who?', 'Delete “Who?”?', `${stays} This search supplies the documents for the smart collection “Berlin,” which will have none without it.`],
+      ['Delete Suez', 'Delete “Suez”?', `${stays} This search supplies the documents for 2 smart collections, which will have none without it.`],
+      ['Delete', 'Delete Saved Search?', stays],
+    ] as const) {
+      const remove = sheet.getByRole('button', { name: row });
+      for (const leave of ['Cancel', 'Escape']) {
+        await userEvent.click(remove);
+        const question = await screen.findByRole('alertdialog', { name: title });
+        expect(document.getElementById(question.getAttribute('aria-describedby')!)?.textContent).toBe(message);
+        const buttons = within(question).getAllByRole('button');
+        expect(buttons.map((button) => button.textContent)).toEqual(['Cancel', 'Delete']);
+        expect(document.activeElement).toBe(buttons[0]);
+        if (leave === 'Cancel') await userEvent.click(buttons[0]!);
+        else await userEvent.keyboard('{Escape}');
+        expect(screen.queryByRole('alertdialog')).toBeNull();
+        expect(document.activeElement).toBe(remove);
       }
-      if (since === 'refused') await userEvent.click(dialog.getByRole('button', { name: 'Delete Treaties' }));
-      await userEvent.click(remove);
-      if (since === 'opened') await userEvent.click(dialog.getByRole('button', { name: 'Rename Suez' }));
-      first.open();
-      if (since === 'renamed') expect(await dialog.findByText('Talks')).toBeTruthy();
-      if (since === 'refused') expect((await dialog.findByRole('alert')).textContent).toContain('Try again in a moment.');
-      await framesPass();
-      second.open();
-      await waitFor(() => expect(dialog.getAllByRole('listitem')).toHaveLength(1));
-      await framesPass();
-      expect(document.activeElement, since).toBe(dialog.getByRole('heading', { name: 'Saved Searches' }));
-      cleanup();
     }
+    expect(screen.getByRole('dialog', { name: 'Saved Searches' })).toBeTruthy();
+    expect(fetch.mock.calls.filter(([, init]) => init?.method === 'DELETE')).toEqual([]);
+  });
+
+  it('deletes nothing before the question can say what the search supplies, or that it can’t be read (S42a)', async () => {
+    const reading = gate();
+    let items = [saved({ id: 'S1', name: 'Treaties' }), saved({ id: 'S2', name: 'Suez' })];
+    let failed = false;
+    const fetch = server({
+      '/api/v1/me/saved-searches': () => ({ total: items.length, items }),
+      '/api/v1/me/collections': async () => {
+        if (failed) return new ProblemAnswer(500, 'INTERNAL', 'The store could not be read.');
+        await reading.opened;
+        return { total: 1, items: [{ id: 'C1', name: 'Berlin', listName: 'Berlin', documentCount: 0, countLine: '', isSmart: true, savedSearchId: 'S1', projectIds: [] }] };
+      },
+      'DELETE /api/v1/me/saved-searches/S1': () => {
+        items = [items[1]!];
+        return null;
+      },
+    });
+    const { client } = renderAt('/search?keywords=x');
+    await userEvent.click(await screen.findByRole('button', { name: 'Saved searches' }));
+    const sheet = within(await screen.findByRole('dialog', { name: 'Saved Searches' }));
+    const heard = hearing();
+    await userEvent.click(await sheet.findByRole('button', { name: 'Delete Treaties' }));
+    let question = await screen.findByRole('alertdialog', { name: 'Delete “Treaties”?' });
+    const stays = 'The saved search is deleted. The documents it finds are not.';
+    const message = () => document.getElementById(question.getAttribute('aria-describedby')!)?.textContent;
+    const remove = () => within(question).getByRole('button', { name: 'Delete' });
+    expect(message()).toBe(`${stays} Checking which smart collections this search supplies…`);
+    expect(heldOff(remove())).toBe(true);
+    await userEvent.click(remove());
+    expect(calls(fetch, 'DELETE', '/api/v1/me/saved-searches/S1')).toEqual([]);
+
+    // Read out as the question opened without them, they are said once they are known.
+    reading.open();
+    const berlin = 'This search supplies the documents for the smart collection “Berlin,” which will have none without it.';
+    await waitFor(() => expect(message()).toBe(`${stays} ${berlin}`));
+    await waitFor(() => expect(heard).toEqual([berlin]));
+    await userEvent.click(remove());
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    expect(calls(fetch, 'DELETE', '/api/v1/me/saved-searches/S1')).toHaveLength(1);
+    await waitFor(() => expect(heard).toEqual([berlin, 'Deleted Treaties.']));
+
+    // Where they can't be read the question says so, and the reader decides.
+    await userEvent.click(sheet.getByRole('button', { name: 'Done' }));
+    failed = true;
+    client.removeQueries({ queryKey: ['collections'] });
+    await userEvent.click(await screen.findByRole('button', { name: 'Saved searches' }));
+    await userEvent.click(await within(await screen.findByRole('dialog', { name: 'Saved Searches' })).findByRole('button', { name: 'Delete Suez' }));
+    question = await screen.findByRole('alertdialog', { name: 'Delete “Suez”?' });
+    const unread = 'The app couldn’t check which smart collections this search supplies. Any it supplies will have no documents without it.';
+    await waitFor(() => expect(message()).toBe(`${stays} ${unread}`));
+    expect(heldOff(remove())).toBe(false);
+    // Each once, and nothing else.
+    await waitFor(() => expect(heard).toEqual([berlin, 'Deleted Treaties.', unread]));
+  });
+
+  it('reads the collections again as the question opens, and says when the search supplies none (S42a)', async () => {
+    const linked = (savedSearchId: string) => ({
+      total: 1,
+      items: [{ id: 'C1', name: 'Berlin', listName: 'Berlin', documentCount: 0, countLine: '', isSmart: true, savedSearchId, projectIds: [] }],
+    });
+    let reading = gate();
+    let answer = linked('S1');
+    server({
+      '/api/v1/me/saved-searches': { total: 2, items: [saved({ id: 'S1', name: 'Treaties' }), saved({ id: 'S2', name: 'Suez' })] },
+      '/api/v1/me/collections': async () => {
+        await reading.opened;
+        return answer;
+      },
+    });
+    const { client } = renderAt('/search?keywords=x');
+    // Read a minute ago, when nothing was linked to either.
+    client.setQueryData(['collections'], { total: 0, items: [] }, { updatedAt: Date.now() - 60_000 });
+    await userEvent.click(await screen.findByRole('button', { name: 'Saved searches' }));
+    const sheet = within(await screen.findByRole('dialog', { name: 'Saved Searches' }));
+    const heard = hearing();
+    await userEvent.click(await sheet.findByRole('button', { name: 'Delete Treaties' }));
+    const question = await screen.findByRole('alertdialog', { name: 'Delete “Treaties”?' });
+    const stays = 'The saved search is deleted. The documents it finds are not.';
+    const message = () => document.getElementById(screen.getByRole('alertdialog').getAttribute('aria-describedby')!)?.textContent;
+    const remove = () => screen.getByRole('button', { name: 'Delete' });
+    expect(message()).toBe(`${stays} Checking which smart collections this search supplies…`);
+    expect(heldOff(remove())).toBe(true);
+    reading.open();
+    const berlin = `${stays} This search supplies the documents for the smart collection “Berlin,” which will have none without it.`;
+    await waitFor(() => expect(message()).toBe(berlin));
+    // Read again behind the question, as when the reader comes back to the window, they leave what it says as it is.
+    answer = linked('S2');
+    await act(() => client.invalidateQueries({ queryKey: ['collections'] }));
+    expect(client.getQueryData(['collections'])).toEqual(answer);
+    await framesPass();
+    expect(message()).toBe(berlin);
+    expect(heldOff(remove())).toBe(false);
+    await userEvent.click(within(question).getByRole('button', { name: 'Cancel' }));
+
+    // Out of date again, and the one linked to this search let go of since: the question ends with nothing to add, and says so.
+    reading = gate();
+    void client.invalidateQueries({ queryKey: ['collections'] });
+    answer = linked('S1');
+    await userEvent.click(sheet.getByRole('button', { name: 'Delete Suez' }));
+    await screen.findByRole('alertdialog', { name: 'Delete “Suez”?' });
+    expect(message()).toBe(`${stays} Checking which smart collections this search supplies…`);
+    reading.open();
+    await waitFor(() => expect(message()).toBe(stays));
+    expect(heldOff(remove())).toBe(false);
+    await waitFor(() => expect(heard.at(-1)).toBe('This search supplies no smart collections.'));
+  });
+
+  it('doesn’t go by the collections from before where they can’t be asked for, as with no network (S42a)', async () => {
+    const none = { total: 0, items: [] };
+    server({ '/api/v1/me/saved-searches': { total: 1, items: [saved({ id: 'S1', name: 'Treaties' })] }, '/api/v1/me/collections': none });
+    const { client } = renderAt('/search?keywords=x');
+    await userEvent.click(await screen.findByRole('button', { name: 'Saved searches' }));
+    const sheet = within(await screen.findByRole('dialog', { name: 'Saved Searches' }));
+    const remove = await sheet.findByRole('button', { name: 'Delete Treaties' });
+    await waitFor(() => expect(client.getQueryData(['collections'])).toEqual(none));
+    try {
+      act(() => {
+        onlineManager.setOnline(false);
+        client.setQueryData(['collections'], none, { updatedAt: Date.now() - 60_000 });
+      });
+      await userEvent.click(remove);
+      const question = await screen.findByRole('alertdialog', { name: 'Delete “Treaties”?' });
+      expect(document.getElementById(question.getAttribute('aria-describedby')!)?.textContent).toBe(
+        'The saved search is deleted. The documents it finds are not. The app couldn’t check which smart collections this search supplies. ' +
+          'Any it supplies will have no documents without it.',
+      );
+      expect(heldOff(within(question).getByRole('button', { name: 'Delete' }))).toBe(false);
+    } finally {
+      act(() => onlineManager.setOnline(true));
+    }
+  });
+
+  it('takes a saved search that is already gone, deleted by a teammate or in another window, as deleted (S42a)', async () => {
+    let items = [saved({ id: 'S1', name: 'Treaties' }), saved({ id: 'S2', name: 'Suez' })];
+    server({
+      '/api/v1/me/saved-searches': () => ({ total: items.length, items }),
+      'DELETE /api/v1/me/saved-searches/S1': new ProblemAnswer(404, 'SAVED_SEARCH_NOT_FOUND', 'You have no saved search with the id S1.'),
+    });
+    renderAt('/search?keywords=x');
+    await userEvent.click(await screen.findByRole('button', { name: 'Saved searches' }));
+    const sheet = within(await screen.findByRole('dialog', { name: 'Saved Searches' }));
+    const remove = await sheet.findByRole('button', { name: 'Delete Treaties' });
+    items = [items[1]!];
+    await userEvent.click(remove);
+    await userEvent.click(within(await screen.findByRole('alertdialog', { name: 'Delete “Treaties”?' })).getByRole('button', { name: 'Delete' }));
+    await waitFor(() => expect(sheet.getAllByRole('listitem')).toHaveLength(1));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(sheet.queryByRole('alert')).toBeNull();
+    await waitFor(() => expect(said()).toBe('Deleted Treaties.'));
+  });
+
+  it('keeps a search someone has changed since, saying who in the question, and deletes it once asked again (S42a)', async () => {
+    const at = (number: number) => ({ number, madeBy: { id: 'owner', name: 'Owner' }, madeAt: '2026-12-20T09:00:00Z', changedBy: { id: 'frank', name: 'Frank' }, changedAt: '2026-12-20T15:04:00Z' });
+    let items = [saved({ id: 'S1', name: 'Treaties', version: at(1) }), saved({ id: 'S2', name: 'Suez', version: at(1) })];
+    const [first, second] = [gate(), gate()];
+    const fetch = server({
+      '/api/v1/me/saved-searches': () => ({ total: items.length, items }),
+      'DELETE /api/v1/me/saved-searches/S1': async (_url: URL, init?: RequestInit) => {
+        if (sent(init).version === '1') {
+          await first.opened;
+          items = [{ ...items[0]!, name: 'Talks', version: at(2) }, items[1]!];
+          return new ProblemAnswer(409, 'RECORD_CHANGED', 'Frank changed this saved search.', { record: { kind: 'savedSearch', id: 'S1', version: at(2) } });
+        }
+        await second.opened;
+        items = [items[1]!];
+        return null;
+      },
+    });
+    renderAt('/search?keywords=x');
+    await userEvent.click(await screen.findByRole('button', { name: 'Saved searches' }));
+    const sheet = within(await screen.findByRole('dialog', { name: 'Saved Searches' }));
+    await userEvent.click(await sheet.findByRole('button', { name: 'Delete Treaties' }));
+    const question = await screen.findByRole('alertdialog', { name: 'Delete “Treaties”?' });
+    const [cancel, remove] = within(question).getAllByRole('button') as [HTMLElement, HTMLElement];
+    /** Neither Cancel, Escape nor a second press does anything while the deletion is sent. */
+    const waits = async () => {
+      expect(heldOff(cancel) && heldOff(remove)).toBe(true);
+      await userEvent.click(cancel);
+      await userEvent.keyboard('{Escape}');
+      await userEvent.click(remove);
+      expect(question.isConnected).toBe(true);
+    };
+    await userEvent.click(remove);
+    await waits();
+    first.open();
+    expect((await within(question).findByRole('alert')).textContent).toMatch(/^Frank changed this saved search/);
+    // The sheet has read it again behind the question, which still asks of the search it was opened on.
+    expect(await sheet.findByText('Talks')).toBeTruthy();
+    expect(document.activeElement).toBe(remove);
+    expect(calls(fetch, 'DELETE', '/api/v1/me/saved-searches/S1')).toHaveLength(1);
+
+    await userEvent.click(remove);
+    await waits();
+    const heading = sheet.getByRole('heading', { name: 'Saved Searches' });
+    second.open();
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    // The heading has the focus at once, and not the row, which goes once the list is read again.
+    expect(document.activeElement).toBe(heading);
+    expect(calls(fetch, 'DELETE', '/api/v1/me/saved-searches/S1').map(([, init]) => sent(init).version)).toEqual(['1', '2']);
+    await waitFor(() => expect(sheet.getAllByRole('listitem')).toHaveLength(1));
+    await framesPass();
+    expect(document.activeElement).toBe(heading);
+    await waitFor(() => expect(said()).toBe('Deleted Treaties.'));
+  });
+
+  it('keeps the focus in the question while another search’s rename is answered behind it (S36c)', async () => {
+    let items = [saved({ id: 'S1', name: 'Treaties' }), saved({ id: 'S2', name: 'Suez' })];
+    const renamed = gate();
+    server({
+      '/api/v1/me/saved-searches': () => ({ total: items.length, items }),
+      'PATCH /api/v1/me/saved-searches/S1': async () => {
+        await renamed.opened;
+        items = [{ ...items[0]!, name: 'Talks' }, items[1]!];
+        return items[0];
+      },
+      'DELETE /api/v1/me/saved-searches/S2': () => {
+        items = [items[0]!];
+        return null;
+      },
+    });
+    renderAt('/search?keywords=x');
+    await userEvent.click(await screen.findByRole('button', { name: 'Saved searches' }));
+    const sheet = within(await screen.findByRole('dialog', { name: 'Saved Searches' }));
+    await userEvent.click(await sheet.findByRole('button', { name: 'Rename Treaties' }));
+    await userEvent.type(sheet.getByRole('textbox', { name: 'Rename' }), '{Enter}');
+    await userEvent.click(sheet.getByRole('button', { name: 'Delete Suez' }));
+    const question = await screen.findByRole('alertdialog', { name: 'Delete “Suez”?' });
+    renamed.open();
+    expect(await sheet.findByText('Talks')).toBeTruthy();
+    await framesPass();
+    expect(document.activeElement).toBe(within(question).getByRole('button', { name: 'Cancel' }));
+    await userEvent.click(within(question).getByRole('button', { name: 'Delete' }));
+    await waitFor(() => expect(sheet.getAllByRole('listitem')).toHaveLength(1));
+    await framesPass();
+    expect(document.activeElement).toBe(sheet.getByRole('heading', { name: 'Saved Searches' }));
   });
 });
 

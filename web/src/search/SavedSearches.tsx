@@ -3,10 +3,13 @@
 // that lists them newest first (`SavedSearchesView`): a row recalls its search, whose run the server
 // stamps from the saved search's own count; each row's watermark is evaluated in turn once the sheet
 // opens, so a search that matches more than at its last run carries the NEW capsule and "+N since last
-// run"; and a row is renamed or deleted. Each sheet is a modal dialog: Escape is Cancel or Done.
+// run"; and a row is renamed, or deleted once the app's question is answered (S42a). Each sheet is a modal dialog: Escape is
+// Cancel or Done. A viewer of a team (S39c) runs its searches, and saves, renames and deletes none.
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useId, useRef, useState } from 'react';
 import { errorMessage } from '../api/client';
+import { collectionsQuery } from '../api/collections';
+import type { EditorClient } from '../api/roles';
 import {
   deleteSavedSearch,
   evaluateFreshness,
@@ -17,11 +20,14 @@ import {
 } from '../api/searchSets';
 import type { UserTag } from '../api/types';
 import { copy } from '../copy';
-import { announce } from '../shell/announce';
-import { focusIsLost } from '../shell/focus';
+import { insideQuotes } from '../quotes';
+import { announce, useAnswerSaid } from '../shell/announce';
+import { focusIsLost, handBack } from '../shell/focus';
 import { HeldButton } from '../shell/HeldButton';
 import { closeAtOnce, Modal } from '../shell/Modal';
-import { changedRecordOf } from '../shell/recordChanged';
+import { changedRecordOf, useVersionRead } from '../shell/recordChanged';
+import { useEditorClient } from '../shell/role';
+import { whose } from '../shell/space';
 import type { SearchState } from './searchState';
 import { searchFailure } from './tagRules';
 
@@ -33,16 +39,17 @@ export function savedName(text: string): string | undefined {
 
 /** The Save Search sheet: a name for the search, offered as its words, and Save, off while the name is empty. */
 export function SaveSearchDialog({
+  editor,
   state,
   userTags,
   onClose,
 }: {
+  editor: EditorClient;
   state: SearchState;
   /** The reader's tags, so that a search by a tag that is none of theirs says what that means. */
   userTags: UserTag[] | undefined;
   onClose: () => void;
 }) {
-  const client = useQueryClient();
   const headingId = useId();
   const field = useRef<HTMLInputElement>(null);
   const body = useRef<HTMLDivElement>(null);
@@ -61,7 +68,7 @@ export function SaveSearchDialog({
     setBusy(true);
     setFailure(null);
     try {
-      await saveSearch(client, saved, state);
+      await saveSearch(editor, saved, state);
       closeAtOnce(close);
       announce(copy.said.saved(saved));
     } catch (error) {
@@ -122,6 +129,7 @@ export function SaveSearchDialog({
  */
 export function SavedSearchesDialog({ onRecall, onClose }: { onRecall: (search: SavedSearch) => void; onClose: () => void }) {
   const client = useQueryClient();
+  const editor = useEditorClient();
   const headingId = useId();
   const body = useRef<HTMLDivElement>(null);
   const searches = useQuery(savedSearchesQuery);
@@ -131,6 +139,10 @@ export function SavedSearchesDialog({ onRecall, onClose }: { onRecall: (search: 
   // The version of the search the rename was opened on, which its Save names (S38d).
   const [renaming, setRenaming] = useState<{ id: string; text: string; version?: number } | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
+  // The search whose Delete asks, as it was when it was pressed; and the collections, asked for as the sheet opens, so that
+  // the question has at once those the search supplies.
+  const [deleting, setDeleting] = useState<SavedSearch | null>(null);
+  useQuery({ ...collectionsQuery, enabled: editor !== null });
 
   // Each row's watermark, one after another, as the Mac evaluates them: a cold count can take a while,
   // and one request per row at once would contend the index. Stopped when the list changes or the sheet
@@ -167,20 +179,18 @@ export function SavedSearchesDialog({ onRecall, onClose }: { onRecall: (search: 
     body.current?.closest('dialog')?.close();
   }
 
+  const heading = () => body.current?.querySelector<HTMLElement>('h2');
+
   /**
-   * Where the focus goes once a row has changed, and only once: back on a row's Rename when its form has
-   * gone, or on the heading when a deleted row has left the list. Each waits by itself, since the answer to one may come
-   * between another's press and its own. A reader who has gone on meanwhile keeps their place.
+   * Where the focus goes once a row's form has gone, and only once: back on its Rename, or on the heading where the row has
+   * gone with it. A reader who has gone on meanwhile keeps their place.
    */
   const renamed = useRef<string | null>(null);
-  const deleted = useRef(new Set<string>());
   useEffect(() => {
-    // A deleted row stays until the list is read again.
-    const left = [...deleted.current].filter((id) => !items?.some((item) => item.id === id));
-    for (const id of left) deleted.current.delete(id);
-    const row = renamed.current === null ? null : body.current?.querySelector<HTMLElement>(`[data-rename="${CSS.escape(renamed.current)}"]`);
+    if (renamed.current === null) return;
+    const row = body.current?.querySelector<HTMLElement>(`[data-rename="${CSS.escape(renamed.current)}"]`);
     renamed.current = null;
-    if (focusIsLost()) (row ?? (left.length > 0 ? body.current?.querySelector<HTMLElement>('h2') : null))?.focus();
+    if (focusIsLost()) (row ?? heading())?.focus();
   }, [renaming, items]);
 
   /** A row's form goes, unless another row's has been opened since: an answer closes the one it was asked from. */
@@ -189,10 +199,10 @@ export function SavedSearchesDialog({ onRecall, onClose }: { onRecall: (search: 
     setRenaming((open) => (open?.id === id ? null : open));
   }
 
-  async function rename(id: string, name: string, version?: number) {
+  async function rename(editor: EditorClient, id: string, name: string, version?: number) {
     setFailure(null);
     try {
-      await renameSavedSearch(client, id, name, version);
+      await renameSavedSearch(editor, id, name, version);
       stopRenaming(id);
     } catch (error) {
       // Refused because the search changed since the rename opened (S38d): what was typed stays, and Save again is made
@@ -203,16 +213,11 @@ export function SavedSearchesDialog({ onRecall, onClose }: { onRecall: (search: 
     }
   }
 
-  async function remove({ id, name, version }: SavedSearch) {
-    setFailure(null);
-    try {
-      deleted.current.add(id);
-      await deleteSavedSearch(client, id, version?.number);
-      announce(copy.said.deleted(name));
-    } catch (error) {
-      deleted.current.delete(id);
-      setFailure(errorMessage(error));
-    }
+  /** The question answered. A deleted search's row stays until the list is read again, so the heading has the focus, not the row. */
+  function answered({ id, name }: SavedSearch, deleted: boolean) {
+    setDeleting(null);
+    handBack(() => (deleted ? undefined : body.current?.querySelector<HTMLElement>(`[data-delete="${CSS.escape(id)}"]`)) ?? heading());
+    if (deleted) announce(copy.said.deleted(name));
   }
 
   return (
@@ -228,18 +233,18 @@ export function SavedSearchesDialog({ onRecall, onClose }: { onRecall: (search: 
         ) : items && items.length === 0 ? (
           <div className="empty">
             <h3>{copy.savedSearches.emptyTitle}</h3>
-            <p>{copy.savedSearches.emptyDetail}</p>
+            <p>{editor ? copy.savedSearches.emptyDetail : copy.spaces.viewer.noSavedSearches}</p>
           </div>
         ) : (
           <ul className="saved-search-list" aria-label={copy.savedSearches.title}>
             {(items ?? []).map((item) =>
-              renaming?.id === item.id ? (
+              editor && renaming?.id === item.id ? (
                 <li key={item.id}>
                   <form
                     className="rename"
                     onSubmit={(event) => {
                       event.preventDefault();
-                      void rename(item.id, renaming.text, renaming.version);
+                      void rename(editor, item.id, renaming.text, renaming.version);
                     }}
                   >
                     <label>
@@ -282,24 +287,30 @@ export function SavedSearchesDialog({ onRecall, onClose }: { onRecall: (search: 
                       </span>
                     )}
                   </button>
-                  <div className="row-actions">
-                    <button
-                      type="button"
-                      data-rename={item.id}
-                      aria-label={`${copy.savedSearches.rename} ${item.name}`}
-                      onClick={() => setRenaming({ id: item.id, text: item.name, version: item.version?.number })}
-                    >
-                      {copy.savedSearches.rename}
-                    </button>
-                    <button
-                      type="button"
-                      className="destructive"
-                      aria-label={`${copy.savedSearches.delete} ${item.name}`}
-                      onClick={() => void remove(item)}
-                    >
-                      {copy.savedSearches.delete}
-                    </button>
-                  </div>
+                  {editor && (
+                    <div className="row-actions">
+                      <button
+                        type="button"
+                        data-rename={item.id}
+                        aria-label={`${copy.savedSearches.rename} ${item.name}`}
+                        onClick={() => setRenaming({ id: item.id, text: item.name, version: item.version?.number })}
+                      >
+                        {copy.savedSearches.rename}
+                      </button>
+                      <button
+                        type="button"
+                        className="destructive"
+                        data-delete={item.id}
+                        aria-label={`${copy.savedSearches.delete} ${item.name}`}
+                        onClick={() => {
+                          setFailure(null);
+                          setDeleting(item);
+                        }}
+                      >
+                        {copy.savedSearches.delete}
+                      </button>
+                    </div>
+                  )}
                 </li>
               ),
             )}
@@ -315,6 +326,99 @@ export function SavedSearchesDialog({ onRecall, onClose }: { onRecall: (search: 
             {copy.savedSearches.done}
           </button>
         </div>
+      </div>
+      {editor && deleting && (
+        <DeleteSavedSearch editor={editor} search={deleting} onClose={(deleted) => answered(deleting, deleted)} />
+      )}
+    </Modal>
+  );
+}
+
+/** What the question says of the smart collections a search supplies, one by its name and several by how many. */
+function suppliedLine(supplies: string[]): string {
+  const [only] = supplies;
+  if (only === undefined) return '';
+  return supplies.length === 1 ? insideQuotes(copy.savedSearches.deleteCollection(only)) : copy.savedSearches.deleteCollections(supplies.length);
+}
+
+/**
+ * The question before a saved search is deleted, the app's (`DeleteQuestion.savedSearch(named:smartCollections:)`, L174): its
+ * name, what goes and what stays, and the smart collections it supplies, which have no documents without it. Nothing is deleted
+ * before the question can say which those are, or that they can't be read. One changed since the list was read is not deleted, and
+ * the question says who changed it and when.
+ */
+function DeleteSavedSearch({ editor: client, search, onClose }: { editor: EditorClient; search: SavedSearch; onClose: (deleted: boolean) => void }) {
+  const headingId = useId();
+  const messageId = useId();
+  const cancel = useRef<HTMLButtonElement>(null);
+  const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
+  const [version, refused] = useVersionRead(search.version?.number);
+  const words = copy.savedSearches;
+  // The smart collections linked to it, by the names their rows print. The question reads them again unless they were just
+  // read, since one can have been linked meanwhile: undefined until then.
+  const collections = useQuery(collectionsQuery);
+  // Refused, or not asked for since the browser is offline: a list from before isn't gone by.
+  const unread = collections.isPaused || (collections.isError && !collections.isFetching);
+  const supplies =
+    unread || collections.isFetching
+      ? undefined
+      : collections.data?.items.filter((collection) => collection.savedSearchId === search.id).map((collection) => collection.listName);
+  const read = supplies ? suppliedLine(supplies) : unread ? words.deleteUnread : undefined;
+  // What it has said of them stands, though they are read again behind it.
+  const [supplied, setSupplied] = useState(read);
+  if (supplied === undefined && read !== undefined) setSupplied(read);
+  // A question that opens before they are read is read out without them, so they are said as they come, and that there are none.
+  const [early] = useState(read === undefined);
+  useAnswerSaid('', supplied === '' ? words.deleteSuppliesNone : supplied, { fromTheFirst: early });
+
+  async function remove() {
+    if (busy || supplied === undefined) return;
+    setBusy(true);
+    setFailure(null);
+    try {
+      await deleteSavedSearch(client, search.id, version);
+      closeAtOnce(() => onClose(true));
+    } catch (problem) {
+      refused(problem);
+      setFailure(errorMessage(problem));
+      setBusy(false);
+    }
+  }
+
+  // While the deletion is sent, Cancel and Escape wait for it: it cannot be called back.
+  const leave = () => {
+    if (!busy) onClose(false);
+  };
+  return (
+    <Modal
+      className="confirm"
+      role="alertdialog"
+      labelledBy={headingId}
+      describedBy={messageId}
+      initial={cancel}
+      onCancel={leave}
+      onEscape={leave}
+      onClose={() => {}}
+    >
+      <h2 id={headingId} tabIndex={-1}>
+        {words.deleteTitle(search.name)}
+      </h2>
+      <p id={messageId}>
+        {[whose(words.deleteMessage, copy.spaces.teams.savedSearchDeleteMessage), supplied ?? words.deleteReading].filter(Boolean).join(' ')}
+      </p>
+      {failure && (
+        <p className="error" role="alert">
+          {failure}
+        </p>
+      )}
+      <div className="actions">
+        <button ref={cancel} type="button" aria-disabled={busy} onClick={leave}>
+          {words.deleteCancel}
+        </button>
+        <button type="button" className="destructive" aria-disabled={busy || supplied === undefined} onClick={() => void remove()}>
+          {words.deleteConfirm}
+        </button>
       </div>
     </Modal>
   );

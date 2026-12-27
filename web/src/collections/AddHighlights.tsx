@@ -2,18 +2,26 @@
 // highlights on the collection's documents, in the collection's order of them, the oldest first within
 // one, each with its passage and its document, ticked to insert; a highlight that stored no passage is
 // left out, as there is nothing to freeze. Insert adds them as excerpts at the end, in the list's order.
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { useId, useRef, useState } from 'react';
 import { errorMessage } from '../api/client';
 import { addExcerpts, type CollectionDetail } from '../api/collections';
 import { getJSON } from '../api/client';
+import type { EditorClient } from '../api/roles';
 import type { HighlightList } from '../api/types';
 import { copy } from '../copy';
 import { closeAtOnce, Modal } from '../shell/Modal';
 import { documentKey } from './collectionRules';
 
-export function AddHighlights({ detail, onClose }: { detail: CollectionDetail; onClose: (added?: number) => void }) {
-  const client = useQueryClient();
+export function AddHighlights({
+  editor,
+  detail,
+  onClose,
+}: {
+  editor: EditorClient;
+  detail: CollectionDetail;
+  onClose: (added?: number) => void;
+}) {
   const headingId = useId();
   const cancel = useRef<HTMLButtonElement>(null);
   const highlights = useQuery({
@@ -53,7 +61,7 @@ export function AddHighlights({ detail, onClose }: { detail: CollectionDetail; o
     setBusy(true);
     setFailure(null);
     try {
-      await addExcerpts(client, detail.id, { highlightIds: ids });
+      await addExcerpts(editor, detail.id, { highlightIds: ids });
       closeAtOnce(() => onClose(ids.length));
     } catch (error) {
       setFailure(errorMessage(error));

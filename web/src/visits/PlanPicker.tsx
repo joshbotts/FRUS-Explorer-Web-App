@@ -4,9 +4,10 @@
 // the search by the name its row shows; and New Archives Visit, a plan made under the active project, named as the way
 // in suggests, then seeded like any other row. A choice adds the documents by the kit's one add, a seed's halves turned
 // on and never off, shows Added, says so, and the picker closes a moment after, as the app's does.
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { errorMessage } from '../api/client';
+import type { EditorClient } from '../api/roles';
 import { addSeeds, createVisitWith, visitsQuery, type SeedRequest } from '../api/visits';
 import { addedPause } from '../collections/CollectionPicker';
 import { useStillOpen } from '../collections/CollectionsScreen';
@@ -14,6 +15,7 @@ import { copy } from '../copy';
 import { insideQuotes } from '../quotes';
 import { useMatchesSaid } from '../shell/announce';
 import { closeAtOnce, Modal } from '../shell/Modal';
+import { whose } from '../shell/space';
 import { pickerBanner, planMatches } from './visitRules';
 
 /** A way in's request (`PlanPickerRequest`): its documents, the halves it presets, its basis and the name it suggests. */
@@ -27,16 +29,17 @@ export interface PlanPickerRequest extends SeedRequest {
 const words = copy.visits;
 
 export function PlanPicker({
+  editor: client,
   request,
   onAdded,
   onClose,
 }: {
+  editor: EditorClient;
   request: PlanPickerRequest;
   /** Called once the documents are added, with the plan's name as its row shows it, as the app's `onAdded` lets a host say what the add did (S34c). */
   onAdded?: (planName: string) => void;
   onClose: () => void;
 }) {
-  const client = useQueryClient();
   const headingId = useId();
   const bannerId = useId();
   const searchId = useId();
@@ -93,7 +96,7 @@ export function PlanPicker({
           {errorMessage(plans.error)}
         </p>
       ) : !plans.data ? (
-        <p role="status">{words.pickerLoading}</p>
+        <p role="status">{whose(words.pickerLoading, copy.spaces.teams.loadingVisits)}</p>
       ) : (
         <>
           {items.length > 0 && (

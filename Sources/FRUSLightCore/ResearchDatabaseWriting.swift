@@ -144,7 +144,12 @@ public enum ResearchDatabaseMark {
 
     /// Whether a note is a document's note block from a research database.
     public static func isNoteBlock(_ note: NoteRecord) -> Bool {
-        UserSearchText.uuidString(note.id) == noteId(for: note.document)
+        isNoteBlock(note.id, on: note.document)
+    }
+
+    /// Whether the note `id` on `document` is its note block from a research database.
+    public static func isNoteBlock(_ id: String, on document: DocumentKey) -> Bool {
+        UserSearchText.uuidString(id) == noteId(for: document)
     }
 
     /// Whether a summary is from a research database.

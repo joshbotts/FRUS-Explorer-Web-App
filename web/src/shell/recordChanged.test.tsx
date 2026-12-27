@@ -7,11 +7,16 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiError, errorMessage } from '../api/client';
 import { forgetTheReader, noteReader, noteSomeoneElse, noteWhoIsThere } from '../api/reader';
 import type { ChangedRecord, RecordStamp } from '../api/types';
-import { saveDelay, useSaver } from '../collections/useSaver';
 import { copy } from '../copy';
+import { gate } from '../test/held';
+import { saveDelay, useSaver } from './useSaver';
 import { changedLine, changedRecordOf, rememberSignedIn, useVersionRead } from './recordChanged';
+import { forgetWords, wordsLeft } from './unsaved';
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  forgetWords();
+});
 
 const erin = { id: 'erin', name: 'Erin' };
 const frank = { id: 'frank', name: 'Frank' };
@@ -156,6 +161,40 @@ describe('a field that saves as it is typed', () => {
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(save).toHaveBeenCalledTimes(3);
     forgetTheReader();
+  });
+
+  it('needs no save for a text put back to what the record holds, and lets go of what the record refused (S39c)', async () => {
+    const refusal = new ApiError(403, { code: 'ROLE_REQUIRED', detail: 'Only an editor can.' } as never);
+    const save = vi.fn<(value: string) => Promise<unknown>>().mockRejectedValue(refusal);
+    const { result } = renderHook(() => useSaver(save, { version: 1, shown: false, holds: (typed) => typed === 'Berlin' }));
+    act(() => result.current.change('Berlin 1961'));
+    expect(wordsLeft()).toEqual(['Berlin 1961']);
+    act(() => result.current.change('Berlin'));
+    act(() => result.current.flush());
+    expect([result.current.pending, save.mock.calls.length, wordsLeft()]).toEqual([false, 0, []]);
+
+    act(() => result.current.change('Berlin 1961'));
+    await waitFor(() => expect(result.current.failure).toBe('Only an editor can.'), { timeout: saveDelay * 4 });
+    expect([result.current.pending, wordsLeft()]).toEqual([true, ['Berlin 1961']]);
+    act(() => result.current.change('Berlin'));
+    await waitFor(() => expect(result.current.pending).toBe(false), { timeout: saveDelay * 4 });
+    expect([result.current.failure, save.mock.calls.length, wordsLeft()]).toEqual([null, 1, []]);
+  });
+
+  it('sends a text put back while another is on its way, which the record then holds, once its own pause is over', async () => {
+    const [first, second] = [gate(), gate()];
+    const save = vi.fn<(value: string) => Promise<unknown>>().mockReturnValueOnce(first.opened).mockReturnValueOnce(second.opened);
+    // The page has yet to be drawn with the first save's answer as the second is sent.
+    const { result } = renderHook(() => useSaver(save, { version: 1, shown: false, holds: (typed) => typed === 'Berlin' }));
+    act(() => result.current.change('Berlin 1961'));
+    act(() => result.current.flush());
+    act(() => result.current.change('Berlin'));
+    await act(async () => first.open());
+    expect([save.mock.calls.length, wordsLeft()]).toEqual([1, ['Berlin']]);
+    await waitFor(() => expect(save.mock.calls.map(([value]) => value)).toEqual(['Berlin 1961', 'Berlin']), { timeout: saveDelay * 4 });
+    expect(wordsLeft()).toEqual(['Berlin']);
+    await act(async () => second.open());
+    expect([result.current.pending, wordsLeft()]).toEqual([false, []]);
   });
 
   it('names the version its text was read from, past another window’s change, then the refusal’s (S38d)', async () => {

@@ -125,6 +125,8 @@ export function LookUpDialog({
             autoCapitalize="off"
             spellCheck={false}
             value={text}
+            // What to look for, and nothing they are writing (`shell/unsaved.ts`).
+            data-unsaved={false}
             onChange={(event) => setText(event.target.value)}
           />
           <p id={`${id}-query-hint`} className="hint">

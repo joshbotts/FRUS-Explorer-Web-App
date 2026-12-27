@@ -1,4 +1,4 @@
-// The cases `ServerWordsParityTests` reads the kit's rule and the server's by.
+// `ServerWordsParityTests` holds these cases to the kit's rule.
 import { describe, expect, it } from 'vitest';
 import { insideQuotes } from './quotes';
 

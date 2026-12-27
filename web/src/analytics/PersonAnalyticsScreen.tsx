@@ -7,6 +7,9 @@
 // own: the charts and their tables at once, where the app switches between them; the state in the address, so Back
 // returns to a comparison or a focus as it was; Values kept in this browser under the app's own key; and the network's
 // canvas one keyboard stop, a list box over it, as the cross-reference graph's is.
+// And since PLAN's S42a: the address keeps each person's name beside their number, so that a link compares the same people
+// once the index has numbered everyone again, and the page says whom it leaves out where this server's volumes list no one
+// by their name; and both fields find a person by any spelling a volume prints, saying which, ahead of the app.
 import { useQuery } from '@tanstack/react-query';
 import { getRouteApi, Link } from '@tanstack/react-router';
 import { type KeyboardEvent, lazy, type ReactNode, type RefObject, Suspense, useEffect, useId, useMemo, useRef, useState } from 'react';
@@ -14,6 +17,7 @@ import { analyticsContextQuery, type AnalyticsContext, type AnalyticsScope } fro
 import { counted as waitedFor } from '../api/changes';
 import { ApiError, errorMessage } from '../api/client';
 import {
+  type AskedPersonAnswer,
   networkQuery,
   type NetworkAnswer,
   type NetworkNode,
@@ -22,13 +26,17 @@ import {
   type PersonChart,
   personAnalyticsQuery,
   personCSV,
+  type PersonMatch,
   personMatchesQuery,
   personPlate,
 } from '../api/personAnalytics';
 import { volumeScopesQuery } from '../api/searchSets';
 import { meQuery } from '../api/userData';
+import { counted } from '../browse/annotationRules';
 import { copy } from '../copy';
 import { noIndexTitle } from '../noIndex';
+import { longestName, useTypedName } from '../people/typedName';
+import { insideQuotes } from '../quotes';
 import { useAnswerSaid } from '../shell/announce';
 import { useScheme } from '../shell/AppShell';
 import { noteFocus } from '../shell/focus';
@@ -36,6 +44,7 @@ import { useHeadingReady } from '../shell/headingFocus';
 import { MenuButton } from '../shell/MenuButton';
 import { saveFile } from '../shell/saveFile';
 import { ScopePicker } from '../shell/ScopePicker';
+import { whose } from '../shell/space';
 import { useDocumentTitle } from '../shell/useDocumentTitle';
 import { useReducedMotion } from '../shell/useMediaQuery';
 import { ViewButtons } from '../shell/ViewButtons';
@@ -43,11 +52,16 @@ import { addressScope, figureSpec, scopeFields, scopeGroups, scopeValue, store, 
 import { Empty, Segmented, YearRange } from './CorpusAnalyticsScreen';
 import type { MoveView } from './networkView';
 import {
+  comparedPeople,
+  type KeptPerson,
+  keptPerson,
   maxComparisonPeople,
   type PeopleSearch,
   personColor,
+  personKept,
   personRankingSpec,
   relationshipSpec,
+  samePerson,
   shownMatches,
   trajectorySpec,
 } from './personReferenceRules';
@@ -80,19 +94,6 @@ export function PersonAnalyticsScreen() {
   useAnswerSaid(JSON.stringify([ask.from, ask.to, ask.scope]), network || people.isPlaceholderData || !people.data ? undefined : copy.said.chartsUpdated);
   useDocumentTitle(words.title);
   useHeadingReady(!context.isPending);
-  // People the index no longer holds, as after a correction renumbers the rollup, leave the address in place of it.
-  const missing = (people.data?.comparison.missing ?? []).join(',');
-  useEffect(() => {
-    if (missing === '') return;
-    const gone = new Set(missing.split(',').map(Number));
-    void navigate({
-      search: (previous) => {
-        const kept = (previous.people ?? []).filter((id) => !gone.has(id));
-        return { ...previous, people: kept.length > 0 ? kept : undefined };
-      },
-      replace: true,
-    });
-  }, [missing, navigate]);
 
   /** A change of the page's state, as a new entry of the address. */
   function change(fields: Partial<PeopleSearch>) {
@@ -174,7 +175,7 @@ function Filters({
         lists={groups}
         value={chosen}
         unlisted={answer?.scope.label ?? corpus.allIndexed}
-        hint={corpus.scopeHelp}
+        hint={whose(corpus.scopeHelp, copy.spaces.teams.countScopeHelp)}
         onChoose={(value) => {
           const option = options.find((each) => each.value === value);
           if (option && !option.disabled) onChange(scopeFields(option.scope as AnalyticsScope | undefined));
@@ -219,29 +220,46 @@ function useExport(ask: PersonAsk) {
 }
 
 /** The Trends dashboard: the ranking, the comparison and, for two, the relationship. */
-function Trends({ ask, answer, busy, onChange }: { ask: PersonAsk; answer: PersonAnswer; busy: boolean; onChange: (fields: Partial<PeopleSearch>) => void }) {
+function Trends({
+  ask,
+  answer,
+  busy,
+  onChange,
+}: {
+  ask: PersonAsk;
+  answer: AskedPersonAnswer;
+  busy: boolean;
+  onChange: (fields: Partial<PeopleSearch>) => void;
+}) {
   const dark = useScheme() === 'dark';
   const exports = useExport(ask);
   const selected = answer.comparison.people;
-  const isSelected = (rollupId: number) => ask.people.includes(rollupId);
+  const chosen = comparedPeople(ask.people, answer);
+  const isSelected = (person: KeptPerson) => chosen.some((each) => samePerson(each, person));
   const rankingId = useId();
   const comparisonId = useId();
 
+  /**
+   * The comparison as `people`, each kept as the index has them now. So the numbers of an address made before the index was
+   * numbered again give way to theirs, and whoever this server's volumes don't list leaves it.
+   */
+  const compare = (people: KeptPerson[]) => onChange({ people: people.length > 0 ? people.map(keptPerson) : undefined });
+
   /** A ranked person toggles in the comparison (`toggleSelection`), which holds at most five. */
-  function toggle(rollupId: number) {
-    if (isSelected(rollupId)) onChange({ people: ask.people.filter((id) => id !== rollupId) });
-    else if (ask.people.length < maxComparisonPeople) onChange({ people: [...ask.people, rollupId] });
+  function toggle(person: KeptPerson) {
+    if (isSelected(person)) compare(chosen.filter((each) => !samePerson(each, person)));
+    else if (chosen.length < maxComparisonPeople) compare([...chosen, person]);
   }
 
   const addField = useRef<HTMLInputElement>(null);
-  const compared = ask.people.join(',');
+  const compared = chosen.map(keptPerson).join('\n');
   const rankingSpec = useMemo(
     () =>
       personRankingSpec(
         answer,
         { person: words.person, documents: words.documents, description: words.chartDescription(answer.ranking.heading) },
         dark,
-        compared === '' ? [] : compared.split(',').map(Number),
+        compared === '' ? [] : compared.split('\n').map(personKept),
       ),
     [answer, dark, compared],
   );
@@ -283,7 +301,7 @@ function Trends({ ask, answer, busy, onChange }: { ask: PersonAsk; answer: Perso
                   label={words.chartDescription(answer.ranking.heading)}
                   onChoose={(datum) => {
                     const row = answer.ranking.rows[Number(datum.index)];
-                    if (row) toggle(row.rollupId);
+                    if (row) toggle(row);
                   }}
                 />
               </Suspense>
@@ -294,15 +312,15 @@ function Trends({ ask, answer, busy, onChange }: { ask: PersonAsk; answer: Perso
               cell={(row, column, text) => {
                 const ranked = answer.ranking.rows[row];
                 if (column !== 1 || !ranked) return text;
-                const on = isSelected(ranked.rollupId);
+                const on = isSelected(ranked);
                 return (
                   <button
                     type="button"
                     className="toggle"
                     aria-pressed={on}
-                    disabled={!on && ask.people.length >= maxComparisonPeople}
+                    disabled={!on && chosen.length >= maxComparisonPeople}
                     title={words.compare(ranked.name)}
-                    onClick={() => toggle(ranked.rollupId)}
+                    onClick={() => toggle(ranked)}
                   >
                     {text}
                   </button>
@@ -319,11 +337,12 @@ function Trends({ ask, answer, busy, onChange }: { ask: PersonAsk; answer: Perso
         <AddPerson
           placeholder={words.addPlaceholder}
           inputRef={addField}
-          disabled={ask.people.length >= maxComparisonPeople}
+          disabled={chosen.length >= maxComparisonPeople}
           isChosen={isSelected}
-          onPick={(rollupId) => toggle(rollupId)}
+          onPick={toggle}
         />
         {answer.comparison.atCap && <p className="analytics-note">{answer.comparison.capNote}</p>}
+        {answer.comparison.missingNote && <p className="analytics-note">{answer.comparison.missingNote}</p>}
         {selected.length > 0 && (
           <ul className="person-chips" aria-label={answer.comparison.heading}>
             {selected.map((person) => (
@@ -337,7 +356,7 @@ function Trends({ ask, answer, busy, onChange }: { ask: PersonAsk; answer: Perso
                   className="person-chip-remove"
                   aria-label={words.removeFromComparison(person.name)}
                   onClick={() => {
-                    onChange({ people: ask.people.filter((id) => id !== person.rollupId) });
+                    compare(chosen.filter((each) => !samePerson(each, person)));
                     // The chip goes with the next answer, so the keyboard goes back to the add field.
                     addField.current?.focus();
                   }}
@@ -495,8 +514,8 @@ export function DataTable({
   );
 }
 
-/** The add field and the focus search (`searchToAddField`, `networkFocusBar`): the people whose name holds what is typed,
- *  the first six, most mentioned first. */
+/** The add field and the focus search (`searchToAddField`, `networkFocusBar`): the first six of the people a typed name
+ *  finds, by any spelling a volume prints. */
 function AddPerson({
   placeholder,
   inputRef,
@@ -507,17 +526,14 @@ function AddPerson({
   placeholder: string;
   inputRef?: RefObject<HTMLInputElement | null>;
   disabled: boolean;
-  isChosen: (rollupId: number) => boolean;
-  onPick: (rollupId: number) => void;
+  isChosen: (person: PersonMatch) => boolean;
+  onPick: (person: PersonMatch) => void;
 }) {
   const [text, setText] = useState('');
-  const matches = useQuery(personMatchesQuery(disabled ? '' : text));
+  const name = useTypedName(disabled ? '' : text);
   const own = useRef<HTMLInputElement>(null);
   const field = inputRef ?? own;
   const fieldId = useId();
-  const listId = useId();
-  const asked = !disabled && text.trim() !== '';
-  const shown = asked ? (matches.data?.people ?? []).slice(0, shownMatches) : [];
   return (
     <div className="person-add">
       <label htmlFor={fieldId} className="visually-hidden">
@@ -529,35 +545,71 @@ function AddPerson({
         autoComplete="off"
         value={text}
         ref={field}
+        maxLength={longestName}
         placeholder={placeholder}
         // Read-only at the cap rather than disabled, so the field keeps the focus a pick or a chip gave it.
         readOnly={disabled}
         aria-disabled={disabled || undefined}
-        aria-controls={listId}
         onChange={(event) => setText(event.target.value)}
       />
-      <p className="visually-hidden" role="status">
-        {asked && matches.data ? words.matchCount(shown.length) : ''}
+      {name !== '' && (
+        <PeopleMatching
+          name={name}
+          isChosen={isChosen}
+          onPick={(person) => {
+            onPick(person);
+            setText('');
+            // The list goes with the pick, so the keyboard goes back to the field.
+            field.current?.focus();
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+/** The people `name` finds, each with the spelling that was found where their own name lacks it: the last name's stay while
+ *  the next is asked for. */
+function PeopleMatching({ name, isChosen, onPick }: { name: string; isChosen: (person: PersonMatch) => boolean; onPick: (person: PersonMatch) => void }) {
+  const matches = useQuery(personMatchesQuery(name));
+  const found = matches.data;
+  const shown = found?.people.slice(0, shownMatches) ?? [];
+  // That no one has the name is not that this server has yet to gather the people in its volumes: Search's field says each.
+  const none = found?.gathering ? copy.search.person.gathering : found && insideQuotes(copy.search.person.none(found.typed));
+  const listed = shown.length < (found?.people.length ?? 0) ? words.matchesCut(shown.length) : words.matchCount(shown.length);
+  useAnswerSaid(name, !found || matches.isPlaceholderData ? undefined : shown.length > 0 ? listed : none, { fromTheFirst: true });
+  if (matches.isError) {
+    return (
+      <p className="error" role="alert">
+        {errorMessage(matches.error)}
       </p>
-      <ul id={listId} className="person-matches" aria-label={words.matches} hidden={shown.length === 0}>
-        {shown.map((match) => (
-          <li key={match.rollupId}>
+    );
+  }
+  if (!found) return null;
+  if (shown.length === 0) return <p className="analytics-note">{none}</p>;
+  return (
+    <ul className="person-matches" aria-label={words.matches}>
+      {shown.map((person) => {
+        const spelling = person.printedSpelling && copy.people.alsoPrinted(person.printedSpelling);
+        const documents = counted(person.mentions, copy.people.mentionCountSpokenOne, copy.people.mentionCountSpokenMany);
+        return (
+          <li key={person.rollupId}>
             <button
               type="button"
-              disabled={isChosen(match.rollupId)}
-              onClick={() => {
-                onPick(match.rollupId);
-                setText('');
-                // The list goes with the pick, so the keyboard goes back to the field.
-                field.current?.focus();
-              }}
+              aria-label={[person.name, spelling, documents].filter(Boolean).join(', ')}
+              disabled={isChosen(person)}
+              onClick={() => onPick(person)}
             >
-              <span>{match.name}</span> <span className="count">{match.mentions.toLocaleString('en-US')}</span>
+              <span className="person-match">
+                <span>{person.name}</span>
+                {spelling && <span className="caption">{spelling}</span>}
+              </span>
+              <span className="count">{person.mentions.toLocaleString('en-US')}</span>
             </button>
           </li>
-        ))}
-      </ul>
-    </div>
+        );
+      })}
+    </ul>
   );
 }
 
@@ -576,16 +628,18 @@ function NetworkMode({
   busy: boolean;
   onChange: (fields: Partial<PeopleSearch>) => void;
 }) {
-  // The person picked, else the ranking's first once it is this scope's (`PersonNetworkFocus`).
+  // The person picked, else the ranking's first once it is this scope's (`PersonNetworkFocus`), and no one while this
+  // server has yet to gather the people in its volumes.
   const waiting = search.focus === undefined && busy;
-  const focus = search.focus ?? (busy ? undefined : answer.ranking.rows[0]?.rollupId);
+  const first = busy ? undefined : answer.ranking.rows[0];
+  const focus = answer.ranking.gathering ? undefined : (search.focus ?? (first && keptPerson(first)));
   const network = useQuery(networkQuery(focus, scope));
   // Explore connections' trail, which Back walks (`history`), is the address's, so the browser's Back and Forward keep it.
   const trail = search.trail ?? [];
   // Explore and Back replace the graph, the focused control with it: the new graph's list box takes the focus, unless the
   // reader has gone on while it came.
   const refocusRef = useRef<(() => boolean) | null>(null);
-  const graph = network.data && network.data.focus.rollupId === focus ? network.data : undefined;
+  const graph = network.data;
   return (
     <section className="analytics-result person-network" aria-label={words.network}>
       <div className="person-focus">
@@ -596,10 +650,12 @@ function NetworkMode({
           placeholder={words.focusPlaceholder}
           disabled={false}
           isChosen={() => false}
-          onPick={(rollupId) => onChange({ focus: rollupId, trail: undefined })}
+          onPick={(person) => onChange({ focus: keptPerson(person), trail: undefined })}
         />
       </div>
-      {waiting ? (
+      {answer.ranking.gathering ? (
+        <Empty title={copy.people.gatheringTitle} detail={copy.people.gatheringDetail} />
+      ) : waiting ? (
         <p className="analytics-loading" role="status">
           {words.loadingNetwork}
         </p>
@@ -624,9 +680,9 @@ function NetworkMode({
             refocusRef.current = noteFocus();
             onChange({ focus: previous, trail: trail.length > 1 ? trail.slice(0, -1) : undefined });
           }}
-          onExplore={(rollupId) => {
+          onExplore={(partner) => {
             refocusRef.current = noteFocus();
-            onChange({ focus: rollupId, trail: [...trail, graph.focus.rollupId] });
+            onChange({ focus: keptPerson(partner), trail: [...trail, keptPerson(graph.focus)] });
           }}
         />
       )}
@@ -647,24 +703,27 @@ function Network({
   /** Set when Explore or Back replaced the graph: its list box then takes the focus as it is drawn, where this says so. */
   takeFocusRef: RefObject<(() => boolean) | null>;
   onBack: () => void;
-  onExplore: (rollupId: number) => void;
+  onExplore: (partner: NetworkNode) => void;
 }) {
   const partners = answer.nodes.filter((node) => !node.isFocus);
-  const [shown, setShown] = useState<number | undefined>(undefined);
+  const [chosen, setChosen] = useState<NetworkNode | undefined>(undefined);
   const [active, setActive] = useState<number | undefined>(undefined);
   const [resetToken, setResetToken] = useState(0);
   const view = useRef<MoveView | null>(null);
-  const [lastFocus, setLastFocus] = useState(answer.focus.rollupId);
+  const [lastFocus, setLastFocus] = useState<KeptPerson>(answer.focus);
   // A new focus is a new graph, whose selection starts empty (`load`).
-  if (lastFocus !== answer.focus.rollupId) {
-    setLastFocus(answer.focus.rollupId);
-    setShown(undefined);
+  if (!samePerson(lastFocus, answer.focus)) {
+    setLastFocus(answer.focus);
+    setChosen(undefined);
     setActive(undefined);
   }
   const reducedMotion = useReducedMotion();
-  const partner = partners.find((node) => node.rollupId === shown);
+  // The one chosen, where the graph still has them: read again once the index has numbered everyone anew, it can have
+  // someone else by their number.
+  const partner = chosen && partners.find((node) => samePerson(node, chosen));
+  const shown = partner?.rollupId;
   /** A click or Enter on a partner shows it, or hides it when it is the one shown (`toggleSelection`). */
-  const toggle = (rollupId: number) => setShown((current) => (current === rollupId ? undefined : rollupId));
+  const toggle = (rollupId: number) => setChosen(rollupId === shown ? undefined : partners.find((node) => node.rollupId === rollupId));
   return (
     <>
       <div className="person-network-tools">
@@ -691,7 +750,7 @@ function Network({
             shown={shown}
             onActive={setActive}
             onActivate={(node) => toggle(node.rollupId)}
-            onClear={() => setShown(undefined)}
+            onClear={() => setChosen(undefined)}
           />
         </div>
         <div className="person-dock" aria-live="polite">
@@ -699,7 +758,7 @@ function Network({
             <>
               <h3>{partner.name}</h3>
               <p className="analytics-caption">{partner.sharedLine}</p>
-              <button type="button" onClick={() => onExplore(partner.rollupId)}>
+              <button type="button" onClick={() => onExplore(partner)}>
                 {words.explore}
               </button>
               <Link className="button" to="/search" search={{ personRollupId: String(partner.rollupId), personLabel: partner.name }}>

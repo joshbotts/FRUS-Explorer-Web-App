@@ -10,6 +10,7 @@ import { collectionQuery, exportCollection, renameCollection, snapshotCollection
 import { sendCollectionToZotero } from './nara';
 import { noteOthersMayHaveBeen, noteWhoIsThere } from './reader';
 import { updateProject } from './research';
+import type { ManagerClient } from './roles';
 import { meQuery } from './userData';
 import { editVisit } from './visits';
 
@@ -22,7 +23,7 @@ afterEach(() => {
   window.sessionStorage.clear();
 });
 
-type Sends = (client: QueryClient) => Promise<unknown>;
+type Sends = (client: ManagerClient) => Promise<unknown>;
 const waits: [what: string, first: Sends, then: Sends, path: string][] = [
   ['a project’s change', (client) => updateProject(client, id, { name: 'First' }), (client) => updateProject(client, id, { name: 'Then' }), `PATCH ${project}`],
   ['an Archives Visit’s change', (client) => editVisit(client, id, { name: 'First' }), (client) => editVisit(client, id, { name: 'Then' }), `PATCH ${visit}`],
@@ -46,7 +47,7 @@ async function opened(first: Sends) {
     ...Object.fromEntries([...waits.map(([, , , path]) => path), `PATCH ${collection}`].map((path) => [path, takes])),
     [collection]: held,
   });
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } }) as ManagerClient;
   await client.fetchQuery(meQuery);
   await client.fetchQuery(collectionQuery(id));
   const answered = first(client);

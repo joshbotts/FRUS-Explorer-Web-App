@@ -35,6 +35,7 @@ import Testing
         (.get, "/api/v1/admin/teams", nil),
         (.post, "/api/v1/admin/teams", #"{"name":"Cuba Desk","manager":"bob"}"#),
         (.patch, "/api/v1/admin/teams/\(anyTeam)", #"{"name":"Havana Desk"}"#),
+        (.post, "/api/v1/admin/teams/\(anyTeam)/managers", #"{"manager":"bob"}"#),
         (.get, "/api/v1/admin/teams/\(anyTeam)/research", nil),
         (.delete, "/api/v1/admin/teams/\(anyTeam)", #"{"expected":{}}"#),
         (.get, "/api/v1/admin/backups", nil),

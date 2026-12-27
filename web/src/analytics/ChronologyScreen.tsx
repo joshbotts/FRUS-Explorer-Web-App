@@ -14,8 +14,8 @@
 // Cloud for this range, which the summary line keeps offering, and Save as Working Corpus…, where the server keeps user
 // data. The save takes every document of the range the screen loaded, by the kit's rule on the server, and asks first,
 // with the kit's sentence in the question's place where the range cannot be saved; the legend's filter does not narrow
-// it, and the question says so while one is on.
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+// it, and the question says so while one is on. A viewer of a team (S39c) has the menu without its save.
+import { useQuery } from '@tanstack/react-query';
 import { getRouteApi, Link } from '@tanstack/react-router';
 import { type FormEvent, lazy, Suspense, useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
@@ -32,6 +32,7 @@ import {
 } from '../api/analytics';
 import { counted as waitedFor } from '../api/changes';
 import { ApiError, errorMessage } from '../api/client';
+import type { EditorClient } from '../api/roles';
 import { meQuery } from '../api/userData';
 import { useCaptureSave } from '../browse/CaptureSave';
 import { copy } from '../copy';
@@ -41,6 +42,7 @@ import { useScheme } from '../shell/AppShell';
 import { handBack } from '../shell/focus';
 import { useHeadingReady } from '../shell/headingFocus';
 import { MenuButton } from '../shell/MenuButton';
+import { useEditorClient } from '../shell/role';
 import { saveFile } from '../shell/saveFile';
 import { useDocumentTitle } from '../shell/useDocumentTitle';
 import { type ChronologySearch, chronologySpec, figureSpec, seriesColor, store, storageKeys, stored } from './analyticsRules';
@@ -98,9 +100,9 @@ export function ChronologyScreen() {
   const [exportError, setExportError] = useState<string | undefined>(undefined);
   const fromId = useId();
   const toId = useId();
-  const client = useQueryClient();
+  const permitted = useEditorClient();
   const me = useQuery(meQuery);
-  const keepsUserData = me.data?.userData === true;
+  const editor = me.data?.userData === true ? permitted : null;
   const bar = useRef<HTMLDivElement>(null);
   // The question closes onto This Range, from which the save was chosen; it and the line are of the range loaded.
   const saving = useCaptureSave(
@@ -151,11 +153,11 @@ export function ChronologyScreen() {
    * Save as Working Corpus… (`saveRangeAsWorkingCorpus()`): every document of the range the screen loaded, the question
    * saying while the legend's filter is on that it does not narrow the save.
    */
-  function saveRange(shown: ChronologyAnswer) {
+  function saveRange(editor: EditorClient, shown: ChronologyAnswer) {
     const range = { from: shown.from, to: shown.to };
     void saving.ask({
       question: () => chronologyCorpusQuestion(range, shown.filter !== undefined),
-      save: () => saveChronologyCorpus(client, range),
+      save: () => saveChronologyCorpus(editor, range),
     });
   }
 
@@ -227,7 +229,7 @@ export function ChronologyScreen() {
               <MenuButton
                 label={words.rangeMenu}
                 className="range-menu"
-                hint={words.rangeMenuHelp}
+                hint={editor ? words.rangeMenuHelp : copy.spaces.viewer.rangeMenuHelp}
                 disabled={loaded.isPlaceholderData}
                 entries={[
                   {
@@ -243,14 +245,14 @@ export function ChronologyScreen() {
                     disabled: !holdsDatedDocument(answer),
                     onSelect: () => void navigate({ to: '/cloud', search: { scope: `daterange:${answer.from}..${answer.to}` } }),
                   },
-                  ...(keepsUserData
+                  ...(editor
                     ? [
                         {
                           kind: 'item' as const,
                           label: words.saveCorpus,
                           hint: words.saveCorpusHelp,
                           disabled: saving.busy,
-                          onSelect: () => saveRange(answer),
+                          onSelect: () => saveRange(editor, answer),
                         },
                       ]
                     : []),
@@ -268,7 +270,7 @@ export function ChronologyScreen() {
             </div>
           )}
           {/* What the save did, or why there was nothing to ask, as the app's toast says it. */}
-          {saving.view}
+          {editor && saving.view}
           {exportError && (
             <div className="analytics-alert" role="alert">
               <strong>{exportWords.exportFailed}</strong> {exportError}

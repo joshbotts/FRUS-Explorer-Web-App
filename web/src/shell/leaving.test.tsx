@@ -12,6 +12,7 @@ import { getFile } from '../api/client';
 import { exportCollection, importCollectionFile, renameTemplate, updateCollection } from '../api/collections';
 import { searchNARA } from '../api/nara';
 import type { ProjectHome } from '../api/research';
+import type { EditorClient, ManagerClient } from '../api/roles';
 import type { Me } from '../api/types';
 import { meQuery, startImport } from '../api/userData';
 import { copy } from '../copy';
@@ -98,7 +99,7 @@ describe('a page the browser takes away', () => {
   it.each([
     ['a visit’s', '/visits/', 'visits', 'Name', { displayName: 'Berlin', projectIds: [], tiers: [], documentCount: 0, indexedDocumentCount: 0, served: true, deliverables: {}, sections: [], storedTargets: [], documents: [] }],
     ['a scope’s', '/browse/scopes/', 'volume-scopes', 'Name', { volumeIds: [], cataloguedCount: 0 }],
-  ])('sends %s name still being typed, once, and not again one the server refused', async (_whose, page_, records, label, held) => {
+  ])('sends %s name still being typed, once, and not one just as the server refused it', async (_whose, page_, records, label, held) => {
     let taken = true;
     const path = `/api/v1/me/${records}/${projectId}`;
     const fetch = stubServer({
@@ -123,6 +124,12 @@ describe('a page the browser takes away', () => {
     await page('pagehide');
     await settle();
     expect(names()).toEqual([['Berlin, 1961', true], ['Berlin, 1962', undefined]]);
+    // One typed since is another.
+    await page('pageshow');
+    fireEvent.change(field, { target: { value: 'Berlin, 1963' } });
+    await page('pagehide');
+    await settle();
+    expect(names().at(-1)).toEqual(['Berlin, 1963', true]);
   });
 
   it('sends nothing where nothing waits', async () => {
@@ -546,6 +553,26 @@ describe('a page the browser kept, and brings back', () => {
     await settle(300);
     expect(browser.reload).toHaveBeenCalledTimes(1);
     expect(drawn()).toBe(false);
+  });
+
+  it('leaves the focus where its reader has taken it meanwhile, once the server says that they are there', async () => {
+    let session: () => unknown = () => answers['/api/v1/auth/session'];
+    stubServer({ ...answers, '/api/v1/auth/session': () => session() });
+    const field = await question();
+    await settle();
+    await page('pagehide', true);
+    session = () => new ProblemAnswer(503, 'NOT_READY', 'Starting.');
+    act(() => field.focus());
+    await page('pageshow', true);
+    await settle(100);
+    expect(document.activeElement).toBe(field);
+    const next = screen.getAllByRole('link')[0]!;
+    act(() => next.focus());
+    session = () => answers['/api/v1/auth/session'];
+    await settle(5_300);
+    expect(browser.reload).not.toHaveBeenCalled();
+    expect(drawn()).toBe(true);
+    expect(document.activeElement).toBe(next);
   });
 
   it('asks no more for the time before, once it has been taken away again, nor is drawn by it as it is brought back again', async () => {
@@ -1002,7 +1029,7 @@ describe('the way to another space', () => {
       [path]: () => read.opened.then(() => ({ id: collectionId, name: 'Berlin', entries: [] })),
       [`PATCH ${path}`]: { id: collectionId, name: 'Vienna', entries: [] },
     });
-    const client = new QueryClient();
+    const client = new QueryClient() as EditorClient;
     client.setQueryData(meQuery.queryKey, eli);
     void renameTemplate(client, collectionId, 'T1', 'Brief');
     void updateCollection(client, collectionId, { name: 'Vienna' });
@@ -1016,9 +1043,9 @@ describe('the way to another space', () => {
   });
 
   it.each([
-    ['an import', '/api/v1/me/import', (client: QueryClient) => startImport(client, new File(['{}'], 'research.json'))],
-    ['a collection’s import', '/api/v1/me/collections/import', (client: QueryClient) => importCollectionFile(client, new File(['{}'], 'Berlin.fruscollection'))],
-    ['a collection’s export', `/api/v1/me/collections/${projectId}/export`, (client: QueryClient) => exportCollection(client, projectId, 'html')],
+    ['an import', '/api/v1/me/import', (client: ManagerClient) => startImport(client, new File(['{}'], 'research.json'))],
+    ['a collection’s import', '/api/v1/me/collections/import', (client: ManagerClient) => importCollectionFile(client, new File(['{}'], 'Berlin.fruscollection'))],
+    ['a collection’s export', `/api/v1/me/collections/${projectId}/export`, (client: ManagerClient) => exportCollection(client, projectId, 'html')],
   ])('waits for %s sent again with a new token, and stays for no refusal of the old', async (_what, path, send) => {
     const [refusal, token] = [gate(), gate()];
     const fetch = stubServer({
@@ -1028,7 +1055,7 @@ describe('the way to another space', () => {
           ? { id: 'I1', state: 'queued', entries: [] }
           : refusal.opened.then(() => new ProblemAnswer(403, 'CSRF_TOKEN_INVALID', 'No longer current.')),
     });
-    const client = new QueryClient();
+    const client = new QueryClient() as ManagerClient;
     client.setQueryData(meQuery.queryKey, eli);
     const done = send(client);
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));

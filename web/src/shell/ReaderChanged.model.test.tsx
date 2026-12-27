@@ -13,11 +13,13 @@ import { act, cleanup, fireEvent, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { chose } from '../api/addresses';
 import { forgetTheReader, lastInTheTab, noOneReads, pageReader } from '../api/reader';
+import type { EditorClient } from '../api/roles';
 import { createTag } from '../api/userData';
 import { copy } from '../copy';
 import { resetSearchHistory } from '../search/searchHistory';
 import { Channel, passes } from '../test/clock';
 import { me } from '../test/notes';
+import { numbers } from '../test/random';
 import { preferences } from '../test/research';
 import { coverage, ready, renderAt, sortChoices } from '../test/renderRoute';
 import { countedElsewhere, pageGone, readerNamed } from '../test/sharedBrowser';
@@ -50,17 +52,6 @@ afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
-
-/** Numbers from 0 to 1 in the same order each time for one seed (mulberry32). */
-function numbers(seed: number): () => number {
-  let state = seed;
-  return () => {
-    state = (state + 0x6d2b79f5) | 0;
-    let mixed = Math.imul(state ^ (state >>> 15), state | 1);
-    mixed ^= mixed + Math.imul(mixed ^ (mixed >>> 7), mixed | 61);
-    return ((mixed ^ (mixed >>> 14)) >>> 0) / 2 ** 32;
-  };
-}
 
 /** A server that both have an account on, or that a proxy signs them in to, which passes on nothing of whose page asks if `unheard`. */
 interface How {
@@ -354,7 +345,7 @@ async function play(seed: number, { auth, unheard = false }: How, came: typeof n
       const name = `tag ${(changes += 1)}`;
       done.push(`${at} makes ${name}`);
       made.push({ by: at, name });
-      void createTag(client, name).then(() => {}, () => void (came.refused += 1));
+      void createTag(client as EditorClient, name).then(() => {}, () => void (came.refused += 1));
     }],
     [uneasy ? 30 : 18, () => {
       if (away !== 'no' || signInPage() || !drawn() || !field()) return;

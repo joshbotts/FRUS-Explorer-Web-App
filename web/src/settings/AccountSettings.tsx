@@ -55,6 +55,8 @@ export function AccountSettingsScreen() {
 function NameForm({ userId, displayName }: { userId: string; displayName: string }) {
   const client = useQueryClient();
   const [name, setName] = useState(displayName);
+  // Whether it is one the reader has typed and has yet to save, for the page of a team they lose meanwhile (`shell/unsaved.ts`).
+  const [typed, setTyped] = useState(false);
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<Feedback>(null);
   const headingId = useId();
@@ -69,6 +71,7 @@ function NameForm({ userId, displayName }: { userId: string; displayName: string
     setFeedback(null);
     try {
       const me = await setDisplayName(client, name.trim());
+      setTyped(false);
       setFeedback({ kind: 'done', message: words.saved(me?.displayName ?? name.trim()) });
     } catch (error) {
       setFeedback({ kind: 'failed', message: errorMessage(error) });
@@ -88,11 +91,13 @@ function NameForm({ userId, displayName }: { userId: string; displayName: string
         <input
           id={fieldId}
           value={name}
+          data-unsaved={typed && !unchanged}
           required
           autoComplete="name"
           aria-describedby={noteId}
           onChange={(event) => {
             setName(event.target.value);
+            setTyped(true);
             setFeedback(null);
           }}
         />{' '}

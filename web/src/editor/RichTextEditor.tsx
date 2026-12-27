@@ -30,6 +30,7 @@ export default function RichTextEditor({
   label,
   runs,
   text,
+  unsaved,
   autoFocus,
   onChange,
   onDiscard,
@@ -44,6 +45,8 @@ export default function RichTextEditor({
   runs: NoteRun[] | null;
   /** The note's plain text, which the editor must show exactly. */
   text: string;
+  /** Whether what is written in it now is saved nowhere yet, which the page tells by its element (`shell/unsaved.ts`). */
+  unsaved: boolean;
   /** Focus in the text, at its end, once the editor is in the page: a new note's. */
   autoFocus: boolean;
   /** Each change to the text or its formatting, as runs. */
@@ -150,7 +153,7 @@ export default function RichTextEditor({
 
   if (!editor) return null;
   return (
-    <div className="rich-text" ref={wrapper}>
+    <div className="rich-text" data-unsaved={unsaved} ref={wrapper}>
       <FormattingToolbar editor={editor} controls={id} onLink={() => setLinking(true)} />
       <EditorContent editor={editor} />
       {linking && (

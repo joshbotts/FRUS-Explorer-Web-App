@@ -1,9 +1,9 @@
 // The question a tap on a highlight asks before it is removed, as the app's alert asks it: Remove
 // Highlight, its sentence, and Remove and Cancel. The Research rail's Remove… asks the same, as the
 // app's review sheet does.
-import { useQueryClient } from '@tanstack/react-query';
 import { useId, useRef, useState } from 'react';
 import { errorMessage } from '../api/client';
+import type { EditorClient } from '../api/roles';
 import type { Highlight } from '../api/types';
 import { deleteHighlight } from '../api/userData';
 import { copy } from '../copy';
@@ -13,8 +13,15 @@ import { closeAtOnce, Modal } from '../shell/Modal';
  * Asks, then removes `highlight`; `onClose` is told whether it was removed, and says so where its screen has no line of its
  * own that does. Cancel has focus first.
  */
-export function RemoveHighlight({ highlight, onClose }: { highlight: Highlight; onClose: (removed: boolean) => void }) {
-  const client = useQueryClient();
+export function RemoveHighlight({
+  editor,
+  highlight,
+  onClose,
+}: {
+  editor: EditorClient;
+  highlight: Highlight;
+  onClose: (removed: boolean) => void;
+}) {
   const headingId = useId();
   const messageId = useId();
   const cancel = useRef<HTMLButtonElement>(null);
@@ -26,7 +33,7 @@ export function RemoveHighlight({ highlight, onClose }: { highlight: Highlight; 
     setBusy(true);
     setFailure(null);
     try {
-      await deleteHighlight(client, highlight);
+      await deleteHighlight(editor, highlight);
       closeAtOnce(() => onClose(true));
     } catch (problem) {
       setFailure(errorMessage(problem));

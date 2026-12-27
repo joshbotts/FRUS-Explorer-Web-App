@@ -8,11 +8,12 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useId, useState } from 'react';
 import { errorMessage } from '../api/client';
+import type { ManagerClient } from '../api/roles';
 import type { ImportTypeCount, ResearchImportReport, ResearchType } from '../api/types';
 import { importStatusQuery, researchImported, startImport } from '../api/userData';
 import { copy } from '../copy';
 import { HeldButton } from '../shell/HeldButton';
-import { useSpace } from '../shell/space';
+import { useSpace, whose } from '../shell/space';
 
 /**
  * The export sheet's Contents, in its order, with the parts it counts in one row beside it: tags and
@@ -49,7 +50,7 @@ export const reportOrder: ResearchType[] = [
 const words = copy.dataSettings;
 const number = (value: number) => value.toLocaleString('en-US');
 
-export function ImportSection() {
+export function ImportSection({ manager }: { manager: ManagerClient }) {
   const client = useQueryClient();
   const inputId = useId();
   const team = useSpace();
@@ -74,7 +75,7 @@ export function ImportSection() {
     setStarted(null);
     setSending(file.name);
     try {
-      const begun = await startImport(client, file);
+      const begun = await startImport(manager, file);
       client.setQueryData(importStatusQuery(begun.id).queryKey, begun);
       setStarted({ id: begun.id, name: file.name });
     } catch (error) {
@@ -96,7 +97,7 @@ export function ImportSection() {
   return (
     <section className="import" aria-labelledby={`${inputId}-title`}>
       <h2 id={`${inputId}-title`}>{words.importTitle}</h2>
-      <p>{words.importLead}</p>
+      <p>{whose(words.importLead, copy.spaces.teams.importLead)}</p>
       {team && <p>{words.teamImportLead}</p>}
       <div className="import-controls">
         <label htmlFor={inputId}>{words.importFile}</label>
@@ -171,7 +172,7 @@ function Report({ report }: { report: ResearchImportReport }) {
         </table>
       </div>
       <ul className="import-notes">
-        <li>{words.reportKeptNote}</li>
+        <li>{whose(words.reportKeptNote, copy.spaces.teams.reportKeptNote)}</li>
         {missing.length > 0 && <li>{words.notCarried(report.formatVersion, list.format(missing))}</li>}
         {carried
           .filter((count) => count.repeated > 0)

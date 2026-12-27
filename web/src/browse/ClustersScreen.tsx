@@ -5,8 +5,9 @@
 // sentence of what a cluster is, See on the semantic map and Save as Working Corpus, and its documents, the first 500 in
 // volume order, a section a volume, 500 more at each "Show more", those of a volume the server holds opening in the
 // reader and the rest named, never a dead end. A region's id means something only in its layout, so its address carries
-// the layout's identity, which the map's link carries too, and a link from another layout is refused.
-import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
+// the layout's identity, which the map's link carries too, and a link from another layout is refused. A viewer of a team
+// (S39c) saves no corpus.
+import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { getRouteApi, Link } from '@tanstack/react-router';
 import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ApiError, errorMessage } from '../api/client';
@@ -18,12 +19,14 @@ import {
   type ClusterDocuments,
   type ClusterEraBar,
 } from '../api/clusters';
+import type { EditorClient } from '../api/roles';
 import type { WorkingCorpusDetail } from '../api/searchSets';
 import { meQuery } from '../api/userData';
 import { onePeriod } from '../analytics/semanticMapRules';
 import { copy } from '../copy';
 import { insideQuotes } from '../quotes';
 import { useHeadingReady } from '../shell/headingFocus';
+import { useEditorClient } from '../shell/role';
 import { useDocumentTitle } from '../shell/useDocumentTitle';
 import { BrowseAxes } from './BrowseAxes';
 import { Breadcrumb } from './Breadcrumb';
@@ -159,8 +162,9 @@ export function firstNewlyListed(pages: readonly ClusterDocuments[]): string | u
 }
 
 function ClusterDrill({ clusterId, layout }: { clusterId: string; layout: string | undefined }) {
-  const client = useQueryClient();
+  const permitted = useEditorClient();
   const me = useQuery(meQuery);
+  const editor = me.data?.userData === true ? permitted : null;
   const pages = useInfiniteQuery(clusterDocumentsQuery(clusterId, layout));
   const loaded = pages.data?.pages;
   const first = loaded?.[0];
@@ -207,14 +211,14 @@ function ClusterDrill({ clusterId, layout }: { clusterId: string; layout: string
     void pages.fetchNextPage();
   }
 
-  async function save(region: ClusterDocuments) {
+  async function save(editor: EditorClient, region: ClusterDocuments) {
     if (saving) return;
     setSaving(true);
     // Emptied first, so that a second save's line, the same words within a minute, is said again.
     setSaved(null);
     setFailure(null);
     try {
-      const corpus = await saveClusterCorpus(client, region.id, region.layoutIdentity);
+      const corpus = await saveClusterCorpus(editor, region.id, region.layoutIdentity);
       const line = insideQuotes(copy.clusters.saved(corpus.name));
       const { totalMatchCountAtCapture: total, wasTruncatedAtCapture: cut } = corpus;
       setSaved(
@@ -265,13 +269,13 @@ function ClusterDrill({ clusterId, layout }: { clusterId: string; layout: string
             <Link to="/analytics/semantic" search={{ region: first.id, layout: first.layoutIdentity }}>
               {copy.clusters.seeOnMap}
             </Link>
-            {me.data?.userData === true && (
-              <button type="button" disabled={first.total === 0} aria-disabled={saving ? 'true' : undefined} onClick={() => void save(first)}>
+            {editor && (
+              <button type="button" disabled={first.total === 0} aria-disabled={saving ? 'true' : undefined} onClick={() => void save(editor, first)}>
                 {copy.clusters.saveCorpus}
               </button>
             )}
           </div>
-          {me.data?.userData === true && (
+          {editor && (
             // A live region from the first, so that the confirmation is said when it comes.
             <p className={saved?.warns ? 'note warning' : 'note'} role="status">
               {saved?.line ?? ''}

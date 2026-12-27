@@ -5,6 +5,7 @@
 import { copy } from '../copy';
 import type { ProjectLead } from '../api/research';
 import type { Project } from '../api/types';
+import { whose } from '../shell/space';
 
 /** A date's year in this browser's calendar and time zone, as the app reads one in the device's. */
 function year(date: string | undefined): number | undefined {
@@ -44,6 +45,10 @@ export function workingOnQuestion(activeProjectId: string | undefined, projects:
 
 /** "Related to N of your documents", and "· Editorial note" for one. */
 export function leadContext(lead: Pick<ProjectLead, 'relatedCount' | 'isEditorialNote'>): string {
-  const related = lead.relatedCount === 1 ? copy.projectHome.relatedOne : copy.projectHome.relatedMany(lead.relatedCount);
+  const count = lead.relatedCount;
+  const related =
+    count === 1
+      ? whose(copy.projectHome.relatedOne, copy.spaces.teams.relatedOne)
+      : whose(copy.projectHome.relatedMany(count), copy.spaces.teams.relatedMany(count));
   return lead.isEditorialNote ? `${related} · ${copy.projectHome.editorialNote}` : related;
 }

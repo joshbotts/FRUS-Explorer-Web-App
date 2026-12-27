@@ -21,7 +21,7 @@ Phase 6, teams, began on 19 December, with the product's new name.
 
 **The image** is `ghcr.io/joshbotts/frus-explorer-for-teams:edge`, for amd64 and arm64. It holds every semantic vector and the search model. Its first release under this name comes at phase 6's end. The two before were published under the image's earlier name, `ghcr.io/joshbotts/frus-explorer-light`: `1.0-1861.1` on 22 November, for FRUS Explorer 1.0, and `1.1-1865.1` on 16 December, from the build that ended phase 5.
 
-**The server compiles the Mac app's own Swift code** from a pinned submodule: the app's tag `1.1.1-release`, `4313ab3a`, since 26 December, FRUS Explorer 1.1.1 (1867) at index version 81, which was waiting for the App Store's approval that day. So `edge` serves the exports of 1.1.1 (1867). The release `:1.1-1865` serves those of FRUS Explorer 1.1 (1865), on the App Store since 13 December, and the release `:1.0-1861` those of 1.0 (1861), the App Store's build before it.
+**The server compiles the Mac app's own Swift code** from a pinned submodule: `c43039b7` since 26 December, two commits past the app's tag `1.1.1-release`, FRUS Explorer 1.1.1 (1867) at index version 81, which was waiting for the App Store's approval that day. So `edge` serves the exports of 1.1.1 (1867). The release `:1.1-1865` serves those of FRUS Explorer 1.1 (1865), on the App Store since 13 December, and the release `:1.0-1861` those of 1.0 (1861), the App Store's build before it.
 
 **Where to read more:**
 - [`docs/INSTALL.md`](docs/INSTALL.md), the install guide;
@@ -80,7 +80,6 @@ SPEC gives the detail of each.
   - Summarize Again, which is Apple Intelligence;
   - a few parts of search by meaning, the analytics, the Word Cloud, the semantic map and Archives Visits.
 - **The Word Cloud's People, Places and Organizations are the web's tagger's names,** taught by a hand-annotated American English corpus and WordNet's names, not NaturalLanguage's: they agree with the app's in part, by type as [`docs/DEVLOG.md`](docs/DEVLOG.md)'s Session 34f measures it, and each is counted from the served index for every scope, as the app counts them, so a lens over the corpus or a subseries is a job.
-- **An address of Person Analytics** keeps its people's numbers in the served index, and not their names, so a bookmark of one can show other people once volumes are added or removed, or people are merged. A search for a person, saved or bookmarked, finds them again by name.
 - **The cross-reference graph** has no control for its timeline's range. A graph of more than 40 nodes labels only its central document, its clusters and the selection's neighbours.
 - **NARA and Zotero have been tested only against stand-ins.**
 - **A collection's preview** shows its first 20 documents until Render All, and starts at its top each time it is built again. The app's preview also raises that cap to a document chosen past it, brings the document into view, and keeps your place when it is built again (L36).

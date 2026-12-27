@@ -3,29 +3,36 @@
 // makes an empty one and opens its editor; a scope opened, its volumes the catalogue lists, by volume
 // number, saying how many it names that the catalogue does not; and the editor, its name as typed and
 // its volumes, each removable, with Add Volumes…, which chooses them from the All Volumes catalogue.
-// Delete Scope is the web's own, where the Mac keeps it in its Settings.
-import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { getRouteApi, Link, useNavigate } from '@tanstack/react-router';
+// Delete Scope is the web's own, where the Mac keeps it in its Settings. A viewer of a team (S39c) opens the scopes and makes
+// and edits none: the editor's address takes them to the scope.
+import { useQuery } from '@tanstack/react-query';
+import { getRouteApi, Link, Navigate, useNavigate } from '@tanstack/react-router';
 import { useId, useRef, useState } from 'react';
 import { ifStillTheirs } from '../api/changes';
 import { ApiError, errorMessage } from '../api/client';
 import { volumesQuery } from '../api/endpoints';
+import type { EditorClient } from '../api/roles';
 import { createScope, deleteScope, editScope, volumeScopeQuery, volumeScopesQuery, type VolumeScope } from '../api/searchSets';
 import type { Volume } from '../api/types';
 import { copy } from '../copy';
 import { announce, useMatchesSaid } from '../shell/announce';
 import { handBack } from '../shell/focus';
 import { useHeadingReady } from '../shell/headingFocus';
-import { useSentOnLeaving } from '../shell/leaving';
 import { closeAtOnce, Modal } from '../shell/Modal';
+import { NotSaved } from '../shell/NotSaved';
 import { useNotePage } from '../shell/notePage';
 import { useVersionRead } from '../shell/recordChanged';
+import { useEditorClient } from '../shell/role';
+import { whose } from '../shell/space';
 import { useDocumentTitle } from '../shell/useDocumentTitle';
-import { refusalOfWords, useWhoseWords } from '../shell/whoseWords';
+import { useSavedText } from '../shell/useSaver';
 import { BrowseAxes } from './BrowseAxes';
 import { Breadcrumb } from './Breadcrumb';
 import { matchesFilter } from './CatalogueScreen';
 import { shortDate } from './CorporaScreen';
+
+/** The axis's name, the app's, or a team's. */
+const scopesTitle = whose(copy.scopes.title, copy.spaces.teams.browseScopes);
 
 /** A scope's name in a list, or Untitled Scope, as `ScopeAxis.displayName` gives it. */
 export function scopeName(scope: Pick<VolumeScope, 'name'>): string {
@@ -38,20 +45,20 @@ export function scopeCaption(scope: VolumeScope): string {
 }
 
 export function ScopesScreen() {
-  const client = useQueryClient();
+  const editor = useEditorClient();
   const navigate = useNavigate();
   const notePage = useNotePage();
   const scopes = useQuery(volumeScopesQuery);
-  useDocumentTitle(copy.scopes.title);
+  useDocumentTitle(scopesTitle);
   useHeadingReady(!scopes.isPending);
   const [failure, setFailure] = useState<string | null>(null);
   const items = scopes.data?.items;
 
-  async function create() {
+  async function create(editor: EditorClient) {
     setFailure(null);
     const onPage = notePage();
     try {
-      const scope = await createScope(client);
+      const scope = await createScope(editor);
       if (onPage()) void navigate({ to: '/browse/scopes/$scopeId/edit', params: { scopeId: scope.id } });
     } catch (error) {
       setFailure(errorMessage(error));
@@ -60,13 +67,15 @@ export function ScopesScreen() {
 
   return (
     <section className="screen browse scopes">
-      <h1 tabIndex={-1}>{copy.scopes.title}</h1>
+      <h1 tabIndex={-1}>{scopesTitle}</h1>
       <BrowseAxes current="scopes" />
-      <div className="manage">
-        <button type="button" title={copy.scopes.newHelp} onClick={() => void create()}>
-          {copy.scopes.new}
-        </button>
-      </div>
+      {editor && (
+        <div className="manage">
+          <button type="button" title={copy.scopes.newHelp} onClick={() => void create(editor)}>
+            {copy.scopes.new}
+          </button>
+        </div>
+      )}
       {failure && (
         <p className="error" role="alert">
           {failure}
@@ -81,12 +90,12 @@ export function ScopesScreen() {
       ) : items.length === 0 ? (
         <div className="empty">
           <h2>{copy.scopes.emptyTitle}</h2>
-          <p>{copy.scopes.emptyDetail}</p>
+          <p>{editor ? copy.scopes.emptyDetail : copy.spaces.viewer.noScopes}</p>
         </div>
       ) : (
         <>
-          <p className="note">{copy.scopes.coverage}</p>
-          <ul className="volume-list" aria-label={copy.scopes.title}>
+          <p className="note">{whose(copy.scopes.coverage, copy.spaces.teams.scopesCoverage)}</p>
+          <ul className="volume-list" aria-label={scopesTitle}>
             {items.map((scope) => (
               <li key={scope.id} className="volume-row">
                 <Link
@@ -96,15 +105,17 @@ export function ScopesScreen() {
                 >
                   {scopeName(scope)}
                 </Link>{' '}
-                <Link
-                  to="/browse/scopes/$scopeId/edit"
-                  params={{ scopeId: scope.id }}
-                  className="edit"
-                  title={copy.scopes.editHelp}
-                  aria-label={copy.scopes.edit(scopeName(scope))}
-                >
-                  ✎
-                </Link>
+                {editor && (
+                  <Link
+                    to="/browse/scopes/$scopeId/edit"
+                    params={{ scopeId: scope.id }}
+                    className="edit"
+                    title={copy.scopes.editHelp}
+                    aria-label={copy.scopes.edit(scopeName(scope))}
+                  >
+                    ✎
+                  </Link>
+                )}
                 <p className="meta">{scopeCaption(scope)}</p>
               </li>
             ))}
@@ -127,17 +138,18 @@ const scopeRoute = getRouteApi('/browse/scopes/$scopeId');
 export function ScopeScreen() {
   const { scopeId } = scopeRoute.useParams();
   const { scope, gone, pending, error } = useScope(scopeId);
+  const editor = useEditorClient();
   const volumes = useQuery(volumesQuery);
-  const title = gone ? copy.scopes.unavailableTitle : scope ? scopeName(scope) : copy.scopes.title;
+  const title = gone ? copy.scopes.unavailableTitle : scope ? scopeName(scope) : scopesTitle;
   useDocumentTitle(title);
   useHeadingReady(!pending);
   const catalogue = new Map((volumes.data?.items ?? []).map((volume) => [volume.volumeId, volume]));
   // `ScopeAxis.spec`: its members the catalogue lists, in the scope's own order.
   const listed = (scope?.volumeIds ?? []).map((id) => catalogue.get(id)).filter((volume): volume is Volume => volume !== undefined);
-  const missing = (scope?.volumeIds.length ?? 0) - listed.length;
+  const unlisted = (scope?.volumeIds ?? []).filter((id) => !catalogue.has(id));
   return (
     <section className="screen browse scope">
-      <Breadcrumb crumbs={[{ label: copy.scopes.title, axis: 'scopes' }]} current={title} />
+      <Breadcrumb crumbs={[{ label: scopesTitle, axis: 'scopes' }]} current={title} />
       <h1 tabIndex={-1}>{title}</h1>
       {gone ? (
         <p>{copy.scopes.unavailableDetail}</p>
@@ -151,13 +163,17 @@ export function ScopeScreen() {
         <>
           <p className="note">
             {copy.scopes.drillCaption(listed.length)}
-            {missing > 0 && <> {copy.scopes.drillMissing(missing)}</>}
+            {unlisted.length > 0 && <> {copy.scopes.drillMissing(unlisted.length)}</>}
+            {/* Which they are is said in the editor, for those who have it. */}
+            {!editor && unlisted.length > 0 && <> {copy.spaces.viewer.unlisted(unlisted)}</>}
           </p>
-          <div className="manage">
-            <Link to="/browse/scopes/$scopeId/edit" params={{ scopeId: scope.id }} title={copy.scopes.editHelp}>
-              {copy.scopes.editTitle}
-            </Link>
-          </div>
+          {editor && (
+            <div className="manage">
+              <Link to="/browse/scopes/$scopeId/edit" params={{ scopeId: scope.id }} title={copy.scopes.editHelp}>
+                {copy.scopes.editTitle}
+              </Link>
+            </div>
+          )}
           <ul className="volume-list" aria-label={title}>
             {listed.map((volume) => (
               <li key={volume.volumeId} className="volume-row">
@@ -178,13 +194,17 @@ const editRoute = getRouteApi('/browse/scopes/$scopeId/edit');
 
 export function ScopeEditorScreen() {
   const { scopeId } = editRoute.useParams();
-  const client = useQueryClient();
+  const editor = useEditorClient();
+  // Made again for another scope, so that nothing typed or opened on one is the other's.
+  return editor ? <ScopeEditor key={scopeId} editor={editor} scopeId={scopeId} /> : <Navigate to="/browse/scopes/$scopeId" params={{ scopeId }} replace />;
+}
+
+function ScopeEditor({ editor, scopeId }: { editor: EditorClient; scopeId: string }) {
   const navigate = useNavigate();
   const { scope, gone, pending } = useScope(scopeId);
   const volumes = useQuery(volumesQuery);
   useDocumentTitle(copy.scopes.editTitle);
   useHeadingReady(!pending);
-  const [name, setName] = useState<string | null>(null);
   // The members as the editor last set them, which the page shows at once while the server takes them;
   // until the first edit, the scope's.
   const [members, setMembers] = useState<string[] | null>(null);
@@ -194,67 +214,47 @@ export function ScopeEditorScreen() {
   const addButton = useRef<HTMLButtonElement>(null);
   const deleteButton = useRef<HTMLButtonElement>(null);
   const nameField = useRef<HTMLInputElement>(null);
+  const nowReadsId = useId();
   // Each change is sent once the one before it has been answered, so two made quickly reach the server
   // in their order.
   const sending = useRef<Promise<void>>(Promise.resolve());
   const catalogue = new Map((volumes.data?.items ?? []).map((volume) => [volume.volumeId, volume]));
-  const shownName = name ?? scope?.name ?? '';
   const shownMembers = members ?? scope?.volumeIds ?? [];
-  // The version of the scope the editor's name and members were read from, which each change names (S38d): the scope's
-  // while the editor shows what it holds, kept while it shows a name or members of its own, so that a change made over
-  // another window's is refused; then the refusal's.
+  // The version of the scope the editor's members were read from, which their change names (S38d): the scope's while the
+  // editor shows those it holds, kept while it shows others, so that a change made over another window's is refused; then
+  // the refusal's.
   const [read, refused] = useVersionRead(
     scope?.version?.number,
-    shownName === (scope?.name ?? '') && [...shownMembers].sort().join('\n') === [...(scope?.volumeIds ?? [])].sort().join('\n'),
+    [...shownMembers].sort().join('\n') === [...(scope?.volumeIds ?? [])].sort().join('\n'),
   );
+  // The name as typed, written when the field is left, as the editor's binding writes it.
+  const name = useSavedText({
+    held: scope?.name ?? '',
+    version: scope?.version?.number,
+    save: (typed, version) => edit({ name: typed }, version),
+    pause: null,
+  });
 
-  /** The name last sent, and the one refused or not sent, which stays in the field: the page left, it is not sent again. */
-  const sentName = useRef<string | null>(null);
-  const keptName = useRef<string | null>(null);
-  const whose = useWhoseWords();
-
-  function edit(fields: { name?: string; volumeIds?: string[] }) {
+  async function edit(fields: { name?: string; volumeIds?: string[] }, version: number | undefined): Promise<void> {
     if (!scope) return;
-    setFailure(null);
     const id = scope.id;
-    const version = read;
-    if (fields.name !== undefined) {
-      sentName.current = fields.name;
-      keptName.current = null;
-    }
-    const sends = ifStillTheirs(() => editScope(client, id, fields, version));
-    sending.current = sending.current.then(async () => {
-      try {
-        await sends();
-      } catch (error) {
-        if (fields.name !== undefined) keptName.current = fields.name;
-        refused(error);
-        setFailure(fields.name === undefined ? errorMessage(error) : refusalOfWords(error));
-        // What the server holds stands again.
-        setMembers(null);
-      }
-    });
+    // One that waited its turn is sent only if no one else may have been at the page since it was made.
+    const sends = ifStillTheirs(() => editScope(editor, id, fields, version));
+    const edited = sending.current.then(async () => void (await sends()));
+    sending.current = edited.catch(() => {});
+    await edited;
   }
-
-  /** The name as typed, written when the field is left, as the editor's binding writes it; but not one that someone else may have typed. */
-  function commitName() {
-    if (name === null || !scope || name === scope.name) return;
-    if (whose.inDoubt()) {
-      keptName.current = name;
-      setFailure(copy.whosePage.keptTyped);
-    } else edit({ name });
-  }
-  useSentOnLeaving(
-    () => {
-      if (name !== sentName.current) commitName();
-    },
-    () => name !== null && keptName.current === name,
-  );
 
   /** The members as one sorted set, as the editor writes them. */
   function setVolumes(volumeIds: string[]) {
     setMembers(volumeIds);
-    edit({ volumeIds });
+    setFailure(null);
+    edit({ volumeIds }, read).catch((error: unknown) => {
+      refused(error);
+      setFailure(errorMessage(error));
+      // What the server holds stands again.
+      setMembers(null);
+    });
   }
 
   function remove(volumeId: string, index: number) {
@@ -277,7 +277,7 @@ export function ScopeEditorScreen() {
   }
   return (
     <section className="screen browse scope-editor">
-      <Breadcrumb crumbs={[{ label: copy.scopes.title, axis: 'scopes' }]} current={copy.scopes.editTitle} />
+      <Breadcrumb crumbs={[{ label: scopesTitle, axis: 'scopes' }]} current={copy.scopes.editTitle} />
       <h1 tabIndex={-1}>{copy.scopes.editTitle}</h1>
       {!scope ? (
         <p role="status">{copy.browse.loading}</p>
@@ -288,28 +288,24 @@ export function ScopeEditorScreen() {
             <input
               ref={nameField}
               type="text"
-              value={shownName}
+              value={name.text}
+              data-unsaved={name.unsaved}
               aria-label={copy.scopes.nameHeader}
+              aria-describedby={name.nowReads !== null ? nowReadsId : undefined}
               placeholder={copy.scopes.namePrompt}
-              onChange={(event) => {
-                whose.claim();
-                setName(event.target.value);
-              }}
-              onBlur={commitName}
+              onChange={(event) => name.type(event.target.value)}
+              onBlur={name.leave}
               onKeyDown={(event) => {
-                if (event.key !== 'Enter') return;
-                whose.claim();
-                commitName();
+                if (event.key === 'Enter') name.submit();
               }}
             />
-            {shownName !== '' && (
+            {name.text !== '' && (
               <button
                 type="button"
                 aria-label={copy.scopes.clearName}
                 onClick={() => {
-                  whose.claim();
-                  setName('');
-                  edit({ name: '' });
+                  name.type('');
+                  name.leave();
                   nameField.current?.focus();
                 }}
               >
@@ -317,6 +313,7 @@ export function ScopeEditorScreen() {
               </button>
             )}
           </div>
+          <NotSaved id={nowReadsId} failure={name.failure} nowReads={name.nowReads} />
           <h2>{copy.scopes.volumesHeader(shownMembers.length)}</h2>
           <ul className="scope-members">
             {shownMembers.map((volumeId, index) => {
@@ -360,7 +357,7 @@ export function ScopeEditorScreen() {
             <button
               type="button"
               onClick={() => {
-                commitName();
+                name.leave();
                 void navigate({ to: '/browse/scopes' });
               }}
             >
@@ -382,6 +379,7 @@ export function ScopeEditorScreen() {
           )}
           {deleting && (
             <DeleteScopeDialog
+              editor={editor}
               scope={scope}
               onClose={(deleted) => {
                 setDeleting(false);
@@ -475,8 +473,15 @@ function VolumePicker({
   );
 }
 
-function DeleteScopeDialog({ scope, onClose }: { scope: VolumeScope; onClose: (deleted: boolean) => void }) {
-  const client = useQueryClient();
+function DeleteScopeDialog({
+  editor,
+  scope,
+  onClose,
+}: {
+  editor: EditorClient;
+  scope: VolumeScope;
+  onClose: (deleted: boolean) => void;
+}) {
   const headingId = useId();
   const messageId = useId();
   const cancel = useRef<HTMLButtonElement>(null);
@@ -488,7 +493,7 @@ function DeleteScopeDialog({ scope, onClose }: { scope: VolumeScope; onClose: (d
   }
   async function remove() {
     try {
-      await deleteScope(client, scope.id, version);
+      await deleteScope(editor, scope.id, version);
       deleted.current = true;
       closeAtOnce(close);
       announce(copy.said.deleted(scopeName(scope)));

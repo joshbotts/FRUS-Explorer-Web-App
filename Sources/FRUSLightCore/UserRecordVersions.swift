@@ -140,9 +140,8 @@ public struct RecordEdit: Sendable, Equatable {
     /// The version the change was made from, as the page read it; nil for a change that names none, which is made
     /// whatever the record's version, as every change was before S38d.
     public var read: Int?
-    /// Whether the write is a change of the record as its readers see it, which is checked against the version it was
-    /// made from and moves the version on. A run's stamp on a saved search is not: it is written whatever the version,
-    /// and leaves the version as it was, since running a search is not changing it.
+    /// Whether the write is a change of a record as its readers see it, which is checked against the version it was made
+    /// from and moves the version on. One of a row that keeps no version, a lead or a row of a person's own trail, is not.
     public var changesRecord = true
 
     public init(by author: String?, at: Date, read: Int? = nil) {
@@ -151,7 +150,7 @@ public struct RecordEdit: Sendable, Equatable {
         self.read = read
     }
 
-    /// A write that changes no record as its readers see it: a run's stamp, a lead set aside, a person's own trail.
+    /// A write that changes no record as its readers see it: a lead set aside, a person's own trail.
     public static func stamp(by author: String?, at time: Date) -> RecordEdit {
         var edit = RecordEdit(by: author, at: time)
         edit.changesRecord = false
@@ -228,14 +227,20 @@ extension RelationalUserStore {
         var versions: [String: RecordVersion] = [:]
         for row in try db.query("SELECT \(versionColumns) WHERE v.space_id = ? AND v.kind = ?\(clause)", bindings) {
             guard let record = row[0].text else { continue }
-            func author(_ id: SQLiteValue, _ name: SQLiteValue) -> RecordAuthor? {
-                id.text.map { RecordAuthor(id: $0, name: name.text ?? $0) }
-            }
-            versions[record] = RecordVersion(number: Int(row[1].integer ?? 0), madeBy: author(row[2], row[6]),
-                                             madeAt: row[3].text.flatMap(UserStoreDate.date), changedBy: author(row[4], row[7]),
-                                             changedAt: row[5].text.flatMap(UserStoreDate.date))
+            versions[record] = recordVersion(Array(row.dropFirst()))
         }
         return versions
+    }
+
+    /// A record's version from the seven columns `versionColumns` gives after its id: `RecordVersion.none` from seven
+    /// nulls, a record's that has no row.
+    static func recordVersion(_ row: [SQLiteValue]) -> RecordVersion {
+        func author(_ id: SQLiteValue, _ name: SQLiteValue) -> RecordAuthor? {
+            id.text.map { RecordAuthor(id: $0, name: name.text ?? $0) }
+        }
+        return RecordVersion(number: Int(row[0].integer ?? 0), madeBy: author(row[1], row[5]),
+                             madeAt: row[2].text.flatMap(UserStoreDate.date), changedBy: author(row[3], row[6]),
+                             changedAt: row[4].text.flatMap(UserStoreDate.date))
     }
 
     /// The version of `space`'s record `id` of `kind`.

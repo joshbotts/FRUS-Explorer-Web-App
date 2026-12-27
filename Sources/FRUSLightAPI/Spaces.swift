@@ -7,12 +7,17 @@
 // public route that reads its reader's own words takes the space from the header `X-FRUS-Space` (`SearchUsers`), and
 // without it reads the person's own. The role a route needs is the census's (`SpaceCensus`), which the guard reads for
 // the route the router matched, so that a route the census doesn't name answers nothing. Someone outside a team is
-// answered as for a team that doesn't exist. The role is read from the store at each request, one statement, so a
-// member removed or a team deleted is refused at their next request, and a request a deletion overtakes is answered as
-// for a team that doesn't exist.
-//   GET  /api/v1/me/spaces                       the teams the person is a member of, with their role in each
-//   GET  /api/v1/spaces/{spaceId}                the team: its name, the asker's role and its members
-//   POST /api/v1/spaces/{spaceId}/members        {"member", "role"}: a manager adds a member, or gives one a role
+// answered as for a team that doesn't exist. The role is read from the store at each request, one statement, and for one
+// with a body once more when all of it is there, before a change is made or a public route's answer goes, so a member
+// removed or a team deleted is refused at their next request, however long its sender takes over it, and a request a
+// deletion overtakes is answered as for a team that doesn't exist.
+//   GET    /api/v1/me/spaces                             the teams the person is a member of, with their role in each
+//   GET    /api/v1/spaces/{spaceId}                      the team: its name, the asker's role and its members
+//   POST   /api/v1/spaces/{spaceId}/members              {"member", "role", "held"?}: a manager adds a member, or gives one a role
+//   DELETE /api/v1/spaces/{spaceId}/members/{memberId}   ?held=: a manager takes a member out of the team (PLAN's S39c)
+//   POST   /api/v1/spaces/{spaceId}/leave                a member leaves it
+//   GET    /api/v1/spaces/{spaceId}/holdings             what an erasure of its records would remove, table by table
+//   POST   /api/v1/spaces/{spaceId}/holdings/erase       {"expected": {table: count}}: a manager erases its records
 
 import FRUSLightCore
 import Foundation
@@ -111,10 +116,14 @@ enum SpaceGuard {
         APIProblem(.notFound, code: "SPACE_NOT_FOUND", detail: "You are a member of no space with the id \(id).")
     }
 
-    /// The answer to a member whose role is not `needed`.
+    /// The answer to a member whose role is not `needed`, with the two roles, which tell it from a refusal of someone who
+    /// lacks one of the server's (`RequestUser.require`): a page then reads the person's role again (PLAN's S39c).
     static func roleRequired(_ needed: TeamRole, _ access: SpaceAccess) -> APIProblem {
-        APIProblem(.forbidden, code: "ROLE_REQUIRED",
-                   detail: "This needs a team's \(needed.rawValue) role, which \(access.person.displayName) does not hold in \(access.space.id): a viewer reads, an editor also adds, changes and deletes, and a manager also runs the team.")
+        func one(_ role: TeamRole) -> String { (role == .editor ? "an " : "a ") + role.rawValue }
+        var problem = APIProblem(.forbidden, code: "ROLE_REQUIRED",
+                                 detail: "You are \(one(access.role)) in this team, and this needs \(one(needed)): a viewer reads, an editor also adds, changes and deletes, and a manager also runs the team.")
+        problem.teamRole = APIProblem.NeededRole(held: access.role.rawValue, needed: needed.rawValue)
+        return problem
     }
 
     /// The space `person` acts in under `source`, the path's `{spaceId}` read from `context`: their own, or a team's they
@@ -192,7 +201,11 @@ struct SpaceHeaderGuard: RouterMiddleware {
         let person = try await services.resolver.user(for: request, context: context)
         context.user = person
         context.access = try await SpaceGuard.team(named, for: person, store: services.store)
-        return try await next(request, context)
+        let answer = try await next(request, context)
+        // A route here reads its body itself, which its sender may take any time over: so whoever was taken out of the team
+        // meanwhile is given nothing it read (PLAN's S39c).
+        if UserDataGuard.hasBody(request) { _ = try await SpaceGuard.team(named, for: person, store: services.store) }
+        return answer
     }
 }
 
@@ -250,6 +263,12 @@ enum SpaceRoutes {
     struct Member: Decodable {
         let member: String
         let role: String
+        /// The role the page shows the person with, or `none` for someone it shows outside the team.
+        let held: String?
+    }
+
+    struct Erasure: Decodable {
+        let expected: [String: Int]
     }
 
     /// `GET /api/v1/me/spaces`, the person's.
@@ -270,19 +289,24 @@ enum SpaceRoutes {
         team.get { request, context -> EditedResponse<SpaceDetail> in
             try FormQuery(request.uri.query).refuseUnknown([])
             let access = try context.requireAccess()
-            return EditedResponse(headers: [.cacheControl: "no-store"], response: try await detail(access, store: store))
+            return EditedResponse(headers: [.cacheControl: "no-store"], response: try await detail(access, services))
         }
         // A manager adds a member, or gives one another role. With accounts the member is an account the server holds;
         // behind a proxy, any name the proxy may send, whom the server makes a user then if it holds none, as their first
-        // request would (the owner's answer of 13 December). A team always has a manager. Removing a member, and the
-        // team's page, are S39c's.
+        // request would (the owner's answer of 13 December). A team always has a manager. `held` says what the page showed
+        // of the person, so that a role set for someone another manager has since taken out doesn't put them back, and an
+        // addition doesn't change the role of someone already there (PLAN's S39c).
         team.post("members") { request, context -> EditedResponse<SpaceDetail> in
             try FormQuery(request.uri.query).refuseUnknown([])
             let access = try context.requireAccess()
-            let body = try await JSONBody.decode(Member.self, from: request, fields: ["member", "role"])
+            let body = try await JSONBody.decode(Member.self, from: request, fields: ["member", "role", "held"])
             guard let role = TeamRole(rawValue: body.role) else {
                 throw APIProblem(.badRequest, code: "INVALID_FIELD", detail: "role: viewer, editor or manager.")
             }
+            let shown = try body.held.map { held in
+                try Self.shown(held) { APIProblem(.badRequest, code: "INVALID_FIELD", detail: "held: \($0)") }
+            }
+            let asked = MemberChange(auth: services.auth, by: access.person.id, shown: shown)
             let name: String
             switch AccountNames.checked(body.member) {
             case .success(let checked) where !SpaceIDs.isSpace(checked): name = checked
@@ -291,24 +315,178 @@ enum SpaceRoutes {
             }
             let (space, making, time) = (access.space.id, services.auth == .header, services.now())
             do {
-                _ = try await Blocking.run { try store.setMember(name, role: role, in: space, makingPerson: making, at: time) }
-            } catch TeamStoreError.noSuchMember(let who) {
-                throw APIProblem(.badRequest, code: "INVALID_FIELD", detail: "member: There is no account named \(who).")
-            } catch TeamStoreError.lastManager(let who) {
-                throw APIProblem(.conflict, code: "LAST_MANAGER", detail: "\(who) is the team's last manager, and a team always has one.")
-            } catch TeamStoreError.notFound {
-                throw SpaceGuard.notFound(space)
+                _ = try await Blocking.run {
+                    try store.setMember(name, role: role, in: space, makingPerson: making, at: time, asked: asked)
+                }
+            } catch let error as TeamStoreError {
+                throw await problem(error, access, services)
             }
-            return EditedResponse(headers: [.cacheControl: "no-store"], response: try await detail(access, store: store))
+            context.logger.info("\(access.person.id) made \(name) \(role == .editor ? "an" : "a") \(role.rawValue) of the team \(space)")
+            return EditedResponse(headers: [.cacheControl: "no-store"], response: try await detail(access, services))
+        }
+        // A manager takes a member out of the team, or a member leaves it (PLAN's S39c), with what they keep in it for
+        // themselves; what they added stays the team's. They are refused from their next request, and a send of theirs from
+        // the team's space, which takes its records to their own Zotero library, stops. The last manager stays. `held` is what
+        // the page showed of them, as in the change above, so that one whom another manager has since given a role isn't taken
+        // out unseen.
+        team.delete("members/:memberId") { request, context -> Response in
+            let query = try FormQuery(request.uri.query)
+            try query.refuseUnknown(["held"])
+            let shown = try query.single("held").map { held in try Self.shown(held) { .invalidParameter("held", $0) } }
+            let access = try context.requireAccess()
+            let given = try context.parameters.require("memberId")
+            let member = given.removingPercentEncoding ?? given
+            // No member has a name that is no person's, and PostgreSQL takes no text with a zero byte.
+            guard case .success = AccountNames.checked(member) else { throw notAMember(member) }
+            return try await remove(member, shown: shown, access, services, context)
+        }
+        team.post("leave") { request, context -> Response in
+            try FormQuery(request.uri.query).refuseUnknown([])
+            let access = try context.requireAccess()
+            return try await remove(access.person.id, shown: nil, access, services, context)
+        }
+        // A manager erases the team's records, once they have confirmed what it holds, which the erasure is refused unless
+        // it still holds, as an admin deletes the team (PLAN's S39c). Its members stay, each with their role.
+        team.get("holdings") { request, context -> EditedResponse<ResearchHoldings> in
+            try FormQuery(request.uri.query).refuseUnknown([])
+            let space = try context.requireAccess().space.id
+            let held = try await Blocking.run { try store.researchHoldings(of: space) }
+            return EditedResponse(headers: [.cacheControl: "no-store"], response: AdminUserRoutes.holdings(held, of: space))
+        }
+        team.post("holdings/erase") { request, context -> EditedResponse<ResearchHoldings> in
+            try FormQuery(request.uri.query).refuseUnknown([])
+            let access = try context.requireAccess()
+            let (space, by) = (access.space.id, access.person.id)
+            let body = try await JSONBody.decode(Erasure.self, from: request, fields: ["expected"])
+            let removed = try await TeamClearing.erasure.run(space, by: by, services: services) {
+                try store.eraseResearch(of: space, expected: body.expected)
+            }
+            context.logger.info("\(by) erased the records of the team \(space): \(removed.total) rows")
+            return EditedResponse(headers: [.cacheControl: "no-store"], response: removed)
         }
     }
 
-    static func detail(_ access: SpaceAccess, store: any UserDataStore) async throws -> SpaceDetail {
-        let space = access.space.id
+    /// Takes `member` out of `access`'s team, as its person asked, a manager, whose page `shown` them so, or the member
+    /// themselves.
+    private static func remove(_ member: String, shown: MemberChange.Shown?, _ access: SpaceAccess, _ services: UserDataServices,
+                               _ context: APIRequestContext) async throws -> Response {
+        let (store, space, by) = (services.store, access.space.id, access.person.id)
+        let asked = MemberChange(auth: services.auth, by: by, shown: shown)
+        do {
+            try await Blocking.run { try store.removeMember(member, from: space, asked: asked) }
+        } catch let error as TeamStoreError {
+            throw await problem(error, access, services)
+        }
+        await ZoteroRoutes.stopSends(of: PersonID(id: member), from: space, by: by, in: services.jobs)
+        context.logger.info("\(by) \(member == by ? "left" : "took \(member) out of") the team \(space)")
+        return Response(status: .noContent, headers: [.cacheControl: "no-store"])
+    }
+
+    /// What a page says it showed of the person a change names, a role or `none`; anything else is refused with `problem`.
+    private static func shown(_ held: String, else problem: (String) -> APIProblem) throws -> MemberChange.Shown {
+        if held == "none" { return .outside }
+        guard let role = TeamRole(rawValue: held) else {
+            throw problem("viewer, editor, manager, or none for someone outside the team.")
+        }
+        return .member(role)
+    }
+
+    /// The store's refusal of a change to `access`'s team, naming its members by the names they show, and anyone else as
+    /// the request did.
+    private static func problem(_ error: TeamStoreError, _ access: SpaceAccess, _ services: UserDataServices) async -> APIProblem {
+        let (store, space) = (services.store, access.space.id)
+        func named(_ who: String) async -> String {
+            ((try? await Blocking.run { try store.user(who)?.displayName }) ?? nil) ?? who
+        }
+        switch error {
+        case .lastManager(let who) where who == access.person.id:
+            return APIProblem(.conflict, code: "LAST_MANAGER",
+                              detail: "You are the team's last manager\(await othersCannotSignIn(space, services)), and a team always has one: make someone else a manager first.")
+        case .lastManager(let who):
+            return APIProblem(.conflict, code: "LAST_MANAGER",
+                              detail: "\(await named(who)) is the team's last manager\(await othersCannotSignIn(space, services)), and a team always has one.")
+        case .notAMember(let who, _):
+            return notAMember(who)
+        case .memberChanged(let who, let role?):
+            return APIProblem(.conflict, code: "MEMBER_CHANGED",
+                              detail: "\(await named(who)) is \(role == .editor ? "an" : "a") \(role.rawValue) of this team now, so nothing was changed.")
+        case .memberChanged(let who, nil):
+            return APIProblem(.conflict, code: "MEMBER_CHANGED",
+                              detail: "\(await named(who)) is no longer a member of this team, so nothing was changed.")
+        case .notAManager(let who):
+            // Given another role, or taken out, since the guard read theirs: as it answers their next request.
+            guard let role = (try? await Blocking.run { try store.role(of: who, in: space) }) ?? nil else { return SpaceGuard.notFound(space) }
+            return SpaceGuard.roleRequired(.manager, SpaceAccess(person: access.person, team: space, role: role))
+        case .noSuchMember(let who), .noSuchPerson(let who):
+            return APIProblem(.badRequest, code: "INVALID_FIELD", detail: "member: There is no account named \(who).")
+        case .notFound, .nameTaken:
+            return SpaceGuard.notFound(space)
+        }
+    }
+
+    private static func notAMember(_ who: String) -> APIProblem {
+        APIProblem(.notFound, code: "MEMBER_NOT_FOUND", detail: "\(who) is not a member of this team.")
+    }
+
+    /// Words for the last manager of a team another manages who can't sign in, since the page shows both.
+    private static func othersCannotSignIn(_ space: String, _ services: UserDataServices) async -> String {
+        let store = services.store
+        let team = (try? await Blocking.run { try store.team(space) }) ?? nil
+        return team?.members.contains { $0.role == .manager && !$0.canSignIn(by: services.auth) } == true ? " who can sign in" : ""
+    }
+
+    static func detail(_ access: SpaceAccess, _ services: UserDataServices) async throws -> SpaceDetail {
+        let (store, space) = (services.store, access.space.id)
         guard let team = try await Blocking.run({ try store.team(space) }) else { throw SpaceGuard.notFound(space) }
         let role = team.members.first { $0.id == access.person.id }?.role ?? access.role
         return SpaceDetail(id: team.id, name: team.name, kind: UserKind.team.rawValue, role: role.rawValue,
-                           members: team.members.map { AdminTeamMember(id: $0.id, displayName: $0.displayName, role: $0.role.rawValue) })
+                           members: team.members.map { AdminTeamMember($0, auth: services.auth) })
+    }
+}
+
+/// What takes a team's records away once what it holds has been confirmed, an admin's deletion of the team or a manager's
+/// erasure of its records (PLAN's S39c), each in its own words: refused while a send to Zotero from its space or an
+/// import into it waits or runs, each of which would write there after, and if what it holds has changed since it was
+/// counted. No import begins meanwhile, and a send queued meanwhile stops. One whose documents are still being gathered as
+/// an erasure ends goes on with what it had read, as one asked for a moment before would have.
+struct TeamClearing: Sendable {
+    let sending: String
+    let importing: String
+    let changed: String
+
+    static let deletion = TeamClearing(
+        sending: "A send to Zotero from the team's space is queued or running: delete the team once it has ended, or cancel its job first.",
+        importing: "An import into the team, or an erasure of its records, is under way: delete the team once it has ended, or cancel an import's job first.",
+        changed: "What the team holds changed since it was counted, so it was not deleted: count it again, then confirm what it holds now.")
+    static let erasure = TeamClearing(
+        sending: "A send to Zotero from the team's space is queued or running: erase the team's records once it has ended.",
+        importing: "An import into the team, or another erasure of its records, is under way: erase the team's records once it has ended.",
+        changed: "What the team holds changed since it was counted, so nothing was erased: count it again, then confirm what it holds now.")
+
+    /// Runs `work`, the store's deletion or erasure of `team`, as `by` asked, and gives what it removed.
+    func run(_ team: String, by: String, services: UserDataServices,
+             _ work: @escaping @Sendable () throws -> [String: Int]) async throws -> ResearchHoldings {
+        guard await !ZoteroRoutes.sending(from: team, in: services.jobs) else {
+            throw APIProblem(.conflict, code: "ZOTERO_SEND_IN_PROGRESS", detail: sending)
+        }
+        guard await services.imports.beginErasure(of: team) else {
+            throw APIProblem(.conflict, code: "IMPORT_IN_PROGRESS", detail: importing)
+        }
+        let outcome: Result<[String: Int], any Error>
+        do {
+            outcome = .success(try await Blocking.run { try work() })
+        } catch {
+            outcome = .failure(error)
+        }
+        await services.imports.endErasure(of: team)
+        let held: [String: Int]
+        do {
+            held = try outcome.get()
+        } catch ResearchErasureError.changed {
+            throw APIProblem(.conflict, code: "RESEARCH_CHANGED", detail: changed)
+        }
+        await ZoteroRoutes.stopSends(from: team, by: by, in: services.jobs)
+        return AdminUserRoutes.holdings(held, of: team)
     }
 }
 

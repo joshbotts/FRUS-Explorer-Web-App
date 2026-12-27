@@ -40,6 +40,9 @@ enum SpaceCensus {
         case spaceAndPerson
         /// The person's own: their account, history, preferences, keys and feedback on a match.
         case person
+        /// The records of each team the person is in, and of no other space: the one read of several at once, each record
+        /// read by the person's own row among its team's members (PLAN's S40a).
+        case teams
         /// The corrections of the index everyone shares.
         case index
         /// The server's: its library, jobs, users, teams, keys and backups.
@@ -245,10 +248,15 @@ enum SpaceCensus {
         get("/zotero/sends/{jobId}", viewer, .spaceAndPerson),
     ]
 
-    /// A team's own, under /api/v1/spaces/{spaceId} alone. Removing a member and the team's page are S39c's.
+    /// A team's own, under /api/v1/spaces/{spaceId} alone: who is in it, which a manager changes and any member may leave,
+    /// and what it holds, which a manager erases (PLAN's S39c).
     static let team: [Route] = [
         get("", viewer, .space),
+        get("/holdings", manager, .space),
+        post("/holdings/erase", manager, .space),
+        post("/leave", viewer, .space),
         post("/members", manager, .space),
+        delete("/members/{memberId}", manager, .space),
     ]
 
     /// A person's own, under /api/v1/me alone, whichever space they read in.
@@ -275,6 +283,8 @@ enum SpaceCensus {
         get("/semantic-feedback", .signedIn, .person),
         post("/semantic-feedback", .signedIn, .person),
         get("/semantic-feedback/file", .signedIn, .person),
+        // What the person's teams have on a document, for the reader's rail in their own space (PLAN's S40a).
+        get("/volumes/{volumeId}/documents/{documentId}/team-notes", .signedIn, .teams),
         // The corrections of the index everyone shares, a curator's (PLAN's S21g).
         get("/volumes/{volumeId}/documents/{documentId}/classification", .signedIn, .index),
         put("/volumes/{volumeId}/documents/{documentId}/classification", .curator, .index),
@@ -321,6 +331,8 @@ enum SpaceCensus {
         get("/api/v1/annotations/{layer}/drills/{drill}", .anyone, .corpus),
         get("/api/v1/annotations/{layer}/eras/{era}", .anyone, .corpus),
         get("/api/v1/people", .anyone, .corpus),
+        get("/api/v1/people/filter", .anyone, .corpus),
+        get("/api/v1/people/matches", .anyone, .corpus),
         get("/api/v1/people/{rollupId}", .anyone, .corpus),
         get("/api/v1/subjects/{ref}/volumes", .anyone, .corpus),
         get("/api/v1/citation-lookup", .anyone, .corpus),
@@ -460,6 +472,7 @@ enum SpaceCensus {
         post("/api/v1/admin/teams", .admin, .server),
         delete("/api/v1/admin/teams/{teamId}", .admin, .server),
         patch("/api/v1/admin/teams/{teamId}", .admin, .server),
+        post("/api/v1/admin/teams/{teamId}/managers", .admin, .server),
         get("/api/v1/admin/teams/{teamId}/research", .admin, .server),
         get("/api/v1/admin/users", .admin, .server),
         post("/api/v1/admin/users", .admin, .server),

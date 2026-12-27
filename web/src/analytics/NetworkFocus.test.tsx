@@ -103,7 +103,7 @@ describe('the keyboard, as the people’s network is explored', () => {
       '/api/v1/me': me,
       '/api/v1/analytics/context': context,
       '/api/v1/analytics/people': people,
-      '/api/v1/analytics/people/network': (url: URL) => held.then(() => around(Number(url.searchParams.get('focus')))),
+      '/api/v1/analytics/people/network': (url: URL) => held.then(() => around(parseInt(url.searchParams.get('focus') ?? '', 10))),
     });
     renderAt('/analytics/people?mode=network&focus=1');
     await explores({ first: 'Co-mention network of Kennedy', second: 'Co-mention network of Khrushchev', explore: 'Explore connections', place }, () => {

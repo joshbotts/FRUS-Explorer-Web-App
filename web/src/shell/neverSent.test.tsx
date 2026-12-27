@@ -60,9 +60,17 @@ afterEach(() => {
 const settle = (time = 80) => act(() => new Promise<void>((done) => setTimeout(done, time)));
 const notice = () => screen.queryByText(copy.whosePage.changed('Eli'));
 
+const volumes = ['frus1961-63v06', 'frus1961-63v10', 'frus1961-63v11'];
+const scope = { id, name: 'Cuba', volumeIds: volumes, cataloguedCount: 0 };
+
 /** Eli's page at `address`, every change on it answered once the gate opens, and what the server takes of them, by whose it is. */
 async function opened(address: string, answers: Record<string, Answer>) {
   const taken: string[] = [];
+  const takes = (record: object) => (_: URL, init?: RequestInit) => {
+    const fields = JSON.parse(String(init!.body)) as object;
+    taken.push(`${server.at.who!.userId}: ${JSON.stringify(Object.values(fields)[0])}`);
+    return { ...record, ...fields };
+  };
   const server = sharedBrowser({
     '/api/v1/me/preferences': preferences,
     '/api/v1/me/projects': { total: 1, items: [home.project] },
@@ -75,11 +83,10 @@ async function opened(address: string, answers: Record<string, Answer>) {
     [`${onDocument}/tags`]: none,
     [`${onDocument}/notes`]: none,
     [`${onDocument}/summaries`]: none,
-    [`PATCH /api/v1/me/projects/${id}`]: (_: URL, init?: RequestInit) => {
-      const fields = JSON.parse(String(init!.body)) as object;
-      taken.push(`${server.at.who!.userId}: ${JSON.stringify(Object.values(fields)[0])}`);
-      return { ...home.project, ...fields };
-    },
+    [`PATCH /api/v1/me/projects/${id}`]: takes(home.project),
+    '/api/v1/me/volume-scopes': { total: 1, items: [scope] },
+    [`/api/v1/me/volume-scopes/${id}`]: scope,
+    [`PATCH /api/v1/me/volume-scopes/${id}`]: takes(scope),
     ...answers,
   });
   renderAt(address, { askSession: true });
@@ -135,6 +142,21 @@ it('a focus subject switched on Eli’s page, behind one of his, is not made his
   expect(notice()).toBeNull();
   answer();
   expect((await sheet.findByRole('alert')).textContent).toBe(copy.whosePage.neverSent);
+  expect(taken).toHaveLength(1);
+});
+
+it('a volume taken out of a scope on Eli’s page, behind one that he took out, is not taken out as his', async () => {
+  const { at, taken, comes, answer } = await opened(`/browse/scopes/${id}/edit`, {});
+  const removes = async (volume: string) => fireEvent.click(await screen.findByRole('button', { name: new RegExp(`^Remove.*${volume}`) }));
+  await removes(volumes[0]!);
+  await waitFor(() => expect(taken).toEqual([`eli: ${JSON.stringify(volumes.slice(1))}`]));
+  at.who = vida;
+  await removes(volumes[1]!);
+  await comes(vida);
+  await comes(eli);
+  expect(notice()).toBeNull();
+  answer();
+  expect((await screen.findByRole('alert')).textContent).toBe(copy.whosePage.neverSent);
   expect(taken).toHaveLength(1);
 });
 

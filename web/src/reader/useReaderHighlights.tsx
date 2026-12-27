@@ -13,8 +13,9 @@
 // S22e its Look Up in NARA hands on the selection's text, with its offsets in the text or a footnote's
 // text, and lets the selection go; Alt+F10 reaches a footnote's bar too; and on a server that keeps no user
 // data the bar is shown for Look Up alone. From S22e's follow-up the frame is told, as each page loads, whether
-// the highlight chord is the app's, so that on such a server the frame leaves it to the browser too.
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+// the highlight chord is the app's, so that on such a server the frame leaves it to the browser too. A viewer of a team
+// (S39c) sees the team's highlights and makes and removes none: their bar has Look Up alone, and the chord is the browser's.
+import { useQuery } from '@tanstack/react-query';
 import { type ReactNode, type RefObject, useEffect, useEffectEvent, useRef, useState } from 'react';
 import { ApiError, errorMessage } from '../api/client';
 import type { Highlight, HighlightColor } from '../api/types';
@@ -27,6 +28,7 @@ import { RemoveHighlight } from './RemoveHighlight';
 import { SelectionBar } from './SelectionBar';
 import { announce } from '../shell/announce';
 import { handBack, restoreFocus } from '../shell/focus';
+import { useEditorClient } from '../shell/role';
 
 /** How long a cleared selection keeps its bar and offsets, as the Mac's bar waits out a false clear. */
 const clearDelay = 200;
@@ -97,7 +99,6 @@ export function useReaderHighlights({
    */
   onLookUp?: (selection: LookUpSelection) => void;
 }) {
-  const client = useQueryClient();
   const highlights = useQuery({ ...documentHighlightsQuery(volumeId, documentId), enabled });
   // The page the frame has loaded, and how many times: each load is drawn on, a reload of one
   // address included.
@@ -112,6 +113,10 @@ export function useReaderHighlights({
   // can come just after Alt+F10's, so cancels no request.
   const [answeredFocus, setAnsweredFocus] = useState(0);
   const [removing, setRemoving] = useState<Highlight | null>(null);
+  const permitted = useEditorClient();
+  /** The client that makes and removes them, where the server keeps user data and the reader may change it. */
+  const editor = enabled ? permitted : null;
+  const makes = editor !== null;
   const making = useRef(false);
   const clearing = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const version = pageVersion ?? highlights.data?.renderingVersion;
@@ -162,21 +167,21 @@ export function useReaderHighlights({
     );
   }, [enabled, loaded, frameURL, highlights.data, frame]);
 
-  // Whether the frame takes the highlight chord, on every load and whenever it changes: only on a server that
-  // keeps user data, so that elsewhere it stays the browser's in the frame as it does around it (S22e's follow-up).
+  // Whether the frame takes the highlight chord, on every load and whenever it changes: only for a reader who may highlight,
+  // on a server that keeps user data, so that elsewhere it stays the browser's in the frame as it does around it (S22e's follow-up).
   // Nothing is said until the server has said whether it keeps any, so the frame keeps the chord meanwhile, as it did.
   useEffect(() => {
     if (loaded?.url !== frameURL || !userDataKnown) return;
-    frame.current?.contentWindow?.postMessage({ source: 'frus-app', kind: 'highlightKey', on: enabled }, '*');
-  }, [enabled, userDataKnown, loaded, frameURL, frame]);
+    frame.current?.contentWindow?.postMessage({ source: 'frus-app', kind: 'highlightKey', on: makes }, '*');
+  }, [makes, userDataKnown, loaded, frameURL, frame]);
 
   /** A colour chosen: a highlight over the selection's offsets, in the page's version of the text. */
   async function make(color: HighlightColor, over: Selected | null = selected) {
-    if (!enabled || !over || !hasOffsets(over.start, over.end) || !version || making.current) return;
+    if (!editor || !over || !hasOffsets(over.start, over.end) || !version || making.current) return;
     making.current = true;
     leaveBar();
     try {
-      const made = await createHighlight(client, volumeId, documentId, {
+      const made = await createHighlight(editor, volumeId, documentId, {
         startOffset: over.start,
         endOffset: over.end,
         colorTag: color,
@@ -230,7 +235,7 @@ export function useReaderHighlights({
         setBarShown(false);
         return;
       case 'highlightTapped': {
-        const highlight = tappedHighlight(sent.current, message);
+        const highlight = makes ? tappedHighlight(sent.current, message) : undefined;
         if (highlight) {
           setBarShown(false);
           setRemoving(highlight);
@@ -258,8 +263,8 @@ export function useReaderHighlights({
   // and the bar put away by a press or focus elsewhere in the app, the selection kept.
   const onKey = useEffectEvent((event: KeyboardEvent) => {
     const pressed = chord(event);
-    // With no user data the chord highlights nothing, so it stays the browser's.
-    if (!pressed || !selected || editing(event.target) || (pressed === 'highlight' && !enabled)) return;
+    // Where the chord would highlight nothing, it stays the browser's.
+    if (!pressed || !selected || editing(event.target) || (pressed === 'highlight' && !makes)) return;
     event.preventDefault();
     // Yellow at once; the bar from the frame, which places the selection as it is now.
     if (pressed === 'highlight') void make('yellow');
@@ -305,7 +310,7 @@ export function useReaderHighlights({
           frame={frame}
           // A colour needs the selection's offsets and the version of the text they are in.
           inText={hasOffsets(selected.start, selected.end) && !!version}
-          keepsUserData={enabled}
+          keepsUserData={makes}
           focusRequest={focusRequest > answeredFocus ? focusRequest : 0}
           onFocused={setAnsweredFocus}
           onChoose={(color) => void make(color)}
@@ -339,8 +344,9 @@ export function useReaderHighlights({
           }}
         />
       )}
-      {removing && (
+      {removing && editor && (
         <RemoveHighlight
+          editor={editor}
           highlight={removing}
           onClose={(removed) => {
             setRemoving(null);

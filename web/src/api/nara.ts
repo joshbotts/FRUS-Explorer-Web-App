@@ -7,6 +7,7 @@
 import { queryOptions, type QueryClient } from '@tanstack/react-query';
 import { getJSON } from './client';
 import { onceAnswered } from './collections';
+import type { AnyonesPath } from './roles';
 import { isTeamGone } from './spaces';
 import { ask, change } from './userData';
 
@@ -166,10 +167,10 @@ export interface ZoteroSendState {
 
 /** Cite's send's route: the document, with the user's tags and notes, into their Zotero library. */
 export const zoteroDocumentPath = (volumeId: string, documentId: string) =>
-  `/api/v1/me/volumes/${segment(volumeId)}/documents/${segment(documentId)}/zotero`;
+  `/api/v1/me/volumes/${segment(volumeId)}/documents/${segment(documentId)}/zotero` as const;
 
 /** The export sheet's: the collection's documents, into a Zotero collection of its name; kept in the history. */
-export const zoteroCollectionPath = (collectionId: string) => `/api/v1/me/collections/${segment(collectionId)}/zotero`;
+export const zoteroCollectionPath = (collectionId: string) => `/api/v1/me/collections/${segment(collectionId)}/zotero` as const;
 
 /** Whether a job has yet to end. */
 export const unfinished = (state: ZoteroJob['state'] | undefined) => state === 'queued' || state === 'running';
@@ -207,7 +208,7 @@ export function zoteroJobQuery(client: QueryClient, path: string, id: string, re
 }
 
 /** Sends the subject at `path`, or finishes its stopped send: the job's answer, or the one already under way. */
-export async function startZoteroSend(client: QueryClient, path: string): Promise<ZoteroSendState> {
+export async function startZoteroSend(client: QueryClient, path: AnyonesPath): Promise<ZoteroSendState> {
   return (await change<ZoteroSendState>(client, 'POST', path))!;
 }
 

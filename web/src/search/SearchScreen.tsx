@@ -18,12 +18,14 @@
 // for Keywords. Since S27e the list on screen is held and searched within, as the app's Search Within These Results
 // holds one: words found in a Meaning list, or a keyword list or a browse ranked by a question, each the kit's on the
 // server, under the row that names the list, with its Swap and its way back; and under a keyword search that found
-// nothing, the app's Semantic matches (experimental), the nearest by meaning across the whole series.
+// nothing, the app's Semantic matches (experimental), the nearest by meaning across the whole series. Since S42a a person is
+// chosen in the filters by any spelling of their name, and a search by a tag that is gone offers to run without it. A viewer of
+// a team (S39c) runs its saved searches and searches inside its corpora, and saves neither.
 import { useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query';
 import { getRouteApi, Link } from '@tanstack/react-router';
 import { type FormEvent, type ReactNode, type RefObject, useEffect, useEffectEvent, useId, useMemo, useRef, useState } from 'react';
 import { chooseThisOne } from '../api/addresses';
-import { ApiError } from '../api/client';
+import { ApiError, errorMessage } from '../api/client';
 import { concordanceQuery, inspectQuery, searchQuery, timelineQuery, volumesQuery } from '../api/endpoints';
 import { meaningQuery, type MeaningSearchResult, serverStatusQuery } from '../api/meaning';
 import { heldQuery, type LayerDirection, layerQuery, type LayeredSearchResult, type LayerSummary } from '../api/searchWithin';
@@ -39,6 +41,7 @@ import { SavedSearchesDialog, SaveSearchDialog } from './SavedSearches';
 import { CorpusBanner, CorpusFilter, SaveCorpusDialog, ScopeFilter } from './WorkingCorpora';
 import { FacetPanel, useFacetPanelState } from './FacetPanel';
 import { MeaningBeyond, MeaningEmpty, MeaningStrip, ScoreNote, SearchBy, type SearchMode } from './MeaningSearch';
+import { PersonField } from './PersonField';
 import { inspectorFields, QueryInspectorStrip, ZeroResult } from './QueryInspector';
 import { CollocatesReading, ConcordanceReading, ReadingPicker, TimelineReading, type TimelineMode } from './Readings';
 import {
@@ -59,9 +62,12 @@ import {
   searchFields,
   type SearchState,
 } from './searchState';
-import { rowChipLimit, searchFailure, tagChips, tagFilterLabel } from './tagRules';
+import { refusedForTag, rowChipLimit, tagChips, tagFilterLabel } from './tagRules';
+import { UnknownTagsRefusal } from './UnknownTags';
 import { noteFocus } from '../shell/focus';
 import { HeldButton } from '../shell/HeldButton';
+import { useEditorClient } from '../shell/role';
+import { whose } from '../shell/space';
 import { useAddressOf } from '../shell/useAddressOf';
 import { useDocumentTitle } from '../shell/useDocumentTitle';
 import { applyOrder } from '../research/listOrder';
@@ -72,6 +78,14 @@ import { HeldListRow, LayerEmpty, MeaningFallback, NothingFoundSaid } from './Se
 import { Snippet } from './Snippet';
 
 const route = getRouteApi('/search');
+
+/**
+ * Whether a search is asked for again as the reader comes back to the window, or to a network: not one refused for a tag that
+ * is gone, since the refusal, with the button the reader may be on, would go and come back under them (S42a). Search asks for
+ * it again.
+ */
+const unlessRefused = (query: { state: { error: unknown } }) => !refusedForTag(query.state.error);
+const unlessRefusedForTag = { refetchOnWindowFocus: unlessRefused, refetchOnReconnect: unlessRefused };
 
 export function SearchScreen() {
   const state = route.useSearch();
@@ -120,10 +134,14 @@ export function SearchScreen() {
   const keywordResults = useQuery({
     ...keywordQuery,
     enabled: keywordQuery.enabled && modeSettled && !rowsByMeaning && !listByMeaning && !layered,
+    ...unlessRefusedForTag,
   });
-  const meaningResults = useQuery(meaningQuery(rowsState, reviewed, asksMeaning));
-  const layerResults = useQuery(layerQuery(state, heldKey, heldField, reviewed, layered && (engine === 'keywords' || offersMeaning)));
-  const heldSummary = useQuery(heldQuery(heldKey, heldField));
+  const meaningResults = useQuery({ ...meaningQuery(rowsState, reviewed, asksMeaning), ...unlessRefusedForTag });
+  const layerResults = useQuery({
+    ...layerQuery(state, heldKey, heldField, reviewed, layered && (engine === 'keywords' || offersMeaning)),
+    ...unlessRefusedForTag,
+  });
+  const heldSummary = useQuery({ ...heldQuery(heldKey, heldField), ...unlessRefusedForTag });
   const results: UseQueryResult<SearchResultList, unknown> = layered ? layerResults : rowsByMeaning ? meaningResults : keywordResults;
   const layer = layered ? (results.data as LayeredSearchResult | undefined)?.layer : undefined;
   // The held list as the server says it last: a layer's own account of it, or its row's.
@@ -158,6 +176,7 @@ export function SearchScreen() {
   // The user's tags, for the filter, its token and the rows' chips, on a server that keeps user data.
   const me = useQuery(meQuery);
   const keepsUserData = me.data?.userData === true;
+  const editor = useEditorClient();
   const tags = useQuery({ ...tagsQuery, enabled: keepsUserData });
   const userTags = keepsUserData ? tags.data?.items : undefined;
   const logging = useLoggingEnabled();
@@ -208,7 +227,10 @@ export function SearchScreen() {
     }
     // The same search again leaves the URL as it is, so it asks the server again itself: after a
     // refusal or a server fault, or once an index is ready. So does the account of a search that
-    // found nothing.
+    // found nothing. A held list that was refused, or couldn't be read, is asked for again with any search inside it, and
+    // its rows with an empty field.
+    if (heldSummary.isError) void heldSummary.refetch();
+    if (listState && keywords.trim() === '' && results.isError) void results.refetch();
     if (keywords === state.keywords && state.offset === undefined && layered) {
       void queryClient.refetchQueries({ queryKey: layerQuery(state, heldKey, heldField, reviewed, true).queryKey, exact: true });
     } else if (keywords === state.keywords && state.offset === undefined && byMeaning) {
@@ -305,6 +327,29 @@ export function SearchScreen() {
     setBoxFocus((count) => count + 1);
   }
 
+  // The tags the search on screen is refused for if one is gone: its own, and those of the list it runs inside.
+  const listTagIds = held?.base.userTagIds ?? [];
+  const tagIdsAsked = [...new Set([...(state.userTagIds ?? []), ...listTagIds])];
+
+  /**
+   * Runs the search without tags this space doesn't have, as the app's Search Without It does (L174): this run alone, for a
+   * saved search keeps them. A list found by one of them is held again as its search finds it without. The button goes with
+   * the refusal, and the box takes the focus, as where a filter's token goes.
+   */
+  function searchWithoutTags(tagIds: readonly string[]) {
+    const gone = new Set(tagIds);
+    const left = (ids: string[] = []) => {
+      const known = ids.filter((id) => !gone.has(id));
+      return known.length > 0 ? known : undefined;
+    };
+    const relist = held !== undefined && listTagIds.some((id) => gone.has(id));
+    update({
+      userTagIds: left(state.userTagIds),
+      within: relist ? holdList({ ...held.base, userTagIds: left(listTagIds) }, []) : within,
+    });
+    setBoxFocus((count) => count + 1);
+  }
+
   /** Leaves the held list: its search's rows come back, with its order and its engine, and the trail's anchor with them. */
   function leaveTheList() {
     if (!held) return;
@@ -358,8 +403,11 @@ export function SearchScreen() {
   // encoder off, another user's corpus.
   const heldError = heldSummary.error instanceof ApiError ? heldSummary.error : undefined;
   const layerError = layerResults.error instanceof ApiError ? layerResults.error : undefined;
+  // One refused for a tag that is gone is kept, with what was asked inside it: the refusal shows in place of the results, and
+  // its button holds the list again without the tag (S42a).
+  const listRefusal = held && refusedForTag(heldError) ? heldError : undefined;
   const refusal =
-    held && heldError && heldError.status >= 400 && heldError.status < 500
+    held && heldError && !listRefusal && heldError.status >= 400 && heldError.status < 500
       ? heldError
       : held && layerError?.code === 'HELD_LIST_CHANGED'
         ? layerError
@@ -506,17 +554,19 @@ export function SearchScreen() {
         aids={
           keepsUserData && (
             <>
-              <HeldButton
-                type="button"
-                // A search within a held list is not saved, as the app's is not: Save as Working Corpus keeps its results.
-                title={held ? copy.searchLayer.saveSearchUnavailable : copy.savedSearches.saveHelp}
-                off={(state.keywords ?? '').trim() === '' || held !== undefined}
-                onClick={(event) => open('saveSearch', event.currentTarget)}
-              >
-                <span aria-hidden="true">☆ </span>
-                {copy.savedSearches.save}
-              </HeldButton>
-              <button type="button" title={copy.savedSearches.openHelp} onClick={(event) => open('savedSearches', event.currentTarget)}>
+              {editor && (
+                <HeldButton
+                  type="button"
+                  // A search within a held list is not saved, as the app's is not: Save as Working Corpus keeps its results.
+                  title={held ? copy.searchLayer.saveSearchUnavailable : copy.savedSearches.saveHelp}
+                  off={(state.keywords ?? '').trim() === '' || held !== undefined}
+                  onClick={(event) => open('saveSearch', event.currentTarget)}
+                >
+                  <span aria-hidden="true">☆ </span>
+                  {copy.savedSearches.save}
+                </HeldButton>
+              )}
+              <button type="button" title={whose(copy.savedSearches.openHelp, copy.spaces.teams.savedSearchesHelp)} onClick={(event) => open('savedSearches', event.currentTarget)}>
                 <span aria-hidden="true">★ </span>
                 {copy.savedSearches.open}
               </button>
@@ -544,11 +594,14 @@ export function SearchScreen() {
             titles={titles}
             userTags={userTags}
             results={results}
+            listRefusal={listRefusal}
             byMeaning={rowsByMeaning && !layered}
             layer={layer}
             held={held !== undefined}
             offersFallback={offersMeaning && !held}
             onSearchLibrary={searchTheLibrary}
+            tagIdsAsked={tagIdsAsked}
+            onSearchWithout={searchWithoutTags}
             onBack={leaveTheList}
             reviewed={reviewed}
             checklist={
@@ -593,7 +646,7 @@ export function SearchScreen() {
                     {copy.searchLayer.start[engine === 'meaning' ? 'wordsInMatches' : 'rankByMeaning']}
                   </HeldButton>
                 )}
-                {keepsUserData && (
+                {keepsUserData && editor && (
                   <HeldButton
                     type="button"
                     title={copy.corpora.saveHelp}
@@ -646,13 +699,20 @@ export function SearchScreen() {
           {panelOpen && !byMeaning && !held && <FacetPanel state={state} userTags={userTags} total={shown?.total} panel={facetPanel} onSearch={narrowTo} />}
         </div>
       )}
-      {sheet === 'saveSearch' && <SaveSearchDialog state={state} userTags={userTags} onClose={closed} />}
+      {sheet === 'saveSearch' && editor && <SaveSearchDialog editor={editor} state={state} userTags={userTags} onClose={closed} />}
       {sheet === 'savedSearches' && <SavedSearchesDialog onRecall={recall} onClose={closed} />}
       {sheet === 'saveCorpus' &&
+        editor &&
         (layered ? (
-          <SaveCorpusDialog state={state} reviewed={reviewed} engine={engine} within={withinField(within)} onClose={closed} />
+          <SaveCorpusDialog editor={editor} state={state} reviewed={reviewed} engine={engine} within={withinField(within)} onClose={closed} />
         ) : (
-          <SaveCorpusDialog state={rowsState} reviewed={reviewed} engine={rowsByMeaning ? 'meaning' : 'keywords'} onClose={closed} />
+          <SaveCorpusDialog
+            editor={editor}
+            state={rowsState}
+            reviewed={reviewed}
+            engine={rowsByMeaning ? 'meaning' : 'keywords'}
+            onClose={closed}
+          />
         ))}
     </section>
   );
@@ -895,6 +955,7 @@ function Filters({
           })}
         </div>
       )}
+      <PersonField onChoose={(person) => update({ personRollupId: String(person.rollupId), personLabel: person.name })} />
       {userTags !== undefined && userTags.length > 0 && <MyTags state={state} tags={userTags} update={update} counting={counting} />}
       {keepsUserData && <ScopeFilter update={update} />}
       {keepsUserData && <CorpusFilter state={state} update={update} onCleared={onCleared} />}
@@ -984,6 +1045,13 @@ function Filters({
   );
 }
 
+/** What each place says of itself: whose notes and summaries they are, the reader's own or the team's. */
+const scopeHelp = {
+  documents: copy.search.scopeHelp.documents,
+  notes: whose(copy.search.scopeHelp.notes, copy.spaces.teams.searchNotes),
+  summaries: whose(copy.search.scopeHelp.summaries, copy.spaces.teams.searchSummaries),
+};
+
 /**
  * Search in, as the Mac's window offers it above its filters: Documents, Notes and Summaries, each a
  * chip that turns its place on or off, its state in its glyph as well as its colour (`ScopeChip`).
@@ -1001,7 +1069,7 @@ function SearchIn({ state, update }: { state: SearchState; update: (changes: Par
             type="button"
             className="scope-chip"
             aria-pressed={on}
-            title={copy.search.scopeHelp[scope]}
+            title={scopeHelp[scope]}
             onClick={() => update(scopeChange(scope, !on))}
           >
             <span className="scope-glyph" aria-hidden="true">
@@ -1060,7 +1128,7 @@ function MyTags({
   return (
     <details className="my-tags" open={open} onToggle={(event) => setOpen(event.currentTarget.open)}>
       <summary>
-        {copy.search.myTags} <span className="count">{copy.search.myTagsSummary(chosen.size)}</span>
+        {whose(copy.search.myTags, copy.spaces.teams.tags)} <span className="count">{copy.search.myTagsSummary(chosen.size)}</span>
       </summary>
       <ul>
         {tags.map((tag) => {
@@ -1116,11 +1184,14 @@ function Results({
   titles,
   userTags,
   results,
+  listRefusal,
   byMeaning,
   layer,
   held,
   offersFallback,
   onSearchLibrary,
+  tagIdsAsked,
+  onSearchWithout,
   onBack,
   narrowedFrom,
   onReading,
@@ -1135,6 +1206,8 @@ function Results({
   titles: Map<string, string>;
   userTags: UserTag[] | undefined;
   results: UseQueryResult<SearchResultList, unknown>;
+  /** Why the held list is refused, where that shows in place of its rows, which can be from before. */
+  listRefusal: ApiError | undefined;
   /** Whether the rows are a search by meaning's, a `MeaningSearchResult` with the run's account (S27d). */
   byMeaning: boolean;
   /** A layer's account, when the rows are a layer's inside a held list (S27e). */
@@ -1145,6 +1218,10 @@ function Results({
   offersFallback: boolean;
   /** A layer that found nothing: its words searched across the whole library, or the way back to the list. */
   onSearchLibrary: () => void;
+  /** The tags the search filters by, a held list's own among them. */
+  tagIdsAsked: string[];
+  /** Runs a search refused for its tags without those this space doesn't have (S42a). */
+  onSearchWithout: (tagIds: readonly string[]) => void;
   onBack: () => void;
   /** The count the last facet narrowed from, while the panel shows it. */
   narrowedFrom: number | undefined;
@@ -1163,8 +1240,8 @@ function Results({
   // The last page stays on screen while the next loads, so the pager keeps its focus and the
   // count stays one live region.
   const list = results.data;
-  const failed = results.isError && !results.isFetching;
-  const error = results.error;
+  const failed = listRefusal !== undefined || (results.isError && !results.isFetching);
+  const error = listRefusal ?? results.error;
   const first = list && list.items.length > 0 ? list.offset + 1 : 0;
   const last = list ? list.offset + list.items.length : 0;
   // A search by meaning's account of its run, and its rows read as a list alone: the readings read a keyword match.
@@ -1249,13 +1326,14 @@ function Results({
           <p className="caption">{copy.search.overCapGuidance}</p>
         </div>
       )}
-      {failed && (
-        <p className="error" role="alert">
-          {error instanceof ApiError && error.code === 'INDEX_NOT_READY'
-            ? copy.search.notReady(error.problem?.detail ?? '')
-            : searchFailure(error, state.userTagIds, userTags)}
-        </p>
-      )}
+      {failed &&
+        (refusedForTag(error) ? (
+          <UnknownTagsRefusal tagIds={tagIdsAsked} tags={userTags} onSearchWithout={onSearchWithout} />
+        ) : (
+          <p className="error" role="alert">
+            {error instanceof ApiError && error.code === 'INDEX_NOT_READY' ? copy.search.notReady(error.problem?.detail ?? '') : errorMessage(error)}
+          </p>
+        ))}
       {list && !failed && (
         <>
           {checklist && list.total > 0 && hidden > 0 && shownTotal === 0 ? (
@@ -1365,7 +1443,7 @@ function RowTags({ tagIds, tags }: { tagIds: string[]; tags: UserTag[] | undefin
   const chips = tags ? tagChips(tagIds, tags).slice(0, rowChipLimit) : [];
   if (chips.length === 0) return null;
   return (
-    <ul className="row-tags" aria-label={copy.search.rowTags}>
+    <ul className="row-tags" aria-label={whose(copy.search.rowTags, copy.spaces.teams.rowTags)}>
       {chips.map((tag) => (
         <li key={tag.id}>
           <span aria-hidden="true">◆ </span>

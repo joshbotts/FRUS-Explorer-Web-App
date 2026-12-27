@@ -63,6 +63,8 @@ public struct TagChange: Sendable, Equatable {
     /// How many notes and projects carried the tag's id.
     public let notes: Int
     public let projects: Int
+    /// How many saved searches filtered by the tag, and filter by the one it joined since (S42a). A deletion leaves them.
+    public var searches = 0
 }
 
 /// Why the store refused a change to tags.
@@ -106,7 +108,9 @@ public protocol TagStore: Sendable {
     @discardableResult func deleteTag(_ id: String, for user: String, at now: Date, by edit: RecordEdit) throws -> TagChange
     /// Merges a tag into another as `UserTagAdmin.merge` does: every note and project that names it
     /// names the other once instead, and every assignment of it is the other's; then it is deleted.
-    /// A document that carried both keeps the other's assignment, one per document and tag.
+    /// A document that carried both keeps the other's assignment, one per document and tag. So does every saved search
+    /// of the same space's that filters by it (S42a), which moves to its next version as a note does, with no check:
+    /// no page named it.
     @discardableResult func mergeTag(_ id: String, into target: String, for user: String, at now: Date,
                                      by edit: RecordEdit) throws -> TagChange
     /// The tags a document carries, in the order `tags(of:)` gives them. An assignment of a tag the
@@ -267,9 +271,10 @@ extension RelationalUserStore: TagStore {
                                                       for: user, at: now, by: edit, db) {
                 TagReferences.repointing(source, to: survivor, in: $0)
             }
+            let searches = try Self.repointSavedSearches(from: source, to: survivor, for: user, at: now, by: edit, db)
             _ = try db.query("DELETE FROM tags WHERE user_id = ? AND id = ?", [.text(user), .text(source)])
             try Self.recordDeleted(.tag, source, of: user, in: db)
-            return TagChange(documents: documents, notes: notes, projects: projects)
+            return TagChange(documents: documents, notes: notes, projects: projects, searches: searches)
         }
     }
 
@@ -453,7 +458,8 @@ public enum TagReferences {
     }
 
     /// `ids` with each `source` replaced by `target` where it stands, each id once, the first kept, as
-    /// `ProjectAdminService.merge` re-points an Archives Visit's projects, whose first is its owner;
+    /// `ProjectAdminService.merge` re-points an Archives Visit's projects, whose first is its owner, and
+    /// `SavedSearch.repointTag` a saved search's tags;
     /// nil when they do not name `source`.
     public static func replacing(_ source: String, with target: String, in ids: [String]) -> [String]? {
         guard ids.contains(where: { names($0, source) }) else { return nil }

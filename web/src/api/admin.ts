@@ -130,6 +130,8 @@ export interface AdminTeamMember {
   id: string;
   displayName: string;
   role: TeamRole;
+  /** Whether they can't sign in (S39c), their account disabled or with no password, and so aren't the manager a team always has; absent otherwise. */
+  cannotSignIn?: boolean;
 }
 
 /** A team, as the Teams list shows it: its id, `team-` and a UUID, its name and its members, by name. */
@@ -322,10 +324,13 @@ export async function eraseResearch(client: QueryClient, counted: ResearchHoldin
   return erased;
 }
 
-/** After a change of a team's, the switcher's list too, since the admin may be in it (S39a). */
-function teamsChanged(client: QueryClient) {
+/**
+ * After a change of a team's, or of who is in it (S39c), the switcher's list too, since whoever made it may be in the team (S39a),
+ * and the team's own page with its members. An answer on its way, asked for before the change, gives way to the one asked for now.
+ */
+export function teamsChanged(client: QueryClient) {
   changed(client);
-  void client.invalidateQueries({ queryKey: spacesQuery.queryKey });
+  for (const queryKey of [spacesQuery.queryKey, ['team']]) void client.invalidateQueries({ queryKey });
 }
 
 /** Makes a team named `name`, with `manager` its first manager (S38b). */
@@ -339,6 +344,13 @@ export async function renameTeam(client: QueryClient, id: string, name: string):
   const renamed = await change<AdminTeam>(client, 'PATCH', `/api/v1/admin/teams/${userSegment(id)}`, { name });
   teamsChanged(client);
   return renamed;
+}
+
+/** Makes `manager` a manager of the team `id`, beside those it has, someone in it already or new to it (S39c). */
+export async function nameManager(client: QueryClient, id: string, manager: string): Promise<AdminTeam | null> {
+  const team = await change<AdminTeam>(client, 'POST', `/api/v1/admin/teams/${userSegment(id)}/managers`, { manager });
+  teamsChanged(client);
+  return team;
 }
 
 /** Deletes the team if it still holds what `counted` says; the answer is what it held. */
