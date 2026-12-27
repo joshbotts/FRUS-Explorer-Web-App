@@ -47,19 +47,29 @@
 #                                               accounts, its specs of the teams and their spaces
 #                                               with the cast, and its sign-in spec through the
 #                                               proxy that signs people in (scripts/npm ci first)
+#   scripts/compose-smoke --e2e root            takes one part of those browser steps, as CI's two runners
+#   scripts/compose-smoke --e2e others          do at once: root is the browser suite at the root, the longest
+#                                               of them, and others is every other. Each also runs every step
+#                                               that has no browser, since later steps stand on what earlier
+#                                               ones left
 # It uses its own Compose project and host port, and removes its containers and volume afterwards.
 # Each step's line names its area, as web/src/router.tsx and copy.ts group theirs: the install (the
 # image, Compose, the proxy's recipes and the health check), browse and search, the reader, research,
 # settings and admin, and all areas for the browser suite. A row adds its step beside its area's kin,
 # in the phase whose state the step needs, never at the end (PLAN, How sessions run beside each
-# other, rule 4).
+# other, rule 4). A step runs Playwright inside an if that names the step's part, as its kin's do:
+# $e2e_others for a row's. scripts/ci-paths selftest, CI's first step, refuses a run of it in no part.
 set -euo pipefail
 
-e2e=""
-case "${1:-}" in
-  --e2e) e2e=1 ;;
+# The parts of the browser steps this run takes: both, one or neither.
+e2e_root=""
+e2e_others=""
+case "$*" in
   "") ;;
-  *) echo "usage: scripts/compose-smoke [--e2e]" >&2; exit 2 ;;
+  --e2e) e2e_root=1 e2e_others=1 ;;
+  "--e2e root") e2e_root=1 ;;
+  "--e2e others") e2e_others=1 ;;
+  *) echo "usage: scripts/compose-smoke [--e2e [root|others]]" >&2; exit 2 ;;
 esac
 
 root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
@@ -865,7 +875,7 @@ assert all(0 <= p["x"] <= 1200 and 0 <= p["y"] <= 700 for p in placed.values()),
 print(f"   d79 at three hops: {len(graph['nodes'])} nodes and {len(graph['edges'])} edges, {len(placed)} placed on the timeline with "
       f"{len(graph['timeline']['dateClusters'])} date clusters, kinds {sorted(kinds)}")
 PY
-if [ -n "$e2e" ]; then
+if [ -n "$e2e_others" ]; then
   echo "   the graph spec in Playwright on Chromium: every node by keyboard, on the timeline and in the network"
   FRUS_E2E_GRAPH=1 FRUS_E2E_NETWORK="container:$(library_compose ps -q frus)" FRUS_E2E_BASE_URL=http://localhost:8080/ scripts/npm --playwright \
     || fail "the graph spec failed; web/playwright-report has its report"
@@ -892,7 +902,7 @@ assert sorted(near["orders"]["effect"]) == list(range(len(near["items"]))) and n
 print(f"   frus1961-63v06 ranked by Distinctive: {len(reading['scores'])} words, first {[s['term'] for s in reading['scores'][:3]]}; "
       f"Berlin's collocates: {len(near['items'])} words in {near['documentsScanned']} documents, first {[i['term'] for i in near['items'][:3]]}")
 PY
-if [ -n "$e2e" ]; then
+if [ -n "$e2e_others" ]; then
   echo "   the language spec in Playwright on Chromium: a fixture volume's cloud sized by Distinctive and a search's collocates read, by keyboard"
   FRUS_E2E_LANGUAGE=1 FRUS_E2E_NETWORK="container:$(library_compose ps -q frus)" FRUS_E2E_BASE_URL=http://localhost:8080/ scripts/npm --playwright \
     || fail "the language spec failed; web/playwright-report has its report"
@@ -917,7 +927,7 @@ assert {"Khrushchev", "Kennedy"} <= people, sorted(people)[:20]
 print("   frus1961-63v06's names: " + "; ".join(
     f"{cloud['lens']['id']} {len(cloud['terms'])}, first {[term['term'] for term in cloud['terms'][:3]]}" for cloud in clouds))
 PY
-if [ -n "$e2e" ]; then
+if [ -n "$e2e_others" ]; then
   echo "   the names spec in Playwright on Chromium: a fixture volume's three names lenses by keyboard and a subseries' by pointer"
   FRUS_E2E_NAMES=1 FRUS_E2E_NETWORK="container:$(library_compose ps -q frus)" FRUS_E2E_BASE_URL=http://localhost:8080/ scripts/npm --playwright \
     || fail "the names spec failed; web/playwright-report has its report"
@@ -974,7 +984,7 @@ if [ -n "${FRUS_PARITY_IMAGE:-}" ]; then
 else
   echo "   check 8 over the Standalone index: skipped, since FRUS_PARITY_IMAGE names no image of the parity stage"
 fi
-if [ -n "$e2e" ]; then
+if [ -n "$e2e_others" ]; then
   echo "   the sources spec in Playwright on Chromium: d3's note to its collection's record and their neighbours, by keyboard"
   FRUS_E2E_SOURCES=1 FRUS_E2E_NETWORK="container:$(library_compose ps -q frus)" FRUS_E2E_BASE_URL=http://localhost:8080/ scripts/npm --playwright \
     || fail "the sources spec failed; web/playwright-report has its report"
@@ -998,7 +1008,7 @@ assert answer["kind"] == "page" and landed.get("volumeId") == "frus1961-63v06" a
 print(f"   frus1961-63v06's Contents line to {answer['target']} opens {landed['documentId']}")
 PY
 done
-if [ -n "$e2e" ]; then
+if [ -n "$e2e_others" ]; then
   echo "   the page links spec in Playwright on Chromium: frus1961-63v06's Contents to its Preface and its Index, by keyboard"
   FRUS_E2E_PAGE_LINKS=1 FRUS_E2E_NETWORK="container:$(library_compose ps -q frus)" FRUS_E2E_BASE_URL=http://localhost:8080/ scripts/npm --playwright \
     || fail "the page links spec failed; web/playwright-report has its report"
@@ -1069,7 +1079,7 @@ headers = open(sys.argv[3], encoding="utf-8").read().lower()
 assert "content-type: text/plain; charset=utf-8" in headers and "archives%20visit%20%e2%80%94%20untitled%20archives%20visit.txt" in headers, headers
 print(f"   its packet: {len(text.splitlines())} lines, College Park's chapter, draft and links, the note to confirm, the coverage report, saved as text")
 PY
-if [ -n "$e2e" ]; then
+if [ -n "$e2e_others" ]; then
   echo "   the visits spec in Playwright on Chromium: a plan seeded from its project, a tier, a target's tier and note and an exclusion, and a document added from its sources and its packet saved, by keyboard"
   FRUS_E2E_VISITS=1 FRUS_E2E_NETWORK="container:$(library_compose ps -q frus)" FRUS_E2E_BASE_URL=http://localhost:8080/ scripts/npm --playwright \
     || fail "the visits spec failed; web/playwright-report has its report"
@@ -1192,7 +1202,7 @@ for name in nara zotero; do
   cleared=$(library_api DELETE "/api/v1/me/secrets/$name")
   case "$cleared" in *' 204') ;; *) fail "the $name key was not cleared: $cleared" ;; esac
 done
-if [ -n "$e2e" ]; then
+if [ -n "$e2e_others" ]; then
   echo "   the look-up spec in Playwright on Chromium: a passage looked up and a citation sent to Zotero's stand-in, by keyboard"
   FRUS_E2E_LOOK_UP=1 FRUS_E2E_NETWORK="container:$(library_compose ps -q frus)" FRUS_E2E_BASE_URL=http://localhost:8080/ scripts/npm --playwright \
     || fail "the look-up spec failed; web/playwright-report has its report"
@@ -1248,7 +1258,7 @@ assert people["count"] == len(names) > 50 and people["version"], people["count"]
 assert any(n.startswith("Adenauer") for n in names) and any(n.startswith("Adzhubei") for n in names), names[:10]
 print(f"   d1 corrected and restored at once, both in the log; {people['count']} people in {len(people['sections'])} letters")
 PY
-if [ -n "$e2e" ]; then
+if [ -n "$e2e_others" ]; then
   echo "   the People spec in Playwright on Chromium: a sheet's Career and Subjects read and a chip followed, a person found by a spelling a volume prints wherever a name is typed, two people merged by keyboard, and the merge undone"
   FRUS_E2E_PEOPLE=1 FRUS_E2E_NETWORK="container:$(library_compose ps -q frus)" FRUS_E2E_BASE_URL=http://localhost:8080/ scripts/npm --playwright \
     || fail "the People spec failed; web/playwright-report has its report"
@@ -1261,16 +1271,13 @@ echo "== admin: the corrections check and the update review, a fixture volume co
 # indexVolume, whose stamp records d2's change, and Changed by an update lists d2, which a note annotates. With
 # --e2e, the update review spec makes a highlight on d2 before the correction is fetched, and reviews it by
 # keyboard after it, Move Here and Mark Reviewed, on Chromium with no axe violations.
-review_e2e() {  # $1: the spec's phase, before or after the update
-  FRUS_E2E_UPDATE_REVIEW="$1" FRUS_E2E_NETWORK="container:$(library_compose ps -q frus)" FRUS_E2E_BASE_URL=http://localhost:8080/ \
-    scripts/npm --playwright || fail "the update review spec failed $1 the update; web/playwright-report has its report"
-}
 noted=$(library_api POST /api/v1/me/volumes/frus1894Nicaragua/documents/d2/notes \
   '{"bodyText":"Gresham on the Honduran invasion","runs":null,"userTagIds":[],"projectIds":[],"selectedSummaryIds":[]}')
 case "$noted" in *' 201') ;; *) fail "the note on d2 was not made: $noted" ;; esac
-if [ -n "$e2e" ]; then
+if [ -n "$e2e_others" ]; then
   echo "   the update review spec, before the update: a highlight on d2"
-  review_e2e before
+  FRUS_E2E_UPDATE_REVIEW=before FRUS_E2E_NETWORK="container:$(library_compose ps -q frus)" FRUS_E2E_BASE_URL=http://localhost:8080/ scripts/npm --playwright \
+    || fail "the update review spec failed before the update; web/playwright-report has its report"
 fi
 python3 - "$raw/frus1894Nicaragua.xml" "$mirror/api.github.com/repos/HistoryAtState/frus/contents/volumes" <<'PY' \
   || fail "the corrected volume could not be written to the mirror"
@@ -1324,9 +1331,10 @@ assert change["changeKind"] == "body" and change["canMarkReviewed"], change
 print("   Check for Corrections found the corrected volume, Update downloaded it and indexed it again with indexVolume, "
       "and Changed by an update lists d2: " + change["line"])
 PY
-if [ -n "$e2e" ]; then
+if [ -n "$e2e_others" ]; then
   echo "   the update review spec, after the update: the highlight reviewed by keyboard"
-  review_e2e after
+  FRUS_E2E_UPDATE_REVIEW=after FRUS_E2E_NETWORK="container:$(library_compose ps -q frus)" FRUS_E2E_BASE_URL=http://localhost:8080/ scripts/npm --playwright \
+    || fail "the update review spec failed after the update; web/playwright-report has its report"
   library_idle 60 || fail "the review's record in the index did not end: $(head -c 400 "$work/library-jobs.json")"
   curl -s --max-time 10 -H "Host: localhost:8080" -o "$work/updates.json" "$library_base/api/v1/admin/library/updates" \
     || fail "the updates' tallies did not answer after the review"
@@ -1365,7 +1373,7 @@ assert ve09["status"] == "downloaded" and not ve09["indexed"] and "index" not in
   || fail "the seeded index's volume is not listed as indexed, or a volume it lacks as downloaded alone"
 echo "   an export at the server's index version takes the place of the index the server made, with its stamps; the Library lists the export's volume as indexed, and one it lacks as downloaded"
 
-if [ -n "$e2e" ]; then
+if [ -n "$e2e_others" ]; then
   echo "== admin: the library, the library spec in Playwright on Chromium, on the Standalone server"
   FRUS_E2E_LIBRARY=1 FRUS_E2E_NETWORK="container:$(library_compose ps -q frus)" FRUS_E2E_BASE_URL=http://localhost:8080/ scripts/npm --playwright \
     || fail "the library spec failed; web/playwright-report has its report"
@@ -1754,7 +1762,7 @@ for path in / "/doc/frus1961-63v06/d1" /api/v1/status "/api/v1/volumes/frus1961-
 done
 echo "   the app, a client route, the API, the reader's page and its scripts, and /readyz"
 
-if [ -n "$e2e" ]; then
+if [ -n "$e2e_root" ]; then
   echo "== all areas: the browser suite at the root, Playwright on Chromium"
   # In the server's network namespace, so the app is http://localhost:8080, a secure context.
   FRUS_E2E_NETWORK="container:$container" FRUS_E2E_BASE_URL=http://localhost:8080/ scripts/npm --playwright \
@@ -1829,7 +1837,7 @@ for path in /frus-explorer /frus-explorer/ "/frus-explorer/search?keywords=treat
 done
 echo "   the app, its own path without the slash, a client route, the API, the host script and /readyz"
 
-if [ -n "$e2e" ]; then
+if [ -n "$e2e_others" ]; then
   echo "== all areas: the browser suite under the path, through nginx, Playwright on Chromium"
   # In the proxy's network namespace, so the app is http://localhost:8080/frus-explorer/.
   FRUS_E2E_NETWORK="container:$proxy" FRUS_E2E_BASE_URL=http://localhost:8080/frus-explorer/ scripts/npm --playwright \
@@ -2248,7 +2256,7 @@ case "$slowed" in *'"code":"SIGN_IN_SLOWED"'*' 429') ;; *) fail "the sixth attem
 grep -qiE '^retry-after: [0-9]+' "$work/auth.headers" || fail "the slowed attempt gave no Retry-After"
 echo "   erin and frank made with frus-teams user, from standard input; no session is no user; a wrong password and an unknown name refused alike; erin's cookie HttpOnly, Secure and SameSite=Lax under the path; her tag not frank's; the frame's scripts and figures need no session; a disabled account refused; a sign-out ends the session; the sixth attempt slowed"
 
-if [ -n "$e2e" ]; then
+if [ -n "$e2e_others" ]; then
   echo "== install: signing in with accounts, the accounts spec in Playwright on Chromium"
   # In the server's network namespace, under the path, as erin and frank, by keyboard.
   FRUS_E2E_ACCOUNTS=1 FRUS_E2E_PASSWORD="$password" FRUS_E2E_NETWORK="container:$(docker compose ps -q frus)" \
@@ -2401,7 +2409,7 @@ case "$outside" in *'"code":"SPACE_NOT_FOUND"'*' 404') ;; *) fail "otis's search
 case "$(as_session "$otis" "$under/api/v1/spaces/$berlin")" in *'"name":"Berlin Desk"'*) ;; *) fail "otis does not read Berlin Desk" ;; esac
 echo "   maren, eli, vida, otis and nell made with frus-teams user; erin makes Cuba Desk and Berlin Desk; maren makes eli an editor and vida a viewer; eli's tag addressed in the team's space, which vida reads and may not change; otis and nell answered as for a team that doesn't exist, and no one as not signed in; a search by the team's tag names the team for its members alone, and eli's own finds no such tag"
 
-if [ -n "$e2e" ]; then
+if [ -n "$e2e_others" ]; then
   echo "== teams: the cast's spec, the spaces', the teams' notes', the roles' and the copies' in Playwright on Chromium, under the path"
   # In the server's network namespace, as each of the cast in turn; all but the cast's spec make and delete teams of their own.
   FRUS_E2E_TEAMS=1 FRUS_E2E_PASSWORD="$password" FRUS_E2E_NETWORK="container:$(docker compose ps -q frus)" \
@@ -2507,7 +2515,7 @@ code=$(through_proxy /frus-explorer/api/v1/volumes/frus1961-63v06/figures/none.p
 [ "$(through_proxy /frus-explorer/reader/frus-selection.js)" = 200 ] || fail "the reader's selection script needs a session through nginx"
 echo "   through nginx: no session asks for a sign-in; alice's session is alice, an admin, whatever header the browser sends; bob's is bob; her tag is not his; the frame's scripts and figures need no session"
 
-if [ -n "$e2e" ]; then
+if [ -n "$e2e_others" ]; then
   echo "== install: signing in through the proxy, the sign-in spec in Playwright on Chromium"
   # The sign-in spec alone, in nginx's network namespace, under the path.
   FRUS_E2E_SIGN_IN=1 FRUS_E2E_NETWORK="container:$proxy" FRUS_E2E_BASE_URL=http://localhost:8080/frus-explorer/ scripts/npm --playwright \
@@ -2519,4 +2527,4 @@ wait_healthy
 echo "   healthy"
 
 passed=1
-echo "PASS: compose smoke test"
+echo "PASS: compose smoke test${1:+, $*}"

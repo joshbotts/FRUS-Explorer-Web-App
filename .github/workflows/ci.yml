@@ -1,8 +1,8 @@
 # FRUS Explorer for Teams CI, on every pull request and on main.
 # - paths: scripts/ci-paths, its selftest first, then the pull request's changed paths (PLAN's S20a).
 #   A pull request whose merge commit changes nothing but the records, docs/ but the install guide
-#   and the Markdown files at the root, skips the three jobs below, and GitHub reports a job skipped
-#   by its own condition as passed, so main's required checks, swift, web and compose, let it merge.
+#   and the Markdown files at the root, skips the jobs below, and GitHub reports a job skipped by
+#   its own condition as passed, so main's required checks, swift, web and compose, let it merge.
 #   Anything else runs them: a change to any other file, a push to main, which tests what merged
 #   together, and a paths job that fails, times out, is cancelled or writes no verdict, whatever
 #   cancelled() then reads. A run cancelled after the paths job succeeded leaves them cancelled, as
@@ -13,12 +13,15 @@
 #   CPUs' test cases of a target at once (the CI follow-up of 25 November).
 # - web: the browser app in web/, typechecked, linted, unit-tested and built with Node at
 #   web/.node-version, as scripts/npm runs it.
-# - compose: build the image, its search model from the Actions cache by its digest (PLAN's S27b) and its
-#   semantic vectors' shards by the bundled manifest's (S26c), then
+# - smoke: the smoke test in two parts, smoke (root) and smoke (others), on two runners at once (the CI
+#   follow-up of 27 December). Each builds the image, its search model from the Actions cache by its digest
+#   (PLAN's S27b) and its semantic vectors' shards by the bundled manifest's (S26c), then
 #   scripts/compose-smoke --e2e checks the browser app, the encoder and its model, the shards, the catalogue
 #   and the reader, imports a synthetic export with docker compose cp, waits for /readyz to answer
-#   200, checks the image's labels, and runs web/e2e, Playwright on Chromium, against it; then
-#   again with the server under /frus-explorer/, through nginx and docs/INSTALL.md's recipe for a path.
+#   200, checks the image's labels, and runs its part of web/e2e, Playwright on Chromium: root, the suite
+#   against that server; others, the suite again with the server under /frus-explorer/, through nginx and
+#   docs/INSTALL.md's recipe for a path, and every other browser step.
+# - compose: the check main requires for the smoke test, which passes only if both its parts did.
 name: ci
 
 on:
@@ -39,19 +42,19 @@ defaults:
     shell: bash
 
 jobs:
-  # First, so the three jobs below wait for its verdict. Each takes the same condition, which
+  # First, so the jobs below wait for its verdict. swift, web and smoke take the same condition, which
   # scripts/ci-paths selftest holds to every outcome of this job: they are skipped only when it
   # succeeded and wrote code=false; they run whenever it did not succeed, since GitHub could read
   # cancelled() as true after a job's own timeout; and a run cancelled after it succeeded starts
-  # none of them. The selftest evaluates the condition in the syntax it knows, literals, contexts,
-  # the four status functions, ! < <= > >= == != && || and parentheses: a condition that needs
-  # more extends its evaluator in the same change, as scripts/ci-paths selftest, run before the
-  # push, will say.
+  # none of them. compose, the last job, has one of its own. The selftest evaluates a condition in the
+  # syntax it knows, literals, contexts, the four status functions, ! < <= > >= == != && || and
+  # parentheses: a condition that needs more extends its evaluator in the same change, as
+  # scripts/ci-paths selftest, run before the push, will say.
   paths:
     name: paths
     runs-on: ubuntu-24.04
     # A step that hangs fails at its own limit, and the job's limit, which would end it cancelled,
-    # is beyond the steps' sum; the three jobs run after either.
+    # is beyond the steps' sum; the jobs below run after either.
     timeout-minutes: 15
     outputs:
       code: ${{ steps.paths.outputs.code }}
@@ -290,6 +293,12 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
+      # Here and in compose, two checks main requires, so that a change that breaks the paths job's rules,
+      # or this file's conditions, cannot merge. Either alone could be skipped by the condition such a
+      # change breaks, and so be counted as passed.
+      - name: The paths job's rules, against their cases
+        run: scripts/ci-paths selftest
+
       # scripts/npm runs npm natively when Node at web/.node-version's major is on PATH.
       - uses: actions/setup-node@v7
         with:
@@ -322,25 +331,29 @@ jobs:
           fi
           echo "$want"
 
-  compose:
-    name: compose
+  # With no name of its own, so that GitHub names its two checks smoke (root) and smoke (others).
+  smoke:
     needs: paths
     if: ${{ !(needs.paths.result == 'success' && needs.paths.outputs.code == 'false') && (needs.paths.result != 'success' || !cancelled()) }}
     runs-on: ubuntu-24.04
-    # 28 to 57 minutes for phase 5's rows in December, most of it the browser suite, which takes 9 to 14
-    # minutes at each address here, one and a half to two and a half times a Mac's; PLAN's S36c adds the
-    # accessibility sweep and the states to the first, 8 minutes on a Mac and so 13 to 20 here. A build
-    # with no layers cached, as after a change to Package.swift, takes 13 minutes more (PLAN's S27b).
+    strategy:
+      # A failure in one part leaves the other to finish and say what it finds.
+      fail-fast: false
+      matrix:
+        # The parts scripts/compose-smoke divides its browser steps into. scripts/ci-paths selftest holds each
+        # step to exactly one of these, so that none is left out by both.
+        part: [root, others]
+    # One job took every step until 27 December 2026, in 52 to 99 minutes over 17 runs in two days, 2 to 21 of
+    # them for the two images: a build with no layers cached, as after a change to Package.swift, takes 13 more
+    # (PLAN's S27b). The rest was the smoke test, 54 to 76 minutes in the last five runs: 21 to 31 for the
+    # browser suite at the root, 30 to 42 for every other browser step and 3 for the steps without one. AFTER
+    # A row's browser steps join others, the longer part, and a slow runner takes half as long again as a fast
+    # one, so each part has the 120 minutes that the one job had.
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v5
         with:
           submodules: true
-
-      # Again here, where a check main requires fails with it, so a change that breaks the paths
-      # job's rules, or this file's conditions, cannot merge.
-      - name: The paths job's rules, against their cases
-        run: scripts/ci-paths selftest
 
       - uses: docker/setup-buildx-action@v4
 
@@ -401,9 +414,9 @@ jobs:
             vectors-source=${{ runner.temp }}/vectors
           tags: frus-light:ci
           load: true
-          # Shared with image.yml's amd64 build.
+          # Shared with image.yml's amd64 build. Both parts read it, and one writes it.
           cache-from: type=gha,scope=image-amd64
-          cache-to: type=gha,scope=image-amd64,mode=max,ignore-error=true
+          cache-to: ${{ matrix.part == 'root' && 'type=gha,scope=image-amd64,mode=max,ignore-error=true' || '' }}
 
       # frus-parity, for the smoke test's check 2 over a Standalone server's own index (PLAN's S21d): the
       # Dockerfile's parity stage, in the builder that built the image, whose cache mount then holds the
@@ -420,7 +433,7 @@ jobs:
           cache-from: |
             type=gha,scope=image-amd64
             type=gha,scope=parity-amd64
-          cache-to: type=gha,scope=parity-amd64,mode=max,ignore-error=true
+          cache-to: ${{ matrix.part == 'root' && 'type=gha,scope=parity-amd64,mode=max,ignore-error=true' || '' }}
 
       - name: Install sqlite3 for the synthetic export
         run: command -v sqlite3 || (sudo apt-get update -qq && sudo apt-get install -y -qq sqlite3)
@@ -444,16 +457,39 @@ jobs:
       - name: Pull the image check 5's search runs in
         run: docker pull swift:6.4-noble
 
-      - name: Compose smoke test and the browser suite
-        run: FRUS_IMAGE=frus-light:ci FRUS_PARITY_IMAGE=frus-light:ci-parity scripts/compose-smoke --e2e
+      - name: Compose smoke test and this part of the browser steps
+        run: FRUS_IMAGE=frus-light:ci FRUS_PARITY_IMAGE=frus-light:ci-parity scripts/compose-smoke --e2e ${{ matrix.part }}
 
       - name: Upload the browser suite's report
         if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: playwright-report
+          name: playwright-report-${{ matrix.part }}
           path: |
             web/playwright-report
             web/test-results
           retention-days: 7
           if-no-files-found: ignore
+
+  # The check main requires by this name, over the smoke test's two parts. A job that needs a failed one is
+  # skipped unless its condition says otherwise, and GitHub counts a required check that was skipped as
+  # passed, so specs that fail could merge. always() runs this one whatever became of the parts, a run
+  # cancelled under them too, and it passes only if both passed. It is skipped with them, and at no other
+  # time, when the paths job finds nothing but records.
+  compose:
+    name: compose
+    needs: [paths, smoke]
+    if: ${{ always() && !(needs.paths.result == 'success' && needs.paths.outputs.code == 'false') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Both parts of the smoke test passed
+        env:
+          SMOKE: ${{ needs.smoke.result }}
+        run: scripts/ci-paths parts "$SMOKE"
+
+      # Here as in web, which says why.
+      - name: The paths job's rules, against their cases
+        run: scripts/ci-paths selftest

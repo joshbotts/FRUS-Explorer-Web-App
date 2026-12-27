@@ -1,17 +1,21 @@
 #!/usr/bin/env bash
-# FRUS Explorer for Teams: whether a change needs CI's three jobs (PLAN's S20a). ci.yml's paths job runs
-# both commands, and its compose job runs the selftest again, so that a change that breaks the rules
-# fails a check main requires.
+# FRUS Explorer for Teams: which of CI's jobs a change needs (PLAN's S20a), and whether the smoke test
+# passed, which runs in two parts. ci.yml's paths job runs changed and the selftest, and its last job,
+# compose, runs parts and the selftest. Its web job runs the selftest too, so that a change that breaks
+# the rules fails two checks main requires.
 #   scripts/ci-paths changed     prints code=false, for $GITHUB_OUTPUT, when a pull request's merge
-#                                commit changes nothing but the records, so that swift, web and
+#                                commit changes nothing but the records, so that swift, web, smoke and
 #                                compose are skipped, and code=true for any other change and any
 #                                other event, a push to main among them. It prints nothing and fails
-#                                when it cannot tell, and ci.yml then runs the three jobs.
+#                                when it cannot tell, and ci.yml then runs those jobs.
+#   scripts/ci-paths parts <r>   passes only if <r>, the smoke job's result, is success, as it is when
+#                                both of its parts passed.
 #   scripts/ci-paths selftest    holds the rules to their cases, the verdict to merge commits made as
-#                                GitHub makes them, and ci.yml's conditions on the three jobs to every
-#                                outcome of the paths job. It needs git and python3, so it runs on
-#                                the host, never through scripts/swift --exec: swift:6.4-noble has no
-#                                python3.
+#                                GitHub makes them, ci.yml's conditions to every outcome of the paths job
+#                                and of the smoke test's parts, and each browser step of
+#                                scripts/compose-smoke to one of those parts. It needs git and python3, so
+#                                it runs on the host, never through scripts/swift --exec: swift:6.4-noble
+#                                has no python3.
 # In Actions, changed reads GITHUB_EVENT_NAME and GITHUB_SHA, which Actions sets, and PR_HEAD, the
 # pull request's head, which the paths job passes in. Works with macOS's bash 3.2.
 set -euo pipefail
@@ -83,12 +87,23 @@ cmd_changed() {
     say "$n paths changed, $outside of them outside the records, $first first: every job runs"
     echo code=true
   else
-    say "$n paths changed, all of them records: swift, web and compose are skipped"
+    say "$n paths changed, all of them records: swift, web, smoke and compose are skipped"
     if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
-      echo "This pull request changes only the records, $n paths, so swift, web and compose are skipped." >> "$GITHUB_STEP_SUMMARY"
+      echo "This pull request changes only the records, $n paths, so swift, web, smoke and compose are skipped." >> "$GITHUB_STEP_SUMMARY"
     fi
     echo code=false
   fi
+}
+
+# The verdict of ci.yml's compose job, which main requires. GitHub gives a job of several parts one result,
+# and any but success, a cancelled run's and a skipped job's among them, says that a part did not pass.
+cmd_parts() {
+  [ $# -eq 1 ] || die "parts takes the smoke job's result"
+  if [ "$1" != success ]; then
+    echo "::error::The smoke test did not pass in both its parts: the smoke job ended ${1:-with no result}. Its two checks, smoke (root) and smoke (others), say which part and why."
+    return 1
+  fi
+  say "both parts of the smoke test passed"
 }
 
 # --- selftest --------------------------------------------------------------------------------
@@ -249,13 +264,22 @@ cmd_selftest() {
     fi
   done
 
-  # ci.yml: the paths job first, and the three jobs' condition, the same in each, held to every
-  # outcome of the paths job.
+  # compose's verdict: success alone passes.
+  for p in success failure cancelled skipped "" Success "success failure"; do
+    if "$root/scripts/ci-paths" parts "$p" > /dev/null 2>&1; then found=passes; else found=fails; fi
+    if [ "$p" = success ]; then check "$found" passes "a smoke job that ended in success passes"
+    else check "$found" fails "a smoke job that ended in '$p' fails"; fi
+  done
+
+  # ci.yml: the paths job first; the condition swift, web and smoke share, held to every outcome of the
+  # paths job; compose's own, held to every outcome of that job and of the smoke test's parts; and each
+  # browser step of scripts/compose-smoke in one of the parts the smoke job runs.
   cat > "$work/conditions.py" <<'PY'
 import re
 import sys
 
 lines = open(sys.argv[1], encoding="utf-8").read().split("\n")
+smoke_test = open(sys.argv[2], encoding="utf-8").read()
 problems = []
 
 # The jobs, each id two spaces in under the top-level jobs:, with its lines.
@@ -290,6 +314,19 @@ def holds(job, text):
     return any(line.strip() == text for line in jobs.get(job, []))
 
 
+def conditional(job, text):
+    """Whether the step that holds the line has a condition of its own, which could pass it over in a job
+    that then passes without it."""
+    step = []
+    for line in jobs.get(job, []) + ["      - "]:
+        if line.startswith("      - "):
+            if any(kept.strip() == text for kept in step) and any(re.match(r"^      (- |  )if:", kept) for kept in step):
+                return True
+            step = []
+        step.append(line)
+    return False
+
+
 if not order or order[0] != "paths":
     problems.append("the paths job is not the first: %s" % order)
 for text in ["code: ${{ steps.paths.outputs.code }}", "fetch-depth: 2", "id: paths",
@@ -297,24 +334,37 @@ for text in ["code: ${{ steps.paths.outputs.code }}", "fetch-depth: 2", "id: pat
              'run: scripts/ci-paths changed >> "$GITHUB_OUTPUT"']:
     if not holds("paths", text):
         problems.append("the paths job lacks the line %s" % text)
-if not holds("compose", "run: scripts/ci-paths selftest"):
-    problems.append("the compose job does not run scripts/ci-paths selftest")
+# Two of the checks main requires run the selftest. One could be skipped by the very condition a change
+# breaks, which GitHub counts as passed.
+for job in ["web", "compose"]:
+    if not holds(job, "run: scripts/ci-paths selftest"):
+        problems.append("the %s job does not run scripts/ci-paths selftest" % job)
+    if conditional(job, "run: scripts/ci-paths selftest"):
+        problems.append("the %s job runs scripts/ci-paths selftest under a condition" % job)
+# The checks main's protection requires, each given by the one job of its name.
+for name in ["swift", "web", "compose"]:
+    named = [job for job in order if (key(job, "name") or job) == name]
+    if named != [name]:
+        problems.append("the check %s, which main's protection requires, is given by %s, not by the %s job alone" % (name, named, name))
+# What each job waits for. compose reads the smoke job's result, so it waits for that job too.
 conditions = {}
-for job in ["swift", "web", "compose"]:
+for job, needs in [("swift", "paths"), ("web", "paths"), ("smoke", "paths"), ("compose", "[paths, smoke]")]:
     if job not in jobs:
         problems.append("there is no %s job" % job)
         continue
-    if key(job, "name") != job:
-        problems.append("the %s job is named %s, where main's protection requires %s" % (job, key(job, "name"), job))
-    if key(job, "needs") != "paths":
-        problems.append("the %s job needs %s, not paths" % (job, key(job, "needs")))
+    if key(job, "needs") != needs:
+        problems.append("the %s job needs %s, not %s" % (job, key(job, "needs"), needs))
     condition = re.fullmatch(r"\$\{\{(.*)\}\}", key(job, "if") or "")
     if condition:
         conditions[job] = condition.group(1).strip()
     else:
         problems.append("the %s job's if is not one expression: %s" % (job, key(job, "if")))
-if len(set(conditions.values())) > 1:
-    problems.append("the three jobs' conditions differ: %s" % conditions)
+    # A failure that is let pass would be read as a success by whatever waits for the job.
+    if any(re.match(r"^ *(- )?continue-on-error:", line) for line in jobs[job]):
+        problems.append("the %s job lets a failure pass, by continue-on-error" % job)
+shared = {job: condition for job, condition in conditions.items() if job != "compose"}
+if len(set(shared.values())) > 1:
+    problems.append("the conditions of swift, web and smoke differ: %s" % shared)
 
 # A job's condition in GitHub's expression syntax: literals, contexts, the status functions,
 # ! < <= > >= == != && || and parentheses, in that order of precedence, as GitHub evaluates them:
@@ -458,17 +508,24 @@ def evaluate(text, context, cancelled):
     return truthy(value)
 
 
+RESULTS = ("success", "failure", "cancelled", "skipped")
+CODES = ("false", "true", "", None, "skip")
+
+
+def paths_job(result, code):
+    return {"result": result, "outputs": {} if code is None else {"code": code}}
+
+
 def outcomes(condition):
-    """Each outcome of the paths job, with what it leaves the three jobs: runs, skipped or cancelled.
+    """Each outcome of the paths job, with what it leaves swift, web and smoke: runs, skipped or cancelled.
     A job skipped by its own condition is reported as passed. A job whose run is cancelled before
     it starts is reported cancelled: so GitHub reported upstream-watch.yml's watch-report, which
     waits on two jobs under !cancelled(), in that workflow's cancelled runs of 23 October."""
     found = []
     for cancelled in (False, True):
-        for result in ("success", "failure", "cancelled", "skipped"):
-            for code in ("false", "true", "", None, "skip"):
-                context = {"needs": {"paths": {"result": result, "outputs": {} if code is None else {"code": code}}},
-                           "github": {"event_name": "pull_request"}}
+        for result in RESULTS:
+            for code in CODES:
+                context = {"needs": {"paths": paths_job(result, code)}, "github": {"event_name": "pull_request"}}
                 if evaluate(condition, context, cancelled):
                     outcome = "runs"
                 else:
@@ -478,7 +535,7 @@ def outcomes(condition):
 
 
 def wrong(condition):
-    """What the condition gets wrong: the three jobs are skipped only when the paths job succeeded
+    """What the condition gets wrong: the three are skipped only when the paths job succeeded
     and wrote code=false. They run whenever it did not succeed, whatever cancelled() reads, since
     GitHub could read it as true after the job's own timeout, which leaves the job cancelled as a
     cancelled run does; and a run cancelled after it succeeded starts none of them."""
@@ -506,21 +563,156 @@ for unsafe in ["needs.paths.outputs.code == 'true'",
     if not wrong(unsafe):
         problems.append("the selftest finds nothing wrong with %r" % unsafe)
 
+
+def last_outcomes(condition):
+    """Whether compose, the last job, runs after each outcome of the paths job and of the smoke job."""
+    found = []
+    for cancelled in (False, True):
+        for result in RESULTS:
+            for code in CODES:
+                for smoke in RESULTS:
+                    context = {"needs": {"paths": paths_job(result, code), "smoke": {"result": smoke, "outputs": {}}},
+                               "github": {"event_name": "pull_request"}}
+                    found.append((cancelled, result, code, smoke, evaluate(condition, context, cancelled)))
+    return found
+
+
+def wrong_last(condition):
+    """What compose's condition gets wrong: it is skipped when the paths job succeeded and wrote code=false,
+    as the parts are, and runs after every other outcome, to fail unless both parts passed. A cancelled run is
+    no exception, nor is a part that failed, timed out or never began: a skip would be counted as passed."""
+    found = []
+    for cancelled, result, code, smoke, runs in last_outcomes(condition):
+        due = not (result == "success" and code == "false")
+        if runs != due:
+            found.append("%s with the paths job %s, code %r and the smoke job %s: %s, where it %s" % (
+                "a cancelled run" if cancelled else "a run", result, code, smoke,
+                "runs" if runs else "skipped", "runs" if due else "is skipped"))
+    return found
+
+
+# The evaluator sees what is wrong with a last job that is skipped when a part fails, as GitHub does by
+# default; with one skipped by cancelled(), as swift, web and smoke are; and with one that runs, and so
+# fails, where nothing but the records changed.
+for unsafe in ["!(needs.paths.result == 'success' && needs.paths.outputs.code == 'false')",
+               "!cancelled() && !(needs.paths.result == 'success' && needs.paths.outputs.code == 'false')",
+               "!(needs.paths.result == 'success' && needs.paths.outputs.code == 'false') && (needs.paths.result != 'success' || !cancelled())",
+               "always()"]:
+    if not wrong_last(unsafe):
+        problems.append("the selftest finds nothing wrong with %r for compose" % unsafe)
+
 for job, condition in sorted(conditions.items()):
     try:
-        problems.extend("the %s job: %s" % (job, line) for line in wrong(condition))
+        problems.extend("the %s job: %s" % (job, line) for line in (wrong_last if job == "compose" else wrong)(condition))
     except ValueError as error:
         problems.append("the %s job's condition: %s" % (job, error))
 
+# The smoke job runs the smoke test once a part, neither part's failure stops the other, and compose fails
+# unless both passed. The parts are its matrix's.
+for job, text in [("smoke", "fail-fast: false"),
+                  ("smoke", "run: FRUS_IMAGE=frus-light:ci FRUS_PARITY_IMAGE=frus-light:ci-parity scripts/compose-smoke --e2e ${{ matrix.part }}"),
+                  ("smoke", "name: playwright-report-${{ matrix.part }}"),
+                  ("compose", "SMOKE: ${{ needs.smoke.result }}"), ("compose", 'run: scripts/ci-paths parts "$SMOKE"')]:
+    if not holds(job, text):
+        problems.append("the %s job lacks the line %s" % (job, text))
+    if text.startswith("run: ") and conditional(job, text):
+        problems.append("the %s job has a condition on the step with the line %s" % (job, text))
+matrix = re.search(r"\n      matrix:\n(?: *#.*\n)*        part: \[(.*)\]\n(?!        )", "\n".join(jobs.get("smoke", [])))
+parts = [part.strip() for part in matrix.group(1).split(",")] if matrix else []
+if not parts:
+    problems.append("the smoke job's matrix is not one list of parts")
+
+
+def runs_of(text):
+    """The variables each run of the smoke test sets, by its arguments: --e2e, and --e2e with each part."""
+    return {arguments.strip('"'): set(re.findall(r"\b(e2e_\w+)=1\b", sets))
+            for arguments, sets in re.findall(r'^  ("?--e2e[^)]*)\) (.*) ;;$', text, re.M)}
+
+
+def browser_steps(text):
+    """Each run of Playwright in the smoke test: its line, and the variable that the if it stands in asks for."""
+    found, asked = [], None
+    for number, line in enumerate(text.split("\n"), start=1):
+        opened = re.fullmatch(r'if \[ -n "\$(\w+)" \]; then', line)
+        if opened:
+            asked = opened.group(1)
+        elif re.match(r"(if|elif|else|fi)\b", line):
+            asked = None
+        elif not line.lstrip().startswith("#") and re.search(r"--playwright(?!-image)|playwright test", line):
+            found.append((number, asked))
+    return found
+
+
+def wrong_steps(text, parts):
+    """What is wrong with the parts: each run of Playwright is in one part, the smoke job runs every part the
+    smoke test has, and a run of the whole takes them all."""
+    found, runs, steps = [], runs_of(text), browser_steps(text)
+    if sorted(runs) != sorted(["--e2e"] + ["--e2e " + part for part in parts]):
+        found.append("it takes %s, where the smoke job's parts are %s" % (sorted(runs), parts))
+    for number, asked in steps:
+        within = [part for part in parts if asked in runs.get("--e2e " + part, ())]
+        if not within:
+            found.append("line %d runs Playwright %s: a browser step stands in the if of its part, "
+                         "if [ -n \"$e2e_others\" ] for a row's" % (
+                             number, "where $%s is set, and no part sets it" % asked if asked else "in no part"))
+        elif len(within) > 1:
+            found.append("line %d runs Playwright in %s, where it belongs in one" % (number, " and ".join(within)))
+        elif asked not in runs.get("--e2e", ()):
+            found.append("line %d runs Playwright in %s, which --e2e leaves out" % (number, within[0]))
+    for part in parts:
+        if not any(asked in runs.get("--e2e " + part, ()) for _, asked in steps):
+            found.append("no step runs Playwright in %s" % part)
+    return found
+
+
+# The check finds nothing wrong with a small smoke test of two parts, and something with each way to leave a
+# step out of both or put it in both: outside the ifs, as a step in a function is, in an else, or asking for a
+# variable of neither; a part that sets the other's; a run of the whole that leaves one out; and a part that
+# has no step, no run or no runner.
+model = """case "$*" in
+  "") ;;
+  --e2e) e2e_root=1 e2e_others=1 ;;
+  "--e2e root") e2e_root=1 ;;
+  "--e2e others") e2e_others=1 ;;
+esac
+if [ -n "$e2e_root" ]; then
+  scripts/npm --playwright || fail "the browser suite failed"
+fi
+if [ -n "$e2e_others" ]; then
+  FRUS_E2E_GRAPH=1 scripts/npm --playwright || fail "the graph spec failed"
+fi
+"""
+if wrong_steps(model, ["root", "others"]):
+    problems.append("the selftest finds fault with a smoke test whose parts are right: %s" % wrong_steps(model, ["root", "others"]))
+for old, new, taken in [("esac\n", "esac\nscripts/npm --playwright\n", ["root", "others"]),
+                        ("  FRUS_E2E_GRAPH=1", "  :\nelse\n  FRUS_E2E_GRAPH=1", ["root", "others"]),
+                        ('"$e2e_others"', '"$e2e"', ["root", "others"]),
+                        ('"$e2e_root"', '"$e2e_others"', ["root", "others"]),
+                        ('root") e2e_root=1', 'root") e2e_root=1 e2e_others=1', ["root", "others"]),
+                        ("--e2e) e2e_root=1 e2e_others=1", "--e2e) e2e_root=1", ["root", "others"]),
+                        ('  "--e2e others") e2e_others=1 ;;\n', "", ["root", "others"]),
+                        ("", "", ["root"]), ("", "", ["root", "others", "third"])]:
+    if old not in model or not wrong_steps(model.replace(old, new) if old else model, taken):
+        problems.append("the selftest finds nothing wrong with a smoke test where %r is %r and the parts are %s" % (old, new, taken))
+smoke_problems = wrong_steps(smoke_test, parts)
+
 for problem in problems:
     print("FAIL  ci.yml: " + problem)
+for problem in smoke_problems:
+    print("FAIL  scripts/compose-smoke: " + problem)
 if not problems:
-    print("ok    ci.yml: the paths job first, and swift, web and compose skipped only when it succeeded and "
+    print("ok    ci.yml: the paths job first, and swift, web and smoke skipped only when it succeeded and "
           "wrote code=false, in %d outcomes; run whenever it did not, whatever cancelled() reads; and started by "
-          "no run cancelled after it succeeded" % len(outcomes(next(iter(conditions.values())))))
-sys.exit(1 if problems else 0)
+          "no run cancelled after it succeeded" % len(outcomes(conditions["swift"])))
+    print("ok    ci.yml: compose skipped with them and at no other time, in %d outcomes of the paths job and the "
+          "smoke test's parts, a cancelled run's among them" % len(last_outcomes(conditions["compose"])))
+if not smoke_problems:
+    steps, runs = browser_steps(smoke_test), runs_of(smoke_test)
+    print("ok    scripts/compose-smoke: each of its %d runs of Playwright is in one part, %s" % (len(steps), ", ".join(
+        "%d in %s" % (sum(asked in runs["--e2e " + part] for _, asked in steps), part) for part in parts)))
+sys.exit(1 if problems or smoke_problems else 0)
 PY
-  if python3 -I "$work/conditions.py" "$root/.github/workflows/ci.yml" > "$work/conditions.out" 2>&1; then
+  if python3 -I "$work/conditions.py" "$root/.github/workflows/ci.yml" "$root/scripts/compose-smoke" > "$work/conditions.out" 2>&1; then
     cat "$work/conditions.out"
   else
     cat "$work/conditions.out" >&2
@@ -533,6 +725,7 @@ PY
 
 case "${1:-}" in
   changed) shift; cmd_changed "$@" ;;
+  parts) shift; cmd_parts "$@" ;;
   selftest) shift; cmd_selftest "$@" ;;
-  *) sed -n '2,16p' "$0" | sed -e 's/^# \{0,1\}//' >&2; exit 2 ;;
+  *) sed -n '2,20p' "$0" | sed -e 's/^# \{0,1\}//' >&2; exit 2 ;;
 esac
