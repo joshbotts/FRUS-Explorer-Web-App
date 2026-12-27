@@ -29,10 +29,12 @@ import { HeldButton } from '../shell/HeldButton';
 import { Modal } from '../shell/Modal';
 import { useNotePage } from '../shell/notePage';
 import { NotSaved } from '../shell/NotSaved';
+import { useReadAgain } from '../shell/readAgain';
 import { changedRecordOf } from '../shell/recordChanged';
 import { useEditorClient } from '../shell/role';
 import { useSpace, whose } from '../shell/space';
 import { useDocumentTitle } from '../shell/useDocumentTitle';
+import { fieldKey } from '../shell/unsaved';
 import { useSavedText } from '../shell/useSaver';
 import { FocusSubjects } from './FocusSubjects';
 import { ProjectReach } from './ProjectReach';
@@ -54,6 +56,7 @@ export function ProjectHomeScreen() {
     enabled: keepsUserData,
     refetchInterval: (query) => (findingLeads(query.state.data) ? 2000 : false),
   });
+  useReadAgain(home);
   const project = home.data?.project;
   useDocumentTitle(project?.name ?? copy.projectHome.title);
   useHeadingReady(!home.isPending || me.data?.userData === false);
@@ -105,7 +108,7 @@ function Workspace({ home, onFailure }: { home: ProjectHome; onFailure: () => vo
   return (
     <>
       {editor ? (
-        <Question editor={editor} projectId={project.id} question={project.researchQuestion ?? ''} version={project.version?.number} />
+        <Question editor={editor} project={project} />
       ) : (
         project.researchQuestion && (
           <p className="research-question-text">
@@ -215,12 +218,17 @@ const sameQuestion = (one: string, other: string) => trimmedQuestion(one) === tr
  * The research question, saved as it is typed, as the app saves each edit, trimmed, and none when empty. The project's as it is
  * read again, once someone else in the team has changed it, unless words typed over it are still to be saved.
  */
-function Question({ editor, projectId, question, version }: { editor: EditorClient; projectId: string; question: string; version?: number }) {
+function Question({ editor, project }: { editor: EditorClient; project: ProjectHome['project'] }) {
   const nowReadsId = useId();
   const field = useSavedText({
-    held: question,
-    version,
-    save: (text, read) => updateProject(editor, projectId, { researchQuestion: trimmedQuestion(text) }, read),
+    called: {
+      key: fieldKey('project', project.id, 'researchQuestion'),
+      label: copy.projects.questionField,
+      of: project.name || copy.collections.untitledProject,
+    },
+    held: project.researchQuestion ?? '',
+    version: project.version?.number,
+    save: (text, read) => updateProject(editor, project.id, { researchQuestion: trimmedQuestion(text) }, read),
     same: sameQuestion,
     pause: questionPause,
   });

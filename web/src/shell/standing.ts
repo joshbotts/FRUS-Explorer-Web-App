@@ -10,7 +10,6 @@ import { hasAccounts, someoneElseReads } from '../api/reader';
 import { isTeamGone, spacesQuery, type TeamSpace } from '../api/spaces';
 import { meQuery } from '../api/userData';
 import { stillTheReader } from './leaving';
-import { forgetWords } from './unsaved';
 
 export type Standing =
   /** In one's own space. */
@@ -105,11 +104,6 @@ export function useStanding(entered: boolean): { standing: Standing; teams: Team
   else if (teams || (me.data && !hasTeams)) standing = { kind: 'absent' };
   else if (me.isError || list.isError) standing = { kind: 'unread', error: me.error ?? list.error };
   else standing = { kind: 'waiting' };
-
-  // What was typed here and is still to be saved is its writer's alone to be shown.
-  useEffect(() => {
-    if (!entered) forgetWords();
-  }, [entered]);
 
   // Any request the server refuses because the team is gone, or because the person's role there has changed, a read or a change,
   // has the list read again, which says so.

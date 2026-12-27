@@ -41,6 +41,7 @@ import { handBack, noteFocus, restoreFocus } from '../shell/focus';
 import { useHeadingReady } from '../shell/headingFocus';
 import { closeAtOnce, Modal } from '../shell/Modal';
 import { MenuButton } from '../shell/MenuButton';
+import { useReadAgain } from '../shell/readAgain';
 import { changedRecordOf } from '../shell/recordChanged';
 import { useEditorClient } from '../shell/role';
 import { whose } from '../shell/space';
@@ -69,6 +70,7 @@ import {
 } from './collectionRules';
 import { EntryInspector } from './EntryInspector';
 import { SameSettingsSheet } from './SameSettingsSheet';
+import { forgetEntries } from './savedFields';
 import { SettingsReading } from './SettingsReading';
 import {
   DocumentRow,
@@ -96,6 +98,7 @@ function subscribeToWidth(onChange: () => void): () => void {
 export function CollectionEditorScreen() {
   const { collectionId } = route.useParams();
   const query = useQuery(collectionQuery(collectionId));
+  useReadAgain(query);
   // Asked as the editor opens, so that its export sheet knows at once whether to offer PDF (S25a).
   useQuery(pdfServiceQuery);
   const gone = collectionGone(query.error);
@@ -295,6 +298,7 @@ function Editor({ detail }: { detail: CollectionDetail }) {
     const entry = entries.find((each) => each.id === entryId);
     const answer = await run(() => deleteEntry(editor, detail.id, entryId));
     if (answer) {
+      forgetEntries(detail, [entryId]);
       focusAfter([entryId], pos);
       if (entry) say(copy.said.removed(rowName(entry)));
     } else restoreFocus(() => rowMenu(entryId));
@@ -512,7 +516,7 @@ function Editor({ detail }: { detail: CollectionDetail }) {
                           />
                         ) : entry.kind === 'prose' ? (
                           editor ? (
-                            <ProseRow entry={entry} actions={actions(editor, row, pos)} autoFocus={focusEntry === entry.id} />
+                            <ProseRow entry={entry} collection={detail} actions={actions(editor, row, pos)} autoFocus={focusEntry === entry.id} />
                           ) : (
                             <ProseReading entry={entry} />
                           )
@@ -619,11 +623,13 @@ function Editor({ detail }: { detail: CollectionDetail }) {
               handBack(() => removeEarlier.current);
               return;
             }
-            const earlier = entriesFromBeforeLink(detail).length;
+            const earlier = entriesFromBeforeLink(detail).map((entry) => entry.id);
             const answer = await run(() => removeEntriesFromBeforeLink(editor, detail.id));
             // The group goes with them, and focus to Contents; refused, it stays, with its button.
             restoreFocus(() => (answer ? contentsHeading : removeEarlier).current);
-            if (answer) say(copy.said.entriesRemoved(earlier));
+            if (!answer) return;
+            forgetEntries(detail, earlier);
+            say(copy.said.entriesRemoved(earlier.length));
           }}
         />
       )}
@@ -643,6 +649,7 @@ function Editor({ detail }: { detail: CollectionDetail }) {
             const answer = await run(() => deleteSection(editor, detail.id, heading.id));
             // Refused, the heading stays, and its menu takes focus back.
             if (answer) {
+              forgetEntries(detail, removed);
               focusAfter(removed, at);
               say(copy.said.entriesRemoved(removed.length));
             } else restoreFocus(() => rowMenu(heading.id));

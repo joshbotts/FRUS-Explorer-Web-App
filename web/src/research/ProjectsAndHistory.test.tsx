@@ -17,6 +17,7 @@ import { gate } from '../test/held';
 import { me, sent } from '../test/notes';
 import { preferences } from '../test/research';
 import { coverage, ProblemAnswer, ready, renderAt, sortChoices, stubServer } from '../test/renderRoute';
+import { hasTimeToRead } from '../test/saving';
 
 afterEach(() => {
   cleanup();
@@ -289,6 +290,7 @@ describe('Project Home', () => {
     await user.tab();
     expect(sends).toEqual([['4', 'Why grain?']]);
     // Typed again, it is saved from the project it has now been shown.
+    hasTimeToRead();
     await user.type(question, '!');
     await waitFor(() => expect(sends).toEqual([['4', 'Why grain?'], ['5', 'Why grain?!']]));
     await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());

@@ -24,6 +24,7 @@ import { preferences } from '../test/research';
 import { coverage, ready, renderAt, sortChoices } from '../test/renderRoute';
 import { countedElsewhere, pageGone, readerNamed } from '../test/sharedBrowser';
 import { browser, unfinishedHere } from './leaving';
+import { forgetWords } from './unsaved';
 
 const sequences = 150;
 const steps = 30;
@@ -529,6 +530,7 @@ async function play(seed: number, { auth, unheard = false }: How, came: typeof n
   }
   forgetTheReader();
   resetSearchHistory();
+  forgetWords();
   window.sessionStorage.clear();
   return wrong;
 }

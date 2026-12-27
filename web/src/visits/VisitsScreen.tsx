@@ -22,6 +22,7 @@ import { useNotePage } from '../shell/notePage';
 import { useVersionRead } from '../shell/recordChanged';
 import { useEditorClient } from '../shell/role';
 import { whose } from '../shell/space';
+import { fieldKey, forgetFields, insteadOf } from '../shell/unsaved';
 import { useDocumentTitle } from '../shell/useDocumentTitle';
 
 /** A row's line (`summaryLine`): the kit's count once derived, its documents' until then, and the day it changed. */
@@ -188,7 +189,8 @@ function RenameVisitDialog({ editor, plan, onClose }: { editor: EditorClient; pl
   }
   async function save() {
     try {
-      await editVisit(editor, plan.id, { name: draft }, version);
+      const itsName = draft.trim() === '' ? null : fieldKey('visitPlan', plan.id, 'name');
+      await insteadOf(itsName, () => editVisit(editor, plan.id, { name: draft }, version));
       closeAtOnce(close);
     } catch (error) {
       refused(error);
@@ -248,6 +250,7 @@ export function DeleteVisitDialog({
   async function remove() {
     try {
       await deleteVisit(editor, plan.id, version);
+      forgetFields(fieldKey('visitPlan', plan.id));
       deleted.current = true;
       closeAtOnce(close);
     } catch (error) {

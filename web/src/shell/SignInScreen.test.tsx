@@ -785,7 +785,8 @@ describe('what a page holds of its reader', () => {
       const before = fetch.mock.calls.length;
       await signIn(name);
       if (name === 'eli') {
-        expect(await screen.findByRole('textbox', { name: 'Research question' })).toBeTruthy();
+        // What he had typed in it went as he signed out, and it isn't said to be unsaved.
+        expect(await screen.findByRole('textbox', { name: 'Research question' })).toMatchObject({ value: 'Who proposed it?', dataset: { unsaved: 'false' } });
         // It is hers again, for the tab's next page too.
         expect(window.sessionStorage.getItem('frus.reader')).toBe('eli');
         expect(browser.reload).not.toHaveBeenCalled();

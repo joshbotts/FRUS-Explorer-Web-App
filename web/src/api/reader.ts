@@ -219,11 +219,30 @@ export function noOneReads(): boolean {
   return page.reader !== null && page.there === null;
 }
 
+/** What is told of each time its reader has gone or come back, or may have, once what says so is done. */
+const toldOfTurns = new Set<() => void>();
+
+function noteTurn(): void {
+  page.turns += 1;
+  queueMicrotask(() => {
+    for (const tell of [...toldOfTurns]) tell();
+  });
+}
+
+/** Calls `told` each time `readersTurns` counts another, until what this gives is called. */
+export function onReadersTurn(told: () => void): () => void {
+  toldOfTurns.add(told);
+  return () => void toldOfTurns.delete(told);
+}
+
 function noteThere(there: Known['there']): void {
   lookAtTheCount();
   page.sure = true;
   const before = someoneElseReads();
-  if (page.there !== there) Object.assign(page, { there, turns: page.turns + 1 });
+  if (page.there !== there) {
+    page.there = there;
+    noteTurn();
+  }
   const now = someoneElseReads();
   if (there !== null && there === page.reader) noteReaderIsThere();
   else noteReaderIsAway();
@@ -293,7 +312,7 @@ export function isSureWhoIsThere(): boolean {
  */
 export function noteOthersMayHaveBeen(): void {
   if (page.reader === null) return;
-  page.turns += 1;
+  noteTurn();
   disownTheLast();
 }
 

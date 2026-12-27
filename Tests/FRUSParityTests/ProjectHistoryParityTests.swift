@@ -422,7 +422,7 @@ import Testing
         ], file: "projectRules.ts")
         NoteViewParityTests.expect(try Self.web("research/ProjectHomeScreen.tsx"), holds: [
             "const sameQuestion = (one: string, other: string) => trimmedQuestion(one) === trimmedQuestion(other);",
-            "save: (text, read) => updateProject(editor, projectId, { researchQuestion: trimmedQuestion(text) }, read), same: sameQuestion,",
+            "save: (text, read) => updateProject(editor, project.id, { researchQuestion: trimmedQuestion(text) }, read), same: sameQuestion,",
         ], file: "ProjectHomeScreen.tsx")
         NoteViewParityTests.expect(try Self.app("Search/SearchModels.swift"), holds: [
             "guard checklistMode, !loggingEnabled else { return nil }",

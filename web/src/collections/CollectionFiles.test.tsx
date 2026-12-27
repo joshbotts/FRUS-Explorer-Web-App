@@ -12,6 +12,8 @@ import { said } from '../test/access';
 import { framesPass, gate } from '../test/held';
 import { sent } from '../test/notes';
 import { ProblemAnswer, ready, renderAt, stubServer } from '../test/renderRoute';
+import { typedIn } from '../test/saving';
+import { fieldKey } from '../shell/unsaved';
 
 const me = { userId: 'owner', displayName: 'Owner', auth: 'none', roles: ['reader', 'curator', 'admin'], userData: true, csrfToken: 't' };
 const berlinId = 'C0110000-0000-4000-8000-000000000001';
@@ -299,6 +301,8 @@ describe('a smart collection’s entries from before its link', () => {
         entries: [chronology],
       }),
     });
+    const fields = ['entry/E1/titleOverride', 'entry/E2/text', 'entry/E4/text', 'note'].map((field) => fieldKey('collection', berlinId, field));
+    const unsaved = typedIn(...fields);
     renderAt(`/collections/${berlinId}`);
     const group = await screen.findByRole('region', { name: 'Not part of the smart collection: added before it was linked to its saved search.' });
     const rows = within(within(group).getByRole('list', { name: 'Entries added before the link' })).getAllByRole('listitem');
@@ -314,6 +318,8 @@ describe('a smart collection’s entries from before its link', () => {
     await waitFor(() => expect(screen.queryByRole('region', { name: /Not part of the smart collection/ })).toBeNull());
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Contents' })));
     expect(fetch.mock.calls.filter(([url]) => String(url).endsWith('/entries-from-before-link/remove'))).toHaveLength(1);
+    // What was typed in them, and wasn't saved, goes with them.
+    expect(unsaved()).toEqual(fields.slice(2));
   });
 });
 

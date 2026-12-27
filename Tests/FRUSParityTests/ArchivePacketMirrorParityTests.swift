@@ -91,7 +91,7 @@ import Testing
              Self.packetSheet, #"{showsSeededCaption(topic.text, data.researchQuestion) ? whose(words.packetTopicSeeded, copy.spaces.teams.packetTopicSeeded) : words.packetTopicUnseeded}"#),
             (Self.sheet, #"prompt: Text(TripPacketTopicSentence.placeholder),"#, Self.packet, #"topicPlaceholder: TripPacketTopicSentence.placeholder,"#),
             (Self.sheet, #"let opened = planModel.topicSentence.openPlanDraft(draft: topicDraft, stored: plan.inquiryText)"#,
-             Self.packetSheet, #"const topic = useSavedText({ held: plan.inquiryText ?? '',"#),
+             Self.packetSheet, #"held: plan.inquiryText ?? '', version: plan.version?.number,"#),
             // The kit's topic rules the field reads, mirrored.
             (Self.topic, #"guard let text, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil } return text"#,
              Self.rules, #"return text != null && text.trim() !== '' ? text : null;"#),

@@ -51,10 +51,12 @@ import { NotSaved } from '../shell/NotSaved';
 import { useActiveProjectId } from '../shell/ProjectPicker';
 import { focusIsAt, handBack, noteFocus, restoreFocus, useKeptFocus } from '../shell/focus';
 import { whose } from '../shell/space';
-import { sameTrimmed, useSavedText, useSaver } from '../shell/useSaver';
+import type { FieldName } from '../shell/unsaved';
+import { keptIn, sameTrimmed, useSavedText, useSaver } from '../shell/useSaver';
 import { doneWith } from '../shell/whoseWords';
 import { ChosenCheckbox, ChosenSelect } from './chosen';
 import { bodyDepthChoices, printsASummary } from './collectionRules';
+import { collectionField } from './savedFields';
 
 const RichTextEditor = lazy(() => import('../editor/RichTextEditor'));
 
@@ -76,6 +78,7 @@ class EditorBoundary extends Component<{ children: ReactNode }, { failed: boolea
  * read from (S38d).
  */
 export function SavedText({
+  called,
   label,
   value,
   version,
@@ -87,6 +90,7 @@ export function SavedText({
   onType,
   onSave,
 }: {
+  called: FieldName;
   label: string;
   value: string;
   /** The version of the record `value` is, as the page holds it. */
@@ -109,7 +113,7 @@ export function SavedText({
     if (focusOnShow) field.current?.focus();
   }, [focusOnShow]);
   const [focused, setFocused] = useState(false);
-  const saved = useSavedText({ held: value, version, save: onSave, same, focused });
+  const saved = useSavedText({ called, held: value, version, save: onSave, same, focused });
   const type = (words: string) => {
     onType?.(words);
     saved.type(words);
@@ -193,25 +197,37 @@ export function CollectionSettings({ editor: client, detail, onClose }: { editor
   const projects = useQuery(projectsQuery);
   const active = useActiveProjectId(projects.data);
   const project = projects.data?.items.find((item) => item.id === active);
-  // The note's field, once shown, stays while the sheet is open, though its text is cleared.
-  const [noteShown, setNoteShown] = useState<'held' | 'added' | null>((detail.note ?? '') !== '' ? 'held' : null);
+  const words = copy.collectionSettings;
+  // The note's field, once shown, stays while the sheet is open, though its text is cleared; and what was typed in it before the
+  // sheet last closed, if the collection hasn't it yet, shows it.
+  const noteField = collectionField(detail, 'note', words.noteLabel);
+  const [noteShown, setNoteShown] = useState<'held' | 'added' | null>(() =>
+    (detail.note ?? '') !== '' || keptIn(noteField) !== undefined ? 'held' : null,
+  );
   // An introduction the formatting editor cannot show as its text reads is edited plain.
   const [plainIntroduction, setPlainIntroduction] = useState<string | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   // What the introduction's editor shows, which takes the text once, as the sheet opens: what it opened with, or what has
-  // been typed in it since; its saves name the version of the collection it was read from (S38d).
+  // been typed in it since, or was before the sheet last closed, if the collection hasn't that yet; its saves name the version
+  // of the collection it was read from (S38d).
+  const introductionField = collectionField(detail, 'introduction', words.introduction);
   const introductionHeld = { text: detail.introductionText ?? '', runs: detail.introductionRuns ?? null };
   const [introductionOpened] = useState({ ...introductionHeld, formattingKept: detail.introductionFormattingKept });
-  const [introductionTyped, setIntroductionTyped] = useState<typeof introductionHeld | null>(null);
+  const [introductionTyped, setIntroductionTyped] = useState<typeof introductionHeld | null>(
+    () => keptIn<typeof introductionHeld>(introductionField) ?? null,
+  );
+  const introductionShown = introductionTyped ?? introductionHeld;
   const typeIntroduction = (body: typeof introductionHeld) => {
     setIntroductionTyped(body);
     introduction.change(body);
   };
   const introduction = useSaver(
+    introductionField,
     (body: { text: string; runs: NoteRun[] | null }, version: number | undefined) =>
       updateCollection(client, detail.id, { introductionText: body.text, introductionRuns: body.runs }, version),
     {
       version: detail.version?.number,
+      held: introductionHeld,
       same: readsAs,
       // Not once it has formatting that its editor can't show, and which came after what the editor shows.
       shown:
@@ -232,7 +248,6 @@ export function CollectionSettings({ editor: client, detail, onClose }: { editor
   // Whether the row has the keyboard because the tap went by itself from under it, a press of it unanswered perhaps, not
   // because the reader went to the row.
   const rowStandsIn = useRef(false);
-  const words = copy.collectionSettings;
 
   useEffect(() => {
     const pending = focusAfterOffer.current;
@@ -312,6 +327,7 @@ export function CollectionSettings({ editor: client, detail, onClose }: { editor
       <section aria-labelledby={`${headingId}-name`}>
         <h3 id={`${headingId}-name`}>{words.nameHeader}</h3>
         <SavedText
+          called={collectionField(detail, 'name', words.nameLabel)}
           label={words.nameLabel}
           hideLabel
           value={detail.name}
@@ -398,6 +414,7 @@ export function CollectionSettings({ editor: client, detail, onClose }: { editor
         <h3 id={`${headingId}-note`}>{words.noteHeader}</h3>
         {noteShown || (detail.note ?? '') !== '' ? (
           <SavedText
+            called={noteField}
             label={words.noteLabel}
             hideLabel
             multiline
@@ -418,6 +435,7 @@ export function CollectionSettings({ editor: client, detail, onClose }: { editor
       <section aria-labelledby={`${headingId}-front`}>
         <h3 id={`${headingId}-front`}>{words.frontMatterHeader}</h3>
         <SavedText
+          called={collectionField(detail, 'subtitle', words.subtitleLabel)}
           label={words.subtitleLabel}
           hideLabel
           value={detail.subtitle ?? ''}
@@ -428,6 +446,7 @@ export function CollectionSettings({ editor: client, detail, onClose }: { editor
         />
         {/* The project's name as a suggestion only, never saved unless typed. */}
         <SavedText
+          called={collectionField(detail, 'authorLine', words.authorLabel)}
           label={words.authorLabel}
           hideLabel
           value={detail.authorLine ?? ''}
@@ -466,13 +485,13 @@ export function CollectionSettings({ editor: client, detail, onClose }: { editor
                   <RichTextEditor
                     id={`${introductionId}-text`}
                     label={words.introduction}
-                    runs={detail.introductionRuns ?? null}
-                    text={detail.introductionText ?? ''}
+                    runs={introductionShown.runs}
+                    text={introductionShown.text}
                     unsaved={introduction.pending}
                     autoFocus={false}
                     onChange={(runs) => typeIntroduction({ text: runsText(runs), runs })}
                     onDiscard={close}
-                    onUnreadable={() => setPlainIntroduction(detail.introductionText ?? '')}
+                    onUnreadable={() => setPlainIntroduction(introductionShown.text)}
                   />
                 </Suspense>
               </EditorBoundary>
@@ -1472,7 +1491,7 @@ function CitationsRows({ editor: client, detail }: { editor: EditorClient; detai
       {wordingOpen && (
         <div className="wording-fields">
           {detail.wording.map((label) => (
-            <WordingField key={label.label} editor={client} collectionId={detail.id} version={detail.version?.number} label={label} />
+            <WordingField key={label.label} editor={client} detail={detail} label={label} />
           ))}
         </div>
       )}
@@ -1545,24 +1564,23 @@ function PageRows({ editor: client, detail }: { editor: EditorClient; detail: Co
  */
 function WordingField({
   editor: client,
-  collectionId,
-  version,
+  detail,
   label,
 }: {
   editor: EditorClient;
-  collectionId: string;
-  version: number | undefined;
+  detail: CollectionDetail;
   label: CollectionDetail['wording'][number];
 }) {
   const id = useId();
   const [focused, setFocused] = useState(false);
+  const words = copy.collectionSettings;
   const saved = useSavedText({
+    called: collectionField(detail, `wording/${label.label}`, copy.wordsLeft.wording(label.appWord)),
     held: label.ownWord ?? '',
-    version,
-    save: (value, read) => updateCollection(client, collectionId, { wording: { [label.label]: value } }, read),
+    version: detail.version?.number,
+    save: (value, read) => updateCollection(client, detail.id, { wording: { [label.label]: value } }, read),
     focused,
   });
-  const words = copy.collectionSettings;
   return (
     <div className="wording-field">
       <span aria-hidden="true">{label.appWord}</span>

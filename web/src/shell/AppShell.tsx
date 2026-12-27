@@ -40,7 +40,7 @@ import { SignInScreen } from './SignInScreen';
 import { SpaceSwitcher } from './SpaceSwitcher';
 import { useStanding } from './standing';
 import { StandingScreen } from './TeamPages';
-import { watchTyping } from './unsaved';
+import { forgetWords, watchTyping } from './unsaved';
 
 /** How long Sign Out waits for what is under way before the header says that it does, in milliseconds, as a switch of spaces does. */
 const slow = 500;
@@ -201,6 +201,8 @@ export function AppShell() {
     }
     done('no');
     forgetTheTab();
+    // What they typed goes with them, as it does where the page is loaded anew; a session that ends by itself keeps it (unsaved.ts).
+    forgetWords();
     noteSignedOut(queryClient);
   }
 

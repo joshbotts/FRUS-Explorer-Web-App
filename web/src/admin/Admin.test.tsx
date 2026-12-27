@@ -1,12 +1,14 @@
-import { cleanup, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AdminJob, AdminStatus, AdminUser, ResearchHoldings } from '../api/admin';
 import type { Me } from '../api/types';
+import { copy } from '../copy';
 import { hearing, said } from '../test/access';
 import { framesPass, gate } from '../test/held';
 import { me } from '../test/notes';
 import { ProblemAnswer, ready, renderAt, stubServer } from '../test/renderRoute';
+import { saving } from '../test/saving';
 
 afterEach(() => {
   cleanup();
@@ -250,6 +252,31 @@ describe('Administration', () => {
     const bodies = sent(fetch, 'POST', '/api/v1/admin/users/bob/research/erase').map(([, init]) => JSON.parse(String(init?.body)) as unknown);
     expect(bodies).toEqual([3, 4, 5].map((notes) => ({ expected: { notes, tags: 2, secrets: 1 } })));
     expect(screen.getByRole('button', { name: 'Erase Research of bob' })).toBe(document.activeElement);
+  });
+
+  it('lets go of what an admin typed that wasn’t saved with their own research, and with no one else’s', async () => {
+    const holds = (userId: string): ResearchHoldings => ({ userId, holdings: [{ type: 'ArchiveVisitPlan', table: 'visit_plans', count: 1 }], total: 1 });
+    stubServer({
+      '/readyz': ready,
+      '/api/v1/me': alice,
+      '/api/v1/admin/users': { auth: 'local', users: [user({ id: 'alice', role: 'admin' }), user({ id: 'bob' })] },
+      ...Object.fromEntries(
+        ['alice', 'bob'].flatMap((id) => [
+          [`/api/v1/admin/users/${id}/research`, holds(id)],
+          [`POST /api/v1/admin/users/${id}/research/erase`, holds(id)],
+        ]),
+      ),
+    });
+    renderAt('/admin/users');
+    await screen.findByRole('button', { name: 'Erase Research of bob' });
+    act(() => void saving('Name', 'College Park', { why: 'You changed this visit in another window.' }));
+    for (const [id, stays] of [['bob', true], ['alice', false]] as const) {
+      await userEvent.click(screen.getByRole('button', { name: `Erase Research of ${id}` }));
+      const dialog = within(await screen.findByRole('alertdialog', { name: `Erase the research of ${id}?` }));
+      await userEvent.click(await dialog.findByRole('button', { name: 'Erase' }));
+      expect(await screen.findByText(copy.admin.users.erased(id, 1))).toBeTruthy();
+      expect(screen.queryByRole('region', { name: copy.wordsLeft.region }) !== null, id).toBe(stays);
+    }
   });
 
   it('leaves the focus on Cancel for an admin who has gone on to it before it counts again, where Return erases nothing (S36c)', async () => {

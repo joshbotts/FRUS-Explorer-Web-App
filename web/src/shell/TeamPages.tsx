@@ -4,7 +4,7 @@
 // browser loads another space's page, and none of these has anything to wait for.
 import { type QueryClient, useQueryClient } from '@tanstack/react-query';
 import { Outlet, useRouterState } from '@tanstack/react-router';
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { sessionQuery } from '../api/auth';
 import { errorMessage } from '../api/client';
 import { readinessQuery } from '../api/endpoints';
@@ -14,14 +14,15 @@ import { copy } from '../copy';
 import { sayNoMore } from './announce';
 import { askBeforeLeaving, closeSpace, hasLeft } from './closed';
 import { requestHeadingFocus } from './headingFocus';
+import { KeptText, LetThemGo } from './KeptText';
 import { undrawn } from './leaving';
-import { Modal } from './Modal';
 import { useSettledRole } from './role';
 import { addressIn, samePageElsewhere, SpaceContext } from './space';
 import type { Standing } from './standing';
 import { forgetMemories } from './tabMemory';
-import { letGoWords, unsavedWords, wordsLeft } from './unsaved';
+import { fieldsGone, forgetWords, letGoWords, unsavedWords, wordsLeft } from './unsaved';
 import { useDocumentTitle } from './useDocumentTitle';
+import { WordsLeft } from './WordsLeft';
 
 const words = copy.spaces;
 
@@ -37,7 +38,13 @@ export function StandingScreen({ standing }: { standing: Standing }) {
   if (standing.kind === 'absent') return <NotInTeam />;
   if (standing.kind === 'unread') return <TeamsUnread error={standing.error} />;
   if (standing.kind === 'gone') return <TeamGone team={standing.team} />;
-  return standing.kind === 'team' ? <InTeam team={standing.team} /> : <Outlet />;
+  if (standing.kind === 'team') return <InTeam team={standing.team} />;
+  return (
+    <>
+      <WordsLeft />
+      <Outlet />
+    </>
+  );
 }
 
 /**
@@ -63,14 +70,17 @@ function InTeam({ team }: { team: TeamSpace }) {
   const page = useRouterState({ select: ({ location }) => location.pathname });
   const place = useRouterState({ select: ({ location }) => location.state.__TSR_index });
   const [told, setTold] = useState<Told>({ role, at: null, texts: [], passed: [] });
-  if (told.role !== role) setTold({ role, at: { page, place }, texts: wordsLeft(), passed: [] });
+  if (told.role !== role) setTold({ role, at: { page, place }, texts: role === 'viewer' ? wordsLeft() : [], passed: [] });
   else if (told.at && (told.at.page !== page || told.at.place !== place)) {
     const here = told.at.page === page || told.at.place === place;
     setTold(here ? { ...told, at: { page, place } } : { role, at: null, texts: [], passed: told.texts });
   }
-  // Until then the words are still to be saved, for the line about another role, or the page of a team that is theirs no longer,
-  // to offer again.
+  // Until then the words are still to be saved: they are sent again should the reader be an editor once more, and the page of a team
+  // that is theirs no longer offers them again.
   useEffect(() => told.passed.forEach(letGoWords), [told.passed]);
+  useEffect(() => {
+    if (role !== 'viewer') for (const field of fieldsGone()) field.leave();
+  }, [role]);
   return (
     <SpaceContext.Provider value={space}>
       {/* In the page from the first, so that what it comes to say is heard. */}
@@ -78,7 +88,8 @@ function InTeam({ team }: { team: TeamSpace }) {
         {told.at !== null && <p className="role-changed">{words.roleNow[role](team.name)}</p>}
         {told.texts.length > 0 && <p className="role-changed">{words.roleWords}</p>}
       </div>
-      {told.texts.length > 0 && <KeptTexts key={told.role} texts={told.texts} />}
+      {told.texts.length > 0 && <KeptTexts texts={told.texts} />}
+      {role !== 'viewer' && <WordsLeft />}
       <Outlet />
     </SpaceContext.Provider>
   );
@@ -132,6 +143,7 @@ const notTheTeams = new Set<unknown>([sessionQuery, meQuery, spacesQuery, readin
 function forgetTheTeam(client: QueryClient): void {
   client.removeQueries({ predicate: ({ queryKey }) => !notTheTeams.has(queryKey[0]) });
   forgetMemories();
+  forgetWords();
   sayNoMore();
 }
 
@@ -205,7 +217,10 @@ function KeptTexts({ texts }: { texts: string[] }) {
         />
       ))}
       {asked && (
-        <LeaveThem
+        <LetThemGo
+          title={words.leaveWordsTitle}
+          body={words.leaveWordsBody}
+          goOn={copy.app.signOut}
           onAnswer={(leave) => {
             setAsked(null);
             asked.answer(leave);
@@ -213,81 +228,5 @@ function KeptTexts({ texts }: { texts: string[] }) {
         />
       )}
     </>
-  );
-}
-
-/** The question before a sign-out that would take the words with it. */
-function LeaveThem({ onAnswer }: { onAnswer: (leave: boolean) => void }) {
-  const headingId = useId();
-  const messageId = useId();
-  const cancel = useRef<HTMLButtonElement>(null);
-  return (
-    <Modal
-      className="confirm"
-      role="alertdialog"
-      labelledBy={headingId}
-      describedBy={messageId}
-      initial={cancel}
-      onCancel={() => onAnswer(false)}
-      onClose={() => onAnswer(false)}
-    >
-      <h2 id={headingId} tabIndex={-1}>
-        {words.leaveWordsTitle}
-      </h2>
-      <p id={messageId}>{words.leaveWordsBody}</p>
-      <div className="actions">
-        <button ref={cancel} type="button" onClick={() => onAnswer(false)}>
-          {copy.admin.cancel}
-        </button>
-        <button type="button" className="destructive" onClick={() => onAnswer(true)}>
-          {copy.app.signOut}
-        </button>
-      </div>
-    </Modal>
-  );
-}
-
-/** One of the texts, as it was typed, with the button that copies it. */
-function KeptText({ name, text, onCopied }: { name: string; text: string; onCopied: () => void }) {
-  const id = useId();
-  const field = useRef<HTMLTextAreaElement>(null);
-  const [outcome, setOutcome] = useState<string | null>(null);
-
-  async function copyIt() {
-    setOutcome(null);
-    try {
-      await navigator.clipboard.writeText(text);
-      setOutcome(copy.cite.copied);
-      onCopied();
-    } catch {
-      // An insecure origin, or a browser that refuses: selected, to copy by hand.
-      setOutcome(words.goneCopyFailed);
-      field.current?.focus();
-      field.current?.select();
-    }
-  }
-
-  return (
-    <div className="kept-text">
-      <label htmlFor={id}>{name}</label>
-      <textarea
-        ref={field}
-        id={id}
-        readOnly
-        value={text}
-        rows={Math.min(12, text.split('\n').length + 2)}
-        // By hand, once the whole of it is what was selected.
-        onCopy={({ currentTarget: { selectionStart, selectionEnd, value } }) => {
-          if (selectionStart === 0 && selectionEnd === value.length) onCopied();
-        }}
-      />
-      <div className="actions">
-        <button type="button" aria-label={words.goneCopy(name)} onClick={() => void copyIt()}>
-          {words.copy}
-        </button>
-        {/* In the page from the first, so that what it comes to say is heard. */}
-        <span role="status">{outcome}</span>
-      </div>
-    </div>
   );
 }
