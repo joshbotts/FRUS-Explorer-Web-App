@@ -437,11 +437,13 @@ export function ProseRow({ entry, actions, autoFocus }: { entry: CollectionEntry
   // What was typed last, over the block as the page then held it, until the page reads the block again.
   const [typed, setTyped] = useState<(ProseBody & { over: CollectionEntry }) | null>(null);
   const reads = (body: ProseBody) => readsAs(body, bodyOf(entry));
+  // The block has formatting that its editor can't show, and which came after what the editor shows.
+  const formattingUnseen = entry.formattingKept && (typed !== null || (editing && !opened.formattingKept));
   // The editor takes the block's text as it opens: its saves name the version of the collection that last held it (S38d).
   const saver = useSaver((body: ProseBody, read: number | undefined) => actions.onChange(body, read), {
     version: actions.version,
     same: readsAs,
-    shown: reads(typed ?? bodyOf(editing ? opened : entry)),
+    shown: !formattingUnseen && reads(typed ?? bodyOf(editing ? opened : entry)),
     holds: (body) => !entry.formattingKept && reads(body),
   });
   if (typed !== null && !editing && !saver.pending && typed.over !== entry) setTyped(null);

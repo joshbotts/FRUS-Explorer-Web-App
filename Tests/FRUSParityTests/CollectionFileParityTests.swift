@@ -430,9 +430,10 @@ import Testing
         let sheetStart = try #require(settingsSheet.range(of: "export function CollectionSettings("))
         let sheetBody = settingsSheet[sheetStart.upperBound...]
         let order = ["<section aria-labelledby={`${headingId}-name`}>", "<section ref={steps} aria-labelledby={`${headingId}-steps`}>",
-                     "{openStep === 'documents' && (", "{openStep === 'apparatus' && <ApparatusStep detail={detail} />}",
+                     "{openStep === 'documents' && (", "{openStep === 'apparatus' && <ApparatusStep editor={client} detail={detail} />}",
                      "<section aria-labelledby={`${headingId}-note`}>", "<section aria-labelledby={`${headingId}-front`}>",
-                     "<CitationsRows detail={detail} />", "<PageRows detail={detail} />", "<SmartCollectionRows detail={detail} />"]
+                     "<CitationsRows editor={client} detail={detail} />", "<PageRows editor={client} detail={detail} />",
+                     "<SmartCollectionRows editor={client} detail={detail} />"]
         #expect(sheetBody.contains("setOpenStep((open) => (open === 'documents' ? null : 'documents'))")
                 && sheetBody.contains("setOpenStep((open) => (open === 'apparatus' ? null : 'apparatus'))"),
                 "a step's row opens its step in place, and closes it")

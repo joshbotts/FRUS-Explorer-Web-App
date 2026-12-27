@@ -2,8 +2,8 @@
 // since, and never past another window's; and each record's changes sent in turn, so that one names what the one
 // before it made; and a change's answer that stands on the page, whatever was asked for before it. The maps are the module's own,
 // so each test takes records of its own.
-import { QueryClient } from '@tanstack/react-query';
-import { describe, expect, it } from 'vitest';
+import { QueryClient, QueryObserver } from '@tanstack/react-query';
+import { describe, expect, it, vi } from 'vitest';
 import { fromVersion, inTurnOf, noteNamed, noteOwnVersion, noteRecordAt, putAnswer, versionNamed, versionToSend } from './recordVersions';
 
 describe('the version a change names', () => {
@@ -134,5 +134,27 @@ describe('a change’s answer', () => {
     expect(client.getQueryData(queryKey)).toBe('Vienna');
     expect(client.getQueryState(queryKey)?.fetchStatus).toBe('idle');
     expect(await client.fetchQuery({ queryKey, queryFn: () => 'Laos' })).toBe('Laos');
+  });
+
+  it('has the record read again where it called a reading off, which may have been of a change made since', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const queryKey = ['visit', 'P10'];
+    client.setQueryData(queryKey, 'Berlin');
+    const answers: ((name: string) => void)[] = [];
+    const page = new QueryObserver(client, { queryKey, queryFn: () => new Promise<string>((done) => answers.push(done)), staleTime: Infinity });
+    const leave = page.subscribe(() => {});
+    // The change is made, someone else makes another, and the page reads that before it has the first one's answer.
+    void client.invalidateQueries({ queryKey });
+    expect(answers).toHaveLength(1);
+    putAnswer(client, queryKey, 'Vienna');
+    expect(client.getQueryData(queryKey)).toBe('Vienna');
+    await vi.waitFor(() => expect(answers).toHaveLength(2));
+    answers[1]!('Laos');
+    await vi.waitFor(() => expect(client.getQueryData(queryKey)).toBe('Laos'));
+    // With none under way, it asks for none.
+    putAnswer(client, queryKey, 'Hanoi');
+    await new Promise((done) => setTimeout(done, 20));
+    expect([client.getQueryData(queryKey), answers.length]).toEqual(['Hanoi', 2]);
+    leave();
   });
 });

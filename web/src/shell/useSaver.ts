@@ -37,6 +37,8 @@ interface SavedTo<T> {
   version?: number;
   /** What the record holds, by which a change of one with no version is seen. */
   record?: string;
+  /** When the page last read the record, by which a name left empty is put back after a save that got no answer. */
+  readAt?: number;
   /** Whether the field shows what the record holds, so that what is typed next is a change of this version. */
   shown?: boolean;
   /** Whether the record holds a value already. */
@@ -76,8 +78,11 @@ function savingOf<T extends Typed>(save: Save<T>, to: SavedTo<T>) {
   let answered: Promise<void> = Promise.resolve();
   /** What the last save left the record with, until the page is drawn with the record as it is since. */
   let left: { value: T } | null = null;
-  /** The saves since the last one taken that failed with no word of whether the record has them, and the version each named. */
-  let perhaps: { value: T; from: number | undefined }[] = [];
+  /**
+   * The saves since the last one taken that failed with no word of whether the record has them, the version each named, and when
+   * the page had last read the record.
+   */
+  let perhaps: { value: T; from: number | undefined; readAt: number | undefined }[] = [];
   /** The version the next save names. */
   let read = to.version;
   /** The version that a refusal said the record is at, until the page has it. */
@@ -119,8 +124,15 @@ function savingOf<T extends Typed>(save: Save<T>, to: SavedTo<T>) {
   const isHeld = (value: T): boolean =>
     (left ? isSame(left.value, value) : !isBehind() && (to.holds?.(value) ?? false)) &&
     perhaps.every((each) => isPast(each.from) || isSame(each.value, value));
-  /** Whether the page has the record as it is, for all that this field's saves have done or been told. */
-  const isCertain = (): boolean => left === null && !isBehind() && perhaps.every((each) => isPast(each.from));
+  /**
+   * Whether the page has the record as it is, for all that this field's saves have done or been told: read again since each that
+   * got no answer, or as that would have left it. A name to be put back asks no more; `isHeld` does, since words typed as the
+   * record's are sent where that is in doubt, and the answer tells.
+   */
+  const isCertain = (): boolean =>
+    left === null &&
+    !isBehind() &&
+    perhaps.every((each) => isPast(each.from) || each.readAt !== to.readAt || (to.holds?.(each.value) ?? false));
 
   /** What was typed needs no save, and nothing refused before is wanted of the field. */
   function settle(): void {
@@ -164,7 +176,7 @@ function savingOf<T extends Typed>(save: Save<T>, to: SavedTo<T>) {
         toldOf = read = record.version.number;
         left = null;
       }
-      if (mayBeTaken(error)) perhaps.push({ value: sent.value, from: versionNamed(error) ?? read });
+      if (mayBeTaken(error)) perhaps.push({ value: sent.value, from: versionNamed(error) ?? read, readAt: to.readAt });
       const said = errorMessage(error);
       // What the field said of these words before it went isn't said again.
       if (!onPage && (refusal?.of !== sent || refusal.said !== said)) announce(said);
@@ -212,7 +224,7 @@ function savingOf<T extends Typed>(save: Save<T>, to: SavedTo<T>) {
       while (onItsWay) await answered;
       return refusal?.error ?? null;
     },
-    /** The field goes, or its page: what was typed is sent, but not a name just as the server refused it, which it would again. */
+    /** The field goes, or its page: what was typed is sent, but not a name just as the server refused it a moment ago. */
     sendAsItGoes(): void {
       if (to.pause !== null || refusal?.of !== typed || mayBeTaken(refusal?.error)) send();
     },
@@ -258,19 +270,20 @@ export const sameTrimmed = (one: string, other: string): boolean => one.trim() =
 
 /**
  * A field of plain text that saves itself: the words its record holds, `held`, which it follows as they change, until the
- * reader types, and then theirs, which nothing takes from them until they are saved. One that is told it is `focused` follows
- * no change until it is left.
+ * reader types, and then theirs, which nothing takes from them until they are saved. One that is told whether it is `focused`
+ * follows no change until it is left, and then shows the record's own words; one that isn't keeps a space typed at the end of
+ * them, since its reader may be about to type after it.
  */
 export function useSavedText({
   held,
   save,
   same = Object.is,
-  focused = false,
+  focused,
   ...to
-}: { held: string; save: Save<string>; focused?: boolean } & Pick<SavedTo<string>, 'version' | 'same' | 'needless' | 'pause'>) {
+}: { held: string; save: Save<string>; focused?: boolean } & Pick<SavedTo<string>, 'version' | 'readAt' | 'same' | 'needless' | 'pause'>) {
   const [text, setText] = useState(held);
   const saver = useSaver(save, { ...to, record: held, same, shown: same(text, held), holds: (typed) => same(typed, held) });
-  if (!focused && !saver.pending && !saver.ahead && !same(text, held)) setText(held);
+  if (!focused && !saver.pending && !saver.ahead && (focused === false ? text !== held : !same(text, held))) setText(held);
   return {
     text,
     /** Whether the words are still to be saved, for the field's `data-unsaved`. */

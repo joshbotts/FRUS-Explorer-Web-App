@@ -71,12 +71,15 @@ export function versionNamed(error: unknown): number | undefined {
 
 /**
  * Puts a record where the page reads it, as a change's answer gives it: a reading still under way may have begun before the
- * change, and would put it back as it was.
+ * change, and would put it back as it was. That reading may as well have been of a change made since, so it is asked for again.
  */
 export function putAnswer<Data>(client: QueryClient, queryKey: QueryKey, answer: Data) {
+  const only = { queryKey, exact: true };
+  const wasRead = client.isFetching(only) > 0;
   // In this order the cache keeps what is put there as the reading is called off.
   client.setQueryData(queryKey, answer);
-  void client.cancelQueries({ queryKey, exact: true });
+  const off = client.cancelQueries(only);
+  if (wasRead) void off.then(() => client.invalidateQueries(only));
 }
 
 /** Each record's changes in turn: one is sent once the one before it is answered, so that it names what that one made. */

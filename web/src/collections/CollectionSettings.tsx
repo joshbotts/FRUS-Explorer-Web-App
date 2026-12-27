@@ -200,7 +200,7 @@ export function CollectionSettings({ editor: client, detail, onClose }: { editor
   // What the introduction's editor shows, which takes the text once, as the sheet opens: what it opened with, or what has
   // been typed in it since; its saves name the version of the collection it was read from (S38d).
   const introductionHeld = { text: detail.introductionText ?? '', runs: detail.introductionRuns ?? null };
-  const [introductionOpened] = useState(introductionHeld);
+  const [introductionOpened] = useState({ ...introductionHeld, formattingKept: detail.introductionFormattingKept });
   const [introductionTyped, setIntroductionTyped] = useState<typeof introductionHeld | null>(null);
   const typeIntroduction = (body: typeof introductionHeld) => {
     setIntroductionTyped(body);
@@ -212,7 +212,10 @@ export function CollectionSettings({ editor: client, detail, onClose }: { editor
     {
       version: detail.version?.number,
       same: readsAs,
-      shown: readsAs(introductionTyped ?? introductionOpened, introductionHeld),
+      // Not once it has formatting that its editor can't show, and which came after what the editor shows.
+      shown:
+        !(detail.introductionFormattingKept && (introductionTyped !== null || !introductionOpened.formattingKept)) &&
+        readsAs(introductionTyped ?? introductionOpened, introductionHeld),
       holds: (body) => !detail.introductionFormattingKept && readsAs(body, introductionHeld),
     },
   );

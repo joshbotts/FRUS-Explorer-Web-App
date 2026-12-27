@@ -85,7 +85,9 @@ async function play(seed: number, kind: 'typed' | 'left'): Promise<string | null
 
   // The server's record, and the page's copy of it, which its own saves' answers and its own reading bring up to date.
   const server = { held: 'A', version: 1 };
-  let page = { ...server };
+  /** How often the page has read the record, by which it knows one reading from another. */
+  let readings = 0;
+  let page = { ...server, readAt: readings };
   /** The versions whose words the reader has seen, in the field or in what a refusal said. */
   const seen = new Set([1]);
   const answers: ((how: How) => void)[] = [];
@@ -113,7 +115,7 @@ async function play(seed: number, kind: 'typed' | 'left'): Promise<string | null
   /** The saves with no clear answer since the last one taken, and the version each was made from: the page can't tell that one wasn't taken until it has a later one. */
   let unclear: { value: string; from: number }[] = [];
   /** Whether one of those may have left the record with something other than `value`, for all that the page is drawn with. */
-  const doubted = (value: string | null) => unclear.some((each) => drawn.version <= each.from && (value === null || !same(each.value, value)));
+  const doubted = (value: string) => unclear.some((each) => drawn.version <= each.from && !same(each.value, value));
   const id = `P${seed}${kind}`;
   announced.length = 0;
 
@@ -165,7 +167,7 @@ async function play(seed: number, kind: 'typed' | 'left'): Promise<string | null
               const record = { kind: 'visitPlan', id, version: { number: server.version, changedBy: null, changedAt: null, madeBy: null, madeAt: null } };
               // The refusal says who changed the record, and has it read again.
               seen.add(server.version);
-              page = { ...server };
+              page = { ...server, readAt: (readings += 1) };
               waiting = typings;
               refusedAs(refuse, 'stale', new ApiError(409, { code: 'RECORD_CHANGED', detail: 'Changed.', record } as never), from);
               return;
@@ -179,7 +181,7 @@ async function play(seed: number, kind: 'typed' | 'left'): Promise<string | null
               refusedAs(refuse, how, new TypeError('No answer.'), from);
               return;
             }
-            page = { ...server };
+            page = { ...server, readAt: (readings += 1) };
             cameOfIt = how;
             unclear = [];
             take({ version: server.version });
@@ -192,7 +194,7 @@ async function play(seed: number, kind: 'typed' | 'left'): Promise<string | null
   const blank = (value: string) => value.trim() === '';
   let drawn = page;
   const { result, rerender, unmount } = renderHook(
-    ({ held, version }) => useSavedText({ held, version, save, same, needless: blank, pause: kind === 'typed' ? pause : null }),
+    ({ held, version, readAt }) => useSavedText({ held, version, readAt, save, same, needless: blank, pause: kind === 'typed' ? pause : null }),
     { initialProps: page },
   );
   const field = () => result.current;
@@ -223,7 +225,7 @@ async function play(seed: number, kind: 'typed' | 'left'): Promise<string | null
     }],
     [4, async () => {
       done.push('leave');
-      if (field().unsaved && blank(field().text) && (doubted(null) || theirs.held === null)) met.leftEmptyInDoubt += 1;
+      if (field().unsaved && blank(field().text) && (unclear.length > 0 || theirs.held === null)) met.leftEmptyInDoubt += 1;
       acted = true;
       leftSince = true;
       await act(async () => field().leave());
@@ -250,7 +252,7 @@ async function play(seed: number, kind: 'typed' | 'left'): Promise<string | null
     [3, () => {
       done.push('read again');
       const was = field().unsaved;
-      page = { ...server };
+      page = { ...server, readAt: (readings += 1) };
       draw();
       if (was && !field().unsaved) met.settledByOthers += 1;
     }],
@@ -339,7 +341,7 @@ async function play(seed: number, kind: 'typed' | 'left'): Promise<string | null
       await act(async () => answer('taken'));
       await settle();
     }
-    page = { ...server };
+    page = { ...server, readAt: (readings += 1) };
     draw();
     check();
   }
@@ -347,7 +349,7 @@ async function play(seed: number, kind: 'typed' | 'left'): Promise<string | null
     const { text, unsaved, failure } = field();
     if (!unsaved && !same(text, server.held)) fault(`it shows ${JSON.stringify(text)} as saved, and the record holds ${JSON.stringify(server.held)}`);
     if (unsaved && same(text, server.held) && !doubted(text)) fault(`it says ${JSON.stringify(text)} is unsaved, which the record holds`);
-    if (unsaved && blank(text) && leftSince && !doubted(null)) fault(`left empty, it doesn't show ${JSON.stringify(server.held)}, which the record holds`);
+    if (unsaved && blank(text) && leftSince) fault(`left empty, it doesn't show ${JSON.stringify(server.held)}, which the record holds`);
     if (unsaved && !sinceTyped() && failure === null) fault(`it says ${JSON.stringify(text)} is unsaved, and not why`);
     if (unsaved && !sinceTyped() && answers.length === 0 && failure === null) fault('nothing is on its way, and nothing was refused');
   }

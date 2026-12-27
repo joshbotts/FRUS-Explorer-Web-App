@@ -41,7 +41,7 @@ const two = 'C0110000-0000-4000-8000-000000000002';
 const collection = `/api/v1/me/collections/${one}`;
 const visit = `/api/v1/me/visits/${one}`;
 const stamp = (number: number) => ({ number, madeBy: null, madeAt: null, changedBy: { id: 'frank', name: 'Frank' }, changedAt: '2026-12-20T15:04:00.000Z' });
-const changed = (kind: string, number: number) => new ProblemAnswer(409, 'RECORD_CHANGED', 'Changed.', { record: { kind, id: one, version: stamp(number) } });
+const changed = (kind: string, number: number, id = one) => new ProblemAnswer(409, 'RECORD_CHANGED', 'Changed.', { record: { kind, id, version: stamp(number) } });
 const busy = new ProblemAnswer(503, 'STORE_BUSY', 'The store is busy.');
 const unreachable = () => {
   throw new TypeError('No connection.');
@@ -119,6 +119,20 @@ describe('while the server is out of reach', () => {
     await act(() => client.invalidateQueries({ queryKey: ['visit'] }));
     await settle();
     expect((await field(copy.visits.nameA11y)).value).toBe('Berlin, College Park first');
+  });
+});
+
+describe('a visit’s name left empty after a save that got no answer', () => {
+  it('is put back once the page has read the visit again, though no change was made to it', async () => {
+    server({ [visit]: plan(one, 'Berlin', 1), [`PATCH ${visit}`]: unreachable });
+    const { client } = renderAt(`/visits/${one}`);
+    await write(copy.visits.nameA11y, 'Vienna');
+    await write(copy.visits.nameA11y, '');
+    expect(await screen.findByText('No connection.')).toBeTruthy();
+    expect((await field(copy.visits.nameA11y)).value).toBe('');
+    await act(() => client.invalidateQueries({ queryKey: ['visit'] }));
+    await waitFor(async () => expect((await field(copy.visits.nameA11y)).value).toBe('Berlin'));
+    expect(screen.queryByText('No connection.')).toBeNull();
   });
 });
 
@@ -204,6 +218,39 @@ describe('refused because the collection changed', () => {
     expect(await screen.findByText(/^Frank changed this collection/, undefined, { timeout: 2000 })).toBeTruthy();
     expect(changes().map(([, version]) => version)).toEqual(['1']);
   });
+
+  const ofBlock = (text: string, formattingKept: boolean) => ({ entries: [{ ...block(text), formattingKept }] });
+  const ofIntroduction = (introductionText: string, introductionFormattingKept: boolean) => ({ introductionText, introductionFormattingKept });
+  // A collection that is changed here is a test's own, since the page's own changes to one are kept for as long as this file runs.
+  it.each([
+    ['a note block', one, '/entries/E1', 'Note block', openEditor, ofBlock, false],
+    ['a note block that was just saved', 'C0110000-0000-4000-8000-000000000003', '/entries/E1', 'Note block', openEditor, ofBlock, true],
+    ['the introduction', one, '', copy.collectionSettings.introduction, openSettings, ofIntroduction, false],
+    ['the introduction that was just saved', 'C0110000-0000-4000-8000-000000000004', '', copy.collectionSettings.introduction, openSettings, ofIntroduction, true],
+  ])('is told of it where someone gave %s formatting that its editor can’t show', async (_what, id, path, name, open, reads, savedFirst) => {
+    let held = berlin(1, { id, ...reads('The wall.', false) });
+    let refuses = false;
+    const { changes } = server({
+      [`/api/v1/me/collections/${id}`]: () => held,
+      [`PATCH /api/v1/me/collections/${id}${path}`]: () =>
+        refuses ? changed('collection', held.version!.number, id) : (held = berlin(2, { id, ...reads('The wall, 1961.', false) })),
+    });
+    const { client } = renderAt(`/collections/${id}`);
+    await open();
+    await field(name);
+    if (savedFirst) {
+      fireEvent.change(await field(name), { target: { value: 'The wall, 1961.' } });
+      await waitFor(async () => expect((await field(name)).dataset['unsaved']).toBe('false'), { timeout: 2000 });
+    }
+    const readFrom = held.version!.number;
+    held = berlin(readFrom + 1, { id, ...reads(savedFirst ? 'The wall, 1961.' : 'The wall.', true) });
+    refuses = true;
+    await act(() => client.invalidateQueries({ queryKey: ['collection'] }));
+    await settle();
+    fireEvent.change(await field(name), { target: { value: 'The wall. And after.' } });
+    expect(await screen.findByText(/^Frank changed this collection/, undefined, { timeout: 2000 })).toBeTruthy();
+    expect(changes().at(-1)![1]).toBe(`${readFrom}`);
+  });
 });
 
 describe('what a save is a change of', () => {
@@ -244,9 +291,11 @@ describe('what a save is a change of', () => {
     // It is saved in the pause after the word, the answer is lost, and the page reads the collection again.
     await waitFor(() => expect(changes()).toHaveLength(1), { timeout: 2000 });
     await waitFor(() => expect(note.dataset['unsaved']).toBe('false'));
+    // The space stays while the reader may be about to type after it.
+    expect(note.value).toBe('The wall, and ');
     fireEvent.blur(note);
     await settle();
-    expect([note.value, changes().length, screen.queryByText('No connection.')]).toEqual(['The wall, and ', 1, null]);
+    expect([note.value, changes().length, screen.queryByText('No connection.')]).toEqual(['The wall, and', 1, null]);
   });
 
   it('stands, though the visit was asked for before it and comes after', async () => {

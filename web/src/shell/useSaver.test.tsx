@@ -25,7 +25,7 @@ const blank = (name: string) => name.trim() === '';
 /** A name of a record that reads `held` at version 1, or at none it tells, saved once it is left, and what the server is sent. */
 function name(held: string, pause: number | null = null, { version }: { version: number | undefined } = { version: 1 }) {
   const save = vi.fn<(value: string, version: number | undefined) => Promise<unknown>>().mockResolvedValue({});
-  let props = { held, version, focused: false };
+  let props: { held: string; version: number | undefined; readAt: number; focused?: boolean } = { held, version, readAt: 1 };
   const hook = renderHook((now) => useSavedText({ ...now, save, same: sameTrimmed, needless: blank, pause }), { initialProps: props });
   const now = () => hook.result.current;
   return {
@@ -37,7 +37,7 @@ function name(held: string, pause: number | null = null, { version }: { version:
     type: (text: string) => act(() => now().type(text)),
     leave: () => act(async () => now().leave()),
     saved: (anyway?: boolean) => act(() => now().saved(anyway)),
-    recordReads: (text: string, version: number | undefined) => hook.rerender((props = { ...props, held: text, version })),
+    recordReads: (text: string, version: number | undefined) => hook.rerender((props = { ...props, held: text, version, readAt: props.readAt + 1 })),
     focus: (focused: boolean) => hook.rerender((props = { ...props, focused })),
     unmount: () => hook.unmount(),
   };
@@ -95,6 +95,17 @@ describe('a field of plain text that saves itself', () => {
     expect(field.shows()).toEqual(['A', false]);
     field.focus(false);
     expect(field.shows()).toEqual(['X', false]);
+  });
+
+  it('shows its record’s own words once its reader has left it, without the spaces typed at their ends', async () => {
+    const field = name('A');
+    field.focus(true);
+    field.type(' B ');
+    await field.saved();
+    field.recordReads('B', 2);
+    expect(field.shows()).toEqual([' B ', false]);
+    field.focus(false);
+    expect([field.shows(), field.sent()]).toEqual([['B', false], [[' B ', 1]]]);
   });
 
   it('is told of a change by its refusal, and until the page has read it neither takes old words for the record’s nor says what it reads', async () => {
@@ -479,6 +490,37 @@ describe('a field of plain text that saves itself', () => {
     expect(unfinishedHere()).toBe(false);
     field.recordReads('B', 2);
     expect([field.shows(), field.failure()]).toEqual([['B', false], null]);
+  });
+
+  it('shows the record’s name where it was left empty once the page has read that since the save that got no answer, though it is as it was', async () => {
+    const field = name('A');
+    field.save.mockRejectedValueOnce(noAnswer());
+    field.type('B');
+    await field.leave();
+    field.type('');
+    await field.leave();
+    field.recordReads('A', 1);
+    expect([field.shows(), field.failure(), field.sent()]).toEqual([['A', false], null, [['B', 1]]]);
+  });
+
+  it('shows the record’s name once it is left empty, though the last save got no answer, where that was to give it the name it has', async () => {
+    const field = name('A');
+    field.save.mockRejectedValueOnce(changed(2));
+    field.type('B');
+    await field.leave();
+    const answer = gate();
+    field.save.mockImplementationOnce(async () => {
+      await answer.opened;
+      throw noAnswer();
+    });
+    field.type('A');
+    await field.leave();
+    field.recordReads('A', 2);
+    await act(async () => answer.open());
+    expect(field.shows()).toEqual(['A', false]);
+    field.type('');
+    await field.leave();
+    expect([field.shows(), field.failure(), field.sent()]).toEqual([['A', false], null, [['B', 1], ['A', 2]]]);
   });
 
   it('shows the record’s name once it is left empty, though the save before was refused because that had changed', async () => {

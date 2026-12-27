@@ -242,7 +242,7 @@ function VisitEditor({ planId }: { planId: string }) {
       ) : (
         <>
           {editor ? (
-            <NameField editor={editor} plan={plan} />
+            <NameField editor={editor} plan={plan} readAt={query.dataUpdatedAt} />
           ) : (
             <p className="visit-name-text">{plan.displayName}</p>
           )}
@@ -393,12 +393,13 @@ function BackToList() {
 }
 
 /** The name, edited as a draft: committed on Return or on leaving the field; an empty one puts the name back. */
-function NameField({ editor, plan }: { editor: EditorClient; plan: VisitPlan }) {
+function NameField({ editor, plan, readAt }: { editor: EditorClient; plan: VisitPlan; readAt: number }) {
   const nowReadsId = useId();
   // A name changed elsewhere takes the field, unless a draft is being typed over it.
   const name = useSavedText({
     held: plan.name,
     version: plan.version?.number,
+    readAt,
     save: (draft, version) => editVisit(editor, plan.id, { name: draft }, version),
     // As `ArchiveVisitPlan` keeps a name from a draft.
     same: sameTrimmed,
