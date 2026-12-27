@@ -438,7 +438,8 @@ export const copy = {
     apart: 'After that, a change to one doesn’t change the other.',
     waits: 'The copy waits in their inbox until they keep or dismiss it. You can’t take it back.',
     names: 'With the copy go the names of its tags and of the projects it’s filed under.',
-    includeNotesDetail: 'These are the notes the collection prints, and any others chosen for its documents. They stay here unless you include them.',
+    includeNotesDetail:
+      'These are the notes the collection prints, and any others chosen for its documents. They stay here unless you include them. Without them, the copy prints its own space’s notes wherever this collection prints notes.',
     copy: 'Copy',
     copying: 'Copying…',
     send: 'Send',

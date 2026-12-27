@@ -53,6 +53,21 @@ describe('the lines that read the user’s summaries', () => {
   });
 });
 
+it('has whatever page a copy is kept over read again what it draws of the reader’s research', () => {
+  const drawn = [
+    ['researchPage'],
+    ['researchDocuments', 'allAnnotated'],
+    ['collectionResults', 'C1'],
+    ['collectionPassages', 'C1'],
+    ['documentChange', 'frus1961-63v06', 'd1'],
+    ['semanticMap', 'sets'],
+  ];
+  const client = holding();
+  for (const key of drawn) client.setQueryData(key, {});
+  researchImported(client);
+  for (const key of drawn) expect(client.getQueryState(key)?.isInvalidated, key.join(' ')).toBe(true);
+});
+
 describe('a change that is a team’s managers’ alone', () => {
   it.each([
     ['POST', '/api/v1/me/import'],

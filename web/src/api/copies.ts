@@ -136,6 +136,8 @@ export async function sendCopy(client: QueryClient, kind: CopyKind, id: string, 
  */
 async function answered<Answer>(client: QueryClient, id: string, ask: () => Promise<Answer>): Promise<Answer> {
   const gone = () => {
+    // A reading begun before this may have it still: it is let go, and both are read again below.
+    for (const { queryKey } of [inboxQuery, spacesQuery]) if (client.getQueryData(queryKey) !== undefined) void client.cancelQueries({ queryKey });
     client.setQueryData(inboxQuery.queryKey, (inbox) => inbox && { items: inbox.items.filter((item) => item.id !== id) });
     client.setQueryData(spacesQuery.queryKey, (read) => read && { ...read, inbox: Math.max(0, read.inbox - 1) });
     void askAgainFor(client, inboxQuery.queryKey, spacesQuery.queryKey);

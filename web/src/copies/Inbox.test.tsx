@@ -287,4 +287,50 @@ describe('an inbox left open', () => {
     expect(fetch.mock.calls.slice(before).map(([url]) => String(url))).not.toContain('/api/v1/me/inbox');
     expect(document.body.textContent).not.toContain('1. Telegram');
   });
+
+  it('has nothing back that was answered while it was being read', async () => {
+    ownClock();
+    const inbox = { items: [book, note] };
+    // Held back in turn: the reading under way as one is dismissed, and then whose page this is, which is asked before the next reading.
+    const held: { reading?: ReturnType<typeof gate>; reader?: ReturnType<typeof gate> } = {};
+    const { at } = sharedBrowser(
+      {
+        '/api/v1/me': async () => {
+          await held.reader?.opened;
+          return { ...at.who, auth: 'header' };
+        },
+        '/api/v1/me/spaces': () => ({ spaces: [cuba], inbox: inbox.items.length }),
+        '/api/v1/me/inbox': async (_: URL, init?: RequestInit) => {
+          const { items } = inbox;
+          await held.reading?.opened;
+          // As the browser gives no answer to what has been let go.
+          init?.signal?.throwIfAborted();
+          return { items };
+        },
+        'DELETE /api/v1/me/inbox/I1': () => {
+          held.reader = gate();
+          inbox.items = [note];
+          return null;
+        },
+        '/api/v1/me/tags': { total: 0, items: [] },
+        '/api/v1/me/preferences': preferences,
+      },
+      { auth: 'header', unheard: true },
+    );
+    renderAt('/settings/tags', { askSession: true });
+    fireEvent.click(await button('Inbox 2 waiting'));
+    const dialog = screen.getByRole('dialog');
+    await waitFor(() => expect(rows(dialog)).toHaveLength(2));
+    held.reading = gate();
+    await passes(60_100);
+    fireEvent.click(inRow(rows(dialog)[0]!, words.dismiss));
+    fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: words.dismissConfirm }));
+    await waitFor(() => expect(rows(dialog)).toHaveLength(1));
+    held.reading.open();
+    await passes(100);
+    expect([rows(dialog).length, document.querySelector('.inbox-way .count')!.textContent]).toEqual([1, '1']);
+    held.reader!.open();
+    await passes(100);
+    expect([rows(dialog).length, document.querySelector('.inbox-way .count')!.textContent]).toEqual([1, '1']);
+  });
 });
