@@ -93,12 +93,13 @@ async function whoReads(): Promise<{ session: AuthSession; me: Me } | null | Unt
 
 /**
  * Has a team's page know, before any of it is drawn, whether its reader is still in the team, and in what role (S39c). A server
- * that can't say leaves that to the page's own queries.
+ * that can't say leaves that to the page's own queries; and an answer from before the page has `goneAgain` may be older than what
+ * it has by now.
  */
-async function askWhichTeams(client: QueryClient): Promise<void> {
+async function askWhichTeams(client: QueryClient, goneAgain: () => boolean): Promise<void> {
   if (pageSpace === null) return;
   const answer = await answerOf<SpacesAnswer>(spacesPath);
-  if (answer === null || typeof answer === 'string') return;
+  if (goneAgain() || answer === null || typeof answer === 'string') return;
   client.setQueryData(spacesQuery.queryKey, teamsIn(answer));
   // The screens are told in a task of their own, by the end of which they are the team's no longer, or are as they were.
   await new Promise((next) => setTimeout(next));
@@ -147,7 +148,7 @@ async function broughtBack(client: QueryClient): Promise<void> {
     await new Promise((next) => setTimeout(next, patience.back));
     if (!goneAgain()) now = await whoReads();
   }
-  if (now !== null && typeof now !== 'string' && now.me.userId === before) await askWhichTeams(client);
+  if (now !== null && typeof now !== 'string' && now.me.userId === before) await askWhichTeams(client, goneAgain);
   clearTimeout(late);
   if (goneAgain()) return;
   if (typeof now === 'string' || signedSince()) {

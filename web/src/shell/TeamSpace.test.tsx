@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError, getJSON } from '../api/client';
 import type { CollectionDetail } from '../api/collections';
 import type { ProjectHome } from '../api/research';
+import { spacesQuery } from '../api/spaces';
 import type { Me, Problem } from '../api/types';
 import { CiteZoteroSend } from '../cite/ZoteroSend';
 import { CollectionExportSheet } from '../collections/CollectionExportSheet';
@@ -579,6 +580,27 @@ describe('a team lost while its page is open', () => {
     expect(drawnWith[0]).not.toContain('Missiles');
     await settle();
     expect(asked(fetch).slice(before).filter(({ path, space: named }) => named !== null || path.startsWith('/api/v1/spaces'))).toEqual([]);
+  });
+
+  it('is not taken back for what was asked of it before the page last went, however late that is answered', async () => {
+    const late = gate();
+    let spaces: () => unknown = () => ({ spaces: [desk] });
+    const fetch = stubServer({ ...answers, '/api/v1/me/spaces': () => spaces() });
+    const { client } = renderAt('/settings/tags', { askSession: true });
+    await screen.findByRole('button', { name: /^Missiles/ });
+    const lists = () => asked(fetch).filter(({ path }) => path === '/api/v1/me/spaces').length;
+    const page = (type: 'pagehide' | 'pageshow') => act(async () => void window.dispatchEvent(Object.assign(new Event(type), { persisted: true })));
+    await page('pagehide');
+    spaces = () => late.opened.then(() => ({ spaces: [desk] }));
+    await page('pageshow');
+    await waitFor(() => expect(lists()).toBe(2));
+    await page('pagehide');
+    spaces = () => ({ spaces: [] });
+    await page('pageshow');
+    expect(await screen.findByRole('heading', { level: 1, name: title })).toBeTruthy();
+    await act(async () => late.open());
+    await settle();
+    expect(client.getQueryData(spacesQuery.queryKey)).toEqual([]);
   });
 
   it('is opened anew by whoever is added back, and this page keeps what they were writing until then', async () => {
