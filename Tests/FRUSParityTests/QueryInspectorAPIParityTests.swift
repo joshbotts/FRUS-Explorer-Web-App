@@ -210,9 +210,9 @@ import Testing
             "The server refused the query rather than run it as something else."))
     }
 
-    /// Why a search was refused, in the app's order and by the kit's own two rules, which the kit keeps to itself
-    /// (`SearchQueryRefusal.readable(_:for:)`): the server's `SearchQueryRefusal` beside them, over the queries the kit's
-    /// tests ask the rules of and every parity query.
+    /// Why a search was refused, in the app's order and by the kit's two rules (`SearchQueryRefusal.readable(_:for:)`):
+    /// the server's `SearchQueryRefusal` beside them, over the queries the kit's tests ask the rules of and every parity
+    /// query.
     @Test func aRefusedSearchHasTheAppsReason() throws {
         func app(_ parameters: SearchParameters) -> SearchQueryRefusal? {
             let parsed = SearchService.parsedQuery(for: parameters)

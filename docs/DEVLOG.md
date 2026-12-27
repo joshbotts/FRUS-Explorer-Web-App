@@ -456,9 +456,67 @@ Phase 6's row S38g ran first and alone, before wave 1, on the owner's word of 19
 
 **Next:** phase 6's wave 1, S38b (teams in the store) beside S38e (the new name), on the owner's word. S38a, the pin move to `1.1.1-release`, follows the owner's merge of #2311 after Mac check 44, and then the app's tag.
 
+## Session 38g, second follow-up: the pin moves to `c43039b7`
+
+26 December 2026 · branch `claude/pin-c43039b7-53fab8` · [#239](https://github.com/joshbotts/FRUS-Explorer-Web-App/pull/239) · upstream `c43039b7`
+
+The pin moves from the tag `1.1.1-release`, `4313ab3a`, to `v2`'s head, `c43039b7`, two commits on, at the same build, 1.1.1 (1867), and the same index version, 81. It takes in [FRUS-Explorer#2434](https://github.com/joshbotts/FRUS-Explorer/pull/2434), which the follow-up below wrote and the owner merged that day after Mac check 45, and with it the web's steps from its two hand-overs. It is a pull request of its own (rule 5) and no row of PLAN's. It goes before S42a, which works in `Search.swift` too, and before S42b, which needs one of the members. Nothing changes for a reader but the place of a comma in a rare refusal (below), and there is no migration. The branch was cut from `main` at `f5472fd2`, #237's merge, while S39a's [#238](https://github.com/joshbotts/FRUS-Explorer-Web-App/pull/238) was open.
+
+**What the move brought:**
+- [#2434](https://github.com/joshbotts/FRUS-Explorer/pull/2434), `c43039b7`, for [#2432](https://github.com/joshbotts/FRUS-Explorer/issues/2432) and [#2433](https://github.com/joshbotts/FRUS-Explorer/issues/2433): five of the kit's functions are public, `FacetBucket`'s initializer is written out and public too, and two of the kit's tests pass on Linux's SQLite, 3.45.1.
+- [#2346](https://github.com/joshbotts/FRUS-Explorer/pull/2346), `1f224be9`: the app's pictures, website and guides, none of which the web compiles or cites.
+- Nothing else. The Swift that changed is four of the kit's files and two of its tests', none of it on the indexing path, and no bundled resource changed.
+
+**The golden files** were made again by `scripts/make-golden`, under the heavy lock on this Mac, since the kit's files are in their digest. They come from the export S38a's did, `/Users/Shared/frus-index-1.1.1-1867-golden.sqlite`, which 1.1.1 (1867) made that morning at index version 81. The owner chose it before the remake, asked through the orchestrator: "Now, reuse the export", at 01:03 UTC on the 27th, that evening here. The build is the same, and no indexing file changed.
+- Ten files changed, in their provenance alone: the source digest went from `9d4474fe…` to `4151e50b…`, and the upstream commit with it. The index summary's timings moved too. They are information, and move each time.
+- `PENDING` stays empty, and the run's `check-golden` passed. `make-golden`'s rewrite of `tools/mac-golden/Package.resolved` is left out, as at every move.
+
+**The server's copies are gone** (`docs/prep/upstream-public-members.md`), and their callers ask the kit:
+- **Why a search was refused:** `SearchQueryRefusal` asks `QueryInspector.refusesExclusionsAlone(_:)` and then `refusesNesting(_:)`, in the app's order.
+- **The marks around a quoted name:** About the Series and Corpus Analytics take `SemanticMapPlateScope.insideQuotes(_:)`, and the refusal that names a collection's documents without a summary takes `quotedList(_:locale:)`. The browser keeps its copy of the first, `web/src/quotes.ts`, since it can't call the kit, and a test holds it to the kit's.
+- **Whether a collection was matched to a document:** an empty network asks `CollectionUsageIndex.hasRow(forCollectionId:)`, by the app's own line, where the server ranked every collection over the whole series to learn it.
+
+The tests that held each copy to the kit's went with them.
+
+**Whether a sentence changed** was asked in two ways, by tests that aren't committed, and neither found a difference:
+- **Each copy beside the kit's member,** at the new pin, before the copies went. They agreed on 273,877 sentences and 95,101 lists made with the fixtures' titles, on 34,141 queries, 7,478 of them refused, and on all 3,874 collections, 1,797 of which have a row.
+- **The server's answers,** recorded over the fixture index twice before the change and once after it. They are 7,748 networks, 188 answers of About the Series and 576 of Corpus Analytics, 1,339 searches with the routes beside them, 343 of the searches refused, and 216 refusals that name a collection's documents. All three recordings are the same byte for byte, 34,632 lines.
+
+**One sentence does change, rarely,** as the cold review found. The fixtures can't show it, since no name in them holds an Arabic or a Hebrew letter. The kit joins a list of names with Foundation's list style, which puts a name with such a letter between two invisible marks. The kit then doesn't see the comma beside the quotation mark, and leaves it outside: “The Shah (…)”, “Letter to Eden,” and “Note”, with the name in Arabic in the parentheses, where the server's copy wrote “The Shah (…),”. A reader can meet it in the two refusals that list documents with no summary stored, an export's and *Give These Settings*'.
+- **The call stays,** since the kit's rule is the app's (rule 4). The app's own lists have the same fault, so it is the kit's to mend. It isn't filed: the owner has a draft.
+- **A mend was tried** on this Mac and in the Linux image, over 60,000 made-up lists. It sets every comma where the copy did, and changes no list without such a letter.
+
+**The kit's two tests** (`docs/prep/upstream-linux-sqlite-tests.md`) are out of `scripts/kit-tests-left-out`, which is empty now, so FRUSCoreKitTests runs whole on Linux. CI's step for the list prints "none" and stops, as its own script did here in the Linux image. `ChronologyPlanTests` went, since the kit's test asks about the same plans. `IndexDamageTests` stays, since it goes through the server's reset.
+
+**Runs,** on this Mac under the heavy lock:
+- **Swift:** every target with PostgreSQL, from a clean build of this package's own, in three lanes side by side with the settings `scripts/swift --postgres test` has: 7,367 tests in 21 targets, all passing, with the two named skips and nothing left out. The total is the one before this move, two more in the kit and one fewer in each of the two targets that lost a test:
+  - FRUSCoreKitTests 4,311 in 517 suites, where 4,309 ran;
+  - FRUSLightServerTests 650, FRUSParityTests 539, SourceNoteKitTests 480, FRUSLightCoreTests 366, FTS5StoreTests 223, CentralFilesIndexGeneratorTests 189, CollectionAuthorityGeneratorTests 107, ManifestGeneratorTests 73, CloudVectorsGeneratorTests 68, FRUSLanguageTests 67, SemanticVectorsKitTests 61, WordCloudKitTests 55, VolumeSourcesIndexGeneratorTests 45, FRUSRichTextTests 42, SourceProvenanceIndexGeneratorTests 34, SourceExplorerExportGeneratorTests 26, LotClaimantsIndexGeneratorTests 11, CrossRefKitTests 10, GeneratorKitTests 7 and FTS5CheckTests 3.
+- **`frus-parity check-golden`:** passing over the final tree, none pending.
+- **The browser app:** type check, linter, 1,340 tests in 126 files and the build, clean.
+- **The image:** `scripts/compose-smoke --e2e` on `frus-teams:pinc430`, with checks 2, 8 and 9 from its parity stage, passing whole: the browser suite at the root, 270 passed and 18 skipped, and under the path through nginx, 150 passed and 138 skipped, with the sign-in, the accounts, the teams and check 14.
+- **After the review's fix:** the six suites of FRUSParityTests that this branch's code reaches, 37 tests, all passing.
+- The session made its servers for itself, and changed nothing on the owner's two installs.
+
+**A cold review,** by a fresh subagent given the range and none of this session's reasoning, found the sentence above and no other fault in the code. It compiled the old rule and the kit's and compared 332,451 made-up lists. Each of the 50,564 that differ holds a right-to-left letter. It also found:
+- **No test put a name that ends in a period in a list** any more. `ServerWordsParityTests` does now.
+- **Small slips in the records,** which are put right: two sentences of PLAN's that this move or an earlier merge had overtaken, what #2346 changed, and the golden files' timings, which two records left out.
+
+**For S42a and S42b:**
+- **S42a** can start in `Search.swift` once this has merged. Only `SearchQueryRefusal` changed there, 29 lines shorter.
+- **S42b** makes the facets' volume rows again with `FacetBucket(key:label:count:)`. Its steps are at the end of `upstream-public-members.md`, and the lines they give still hold.
+- **A list of names** by the kit's `quotedList(_:locale:)` has the fault above until the kit mends it.
+- **A kit test that can't hold on Linux** goes in `scripts/kit-tests-left-out` with its reason. CI's step for the list takes only the reasons it knows, in `ci.yml`, so a new one goes there too.
+
+**Delivered here:** the pin; the golden files; the code and tests above; this entry; the README's line on the pin; PLAN's status, S42b's row, Mac check 45 and a paragraph; COORDINATION's opening, §1, §5 and §6; SPEC's lines on the index; and `docs/prep/`, with a Taken section in each of the two hand-overs.
+
+**Next:** wave 5, now that S39a's #238 has merged: S39c beside S40a, and S42a once this has.
+
 ## Session 38g, follow-up: the kit's members and tests the web waits for, one upstream pull request
 
 26 December 2026 · branch `claude/musing-bouman-1dfe2a` · [#237](https://github.com/joshbotts/FRUS-Explorer-Web-App/pull/237) · upstream `4313ab3a`, S38a's, unchanged here; [FRUS-Explorer#2434](https://github.com/joshbotts/FRUS-Explorer/pull/2434), open · records alone
+
+**Since merged** (the entry above records the pin's move past it): the owner merged FRUS-Explorer#2434 on 26 December, at 20:53 UTC, as `c43039b7`, which closed both issues, so Mac check 45 is done.
 
 On 26 December the owner had five issues filed on `FRUS-Explorer`. Three are the app's own to mend, [#2429](https://github.com/joshbotts/FRUS-Explorer/issues/2429) to [#2431](https://github.com/joshbotts/FRUS-Explorer/issues/2431). The other two are for the web to write, since only the web needs them, and this session answered both in one pull request, as S38g did for #2197 and #2273. It is `claude/web-public-members-linux-tests`, cut from `v2` at `1f224be9` (#2346). It's labelled `Mac`, its body asks for Mac verification (Mac check 45), and the owner merges it. This repository changes only its records.
 

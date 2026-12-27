@@ -1,15 +1,11 @@
-# The kit's tests that can't hold on the image's SQLite, 3.45.1, though the code they test does. `scripts/swift test` and
-# CI's Test step leave out each test named here, a regular expression to a line as `swift test --skip` takes one, and run
-# every other. CI then runs these alone and expects each to fail, and only as its reason here says, so that the rest of
-# what it asks is still held, and a name goes once a pin move or a newer SQLite makes its test pass. The daily watch of the
-# app's v2 (scripts/upstream-watch) leaves them out too. SPEC's check 1 names them, and
-# docs/prep/upstream-linux-sqlite-tests.md says what each would need.
-
-# It asks for "FOR LAST 2 TERMS OF ORDER BY", newer versions' words for the query plan that 3.45.1 says is "FOR RIGHT
-# PART OF ORDER BY". FRUSLightCoreTests' ChronologyPlanTests holds the same plans in either's words.
-FRUSCoreKitTests\.ChronologyQueryTests/theDatesAreReadInTheirOwnOrder\(\)
-
-# One of its ten cases, the text index's own pages, asks for a quick check of an index whose full-text table can't be
-# opened, which 3.45.1 refuses to prepare. FRUSLightCoreTests' IndexDamageTests ruins all ten through the server's reset,
-# and holds what the wipe keeps: the changes an update made, with the reviews of them, and the names of the tags.
-FRUSCoreKitTests\.DamagedIndexTests/theWipeMendsTheIndex\(ruined:\)
+# The kit's tests that can't hold on the image's SQLite, 3.45.1, though the code they test does: none, since the pin moved
+# to c43039b7, where FRUS-Explorer#2434 lets the two that were named here pass. `scripts/swift test` and CI's Test step
+# leave out each test named here, a regular expression to a line as `swift test --skip` takes one, and run every other. CI
+# then runs these alone and expects each to fail, and only as its reason says, so that the rest of what it asks is still
+# held, and a name goes once a pin move or a newer SQLite makes its test pass. The daily watch of the app's v2
+# (scripts/upstream-watch) leaves them out too.
+#
+# A name comes in with its reason in a comment above it, the same reason among those CI's step for this list takes
+# (.github/workflows/ci.yml, "The kit's tests left out"), and a test of this repository's own for the part that can't be
+# asked here (SPEC's check 1). docs/prep/upstream-linux-sqlite-tests.md says what the two before it asked, and what mended
+# them.

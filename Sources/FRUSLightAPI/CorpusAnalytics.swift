@@ -1057,7 +1057,7 @@ struct CorpusAnalyticsView {
     var empty: CorpusAnalyticsAnswer.Notice {
         CorpusAnalyticsAnswer.Notice(
             title: appWords("analytics.empty.title", "No Results"),
-            detail: insideQuotes(isScoped
+            detail: SemanticMapPlateScope.insideQuotes(isScoped
                 ? appWords("analytics.empty.detail.scope", "No indexed document in this scope matches “\(quotedTerm)”. Choose another scope above the chart.")
                 : appWords("analytics.empty.detail", "No indexed documents match “\(quotedTerm)”.")))
     }
@@ -1075,7 +1075,7 @@ struct CorpusAnalyticsView {
         let first = String(yearRangeStart), last = String(yearRangeEnd)
         return CorpusAnalyticsAnswer.Notice(
             title: appWords("analytics.years.empty.title", "No Matches in These Years"),
-            detail: insideQuotes(first == last
+            detail: SemanticMapPlateScope.insideQuotes(first == last
                 ? String(format: appWords("analytics.years.empty.detail.oneYear", "No document dated in %1$@ matches “%2$@”. Choose other years above the chart."),
                          first, quotedTerm)
                 : String(format: appWords("analytics.years.empty.detail", "No document dated from %1$@ to %2$@ matches “%3$@”. Choose other years above the chart."),
