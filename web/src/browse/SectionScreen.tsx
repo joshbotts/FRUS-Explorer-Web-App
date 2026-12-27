@@ -3,6 +3,7 @@
 // volume's order, each named as the reader heads it: by the kit's rule for lists from the index's
 // entry, or, for one the index lacks, by the head the server parses from its TEI. A Sources section
 // shows the volume's Sources outline, as the app's Browse opens `VolumeSourcesView` for one (S22d).
+// Once its volume has been removed, it says that alone, as the volume's own page does (S42b).
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getRouteApi, Link } from '@tanstack/react-router';
 import { useId } from 'react';
@@ -16,6 +17,7 @@ import { plainTitle, useDocumentTitle } from '../shell/useDocumentTitle';
 import { VolumeSourcesOutline } from '../sources/VolumeSourcesOutline';
 import { Breadcrumb } from './Breadcrumb';
 import { SectionTree } from './SectionTree';
+import { VolumeRemoved, volumeRemoved } from './VolumeRemoved';
 
 const route = getRouteApi('/browse/$volumeId/$sectionId');
 
@@ -32,6 +34,7 @@ export function SectionScreen() {
   const { volumeId, sectionId } = route.useParams();
   const page = useQuery(sectionQuery(volumeId, sectionId));
   const queryClient = useQueryClient();
+  const removed = volumeRemoved(page);
   const data = page.data;
   // The volume's page, when it has been read, already names the section.
   const structure = queryClient.getQueryData(volumeQuery(volumeId).queryKey)?.structure;
@@ -53,13 +56,14 @@ export function SectionScreen() {
       <h1 tabIndex={-1} data-loading={page.isPending && !known ? 'true' : undefined}>
         {plainTitle(title)}
       </h1>
-      {page.isError && (
+      {removed && <VolumeRemoved />}
+      {page.isError && !removed && (
         <p className="error" role="alert">
           {page.error instanceof ApiError ? page.error.message : String(page.error)}
         </p>
       )}
       {page.isPending && <p role="status">{copy.browse.loading}</p>}
-      {data && (
+      {data && !removed && (
         <>
           {data.section.documentCount > 0 && (
             <p className="count">{copy.browse.documentCoverage(data.section.indexedDocumentCount, data.section.documentCount)}</p>

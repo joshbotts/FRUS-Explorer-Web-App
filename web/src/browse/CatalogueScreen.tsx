@@ -3,7 +3,7 @@
 // (Title, Published, Era, Length) are its own code, and wait for an upstream move into the kit.
 import { useQuery } from '@tanstack/react-query';
 import { getRouteApi, Link } from '@tanstack/react-router';
-import { useId } from 'react';
+import { useId, useRef } from 'react';
 import { ApiError } from '../api/client';
 import { volumesQuery } from '../api/endpoints';
 import type { Volume } from '../api/types';
@@ -67,6 +67,7 @@ export function CatalogueScreen() {
   const volumes = useQuery(volumesQuery);
   useDocumentTitle(copy.browse.title);
   const filterId = useId();
+  const indexedOnly = useRef<HTMLInputElement>(null);
 
   function update(changes: Partial<CatalogueSearch>) {
     void navigate({ search: (previous: CatalogueSearch) => ({ ...previous, ...changes }), replace: true });
@@ -111,6 +112,7 @@ export function CatalogueScreen() {
         </label>
         <label>
           <input
+            ref={indexedOnly}
             type="checkbox"
             checked={search.indexed === true}
             onChange={(event) => update({ indexed: event.target.checked ? true : undefined })}
@@ -136,6 +138,18 @@ export function CatalogueScreen() {
             <div className="empty">
               <h2>{copy.browse.noMatches}</h2>
               <p>{emptyListDetail(matching.length, search.subseries)}</p>
+              {/* Only where the checkbox alone hides them, as the app offers it. The checkbox takes the focus, since the button goes. */}
+              {matching.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    indexedOnly.current?.focus();
+                    update({ indexed: undefined });
+                  }}
+                >
+                  {copy.browse.showAll}
+                </button>
+              )}
             </div>
           ) : (
             <ul className="volume-list" aria-label={copy.browse.title}>

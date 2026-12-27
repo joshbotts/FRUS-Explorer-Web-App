@@ -1107,6 +1107,11 @@ export const copy = {
     noMatchesFilters: 'No volumes match the current filters.',
     /** Under it where the checkbox alone hides every volume, the app's sentence for its downloaded-only filter, with a server's word for it. */
     noneIndexed: 'This list shows indexed volumes only, and none of these is indexed on this server.',
+    /** The app's button there (`library.empty.showAll`), which turns the checkbox off. */
+    showAll: 'Show All Volumes',
+    /** The app's title for a volume that was added from a file and is gone (`VolumeRemovedCopy`), over the web's own sentences: an admin adds one here. */
+    removed: 'Volume Removed',
+    removedDetail: 'An admin added this volume to this server from a file, and has since removed it. To read it again, ask the person who runs this server to add that file.',
     partial: 'Partial',
     planned: 'Planned',
     indexed: 'Indexed',

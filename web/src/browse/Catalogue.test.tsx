@@ -57,8 +57,23 @@ describe('Browse’s empty list', () => {
     expect(await shown(), 'a subseries of which this server indexes nothing').toBe(none);
   });
 
-  it('does not blame the checkbox where the text matches no volume at all', async () => {
+  it('offers every one of them there by its button, which turns the checkbox off and leaves the rest of the filter (S42b)', async () => {
+    const { router } = browse('/browse?subseries=1961–1963&q=Cuba&indexed=true');
+    await shown();
+    const button = screen.getByRole('button', { name: 'Show All Volumes' });
+    button.focus();
+    await userEvent.setup().keyboard('{Enter}');
+    expect(await screen.findByRole('link', { name: 'Cuba, 1961–1962' })).toBeTruthy();
+    expect(await shown()).toEqual(['Cuba, 1961–1962']);
+    expect(router.state.location.search).toEqual({ q: 'Cuba', subseries: '1961–1963' });
+    const checkbox = screen.getByRole<HTMLInputElement>('checkbox', { name: 'Indexed on this server' });
+    expect([checkbox.checked, document.activeElement === checkbox]).toEqual([false, true]);
+    expect(screen.queryByRole('button', { name: 'Show All Volumes' })).toBeNull();
+  });
+
+  it('does not blame the checkbox where the text matches no volume at all, nor offer them all', async () => {
     browse('/browse?q=Suez&indexed=true');
     expect(await shown()).toBe('No volume title or number matches this search.');
+    expect(screen.queryByRole('button', { name: 'Show All Volumes' })).toBeNull();
   });
 });

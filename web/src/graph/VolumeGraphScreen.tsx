@@ -16,6 +16,7 @@ import { NetworkList } from '../analytics/NetworkList';
 import type { MoveView } from '../analytics/networkView';
 import { DataTable } from '../analytics/PersonAnalyticsScreen';
 import { errorMessage } from '../api/client';
+import { VolumeRemoved, volumeRemoved } from '../browse/VolumeRemoved';
 import { type ConnectedPartner, type ConnectedVolume, type VolumeConnections, volumeConnectionsQuery, volumeDocumentsQuery } from '../api/volumeConnections';
 import { copy } from '../copy';
 import { noIndexTitle } from '../noIndex';
@@ -65,7 +66,9 @@ export function VolumeGraphScreen() {
       <h1 tabIndex={-1} data-loading={connections.isPending ? 'true' : undefined}>
         {heading}
       </h1>
-      {answer ? (
+      {volumeRemoved(connections) ? (
+        <VolumeRemoved />
+      ) : answer ? (
         <>
           <p className="volume-graph-title">
             <Link to="/browse/$volumeId" params={{ volumeId }}>

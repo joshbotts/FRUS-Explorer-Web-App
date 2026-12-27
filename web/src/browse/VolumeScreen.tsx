@@ -1,6 +1,7 @@
 // A volume (SPEC, Browse): its title, publication and editors, how many of its documents this
 // server indexes, and its sections; or, when neither the index nor the TEI gives its sections, the
 // index's reading order. A page link that opened it says why first, with the printed page it was to.
+// Once the volume has been removed, as an admin can one they added, it says that alone (S42b).
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getRouteApi, Link, useLocation } from '@tanstack/react-router';
 import type { ReactNode } from 'react';
@@ -13,6 +14,7 @@ import { plainTitle, useDocumentTitle } from '../shell/useDocumentTitle';
 import { Breadcrumb } from './Breadcrumb';
 import { SectionTree } from './SectionTree';
 import { VolumeAnnotations } from './VolumeAnnotations';
+import { VolumeRemoved, volumeRemoved } from './VolumeRemoved';
 
 const route = getRouteApi('/browse/$volumeId');
 
@@ -20,6 +22,7 @@ export function VolumeScreen() {
   const { volumeId } = route.useParams();
   const volume = useQuery(volumeQuery(volumeId));
   const queryClient = useQueryClient();
+  const removed = volumeRemoved(volume);
   const data = volume.data;
   // The catalogue, when it has been read, already names the volume.
   const listed = queryClient.getQueryData(volumesQuery.queryKey)?.items.find((item) => item.volumeId === volumeId);
@@ -38,12 +41,13 @@ export function VolumeScreen() {
       <h1 tabIndex={-1} data-loading={volume.isPending && !listed ? 'true' : undefined}>
         {plainTitle(title)}
       </h1>
-      {volume.isError && (
+      {removed && <VolumeRemoved />}
+      {volume.isError && !removed && (
         <p className="error" role="alert">
           {volume.error instanceof ApiError ? volume.error.message : String(volume.error)}
         </p>
       )}
-      {data && (
+      {data && !removed && (
         <>
           {/* First, as the app puts each first: above the volume's details and contents for a page nothing in it
               opens, and, until the server indexes the volume, for a page it can name no document on. */}
