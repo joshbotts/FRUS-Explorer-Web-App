@@ -209,8 +209,10 @@ import Testing
              Self.archivalServer, #"let scopable = scopableVolumeIds(resources)"#),
             (Self.view, #"let groups = try await pipeline.archivalLibraryGroups() let collectionGroups = try await pipeline.archivalLibraryCollectionGroups() libraryProfile = ArchivalLibraryProfile.make(groups: groups, collectionGroups: collectionGroups, coverage: coverage, authority: authority)"#,
              Self.libraryServer, #"let groups = try await pipeline.archivalLibraryGroups() let collectionGroups = try await pipeline.archivalLibraryCollectionGroups() return ArchivalLibraryProfile.make(groups: groups, collectionGroups: collectionGroups, coverage: coverage, authority: authority)"#),
+            // A query that fails leaves the app's profile empty, so its page says No Source Notes Yet, which is wrong
+            // (FRUS-Explorer#2431); the server says that it couldn't read them (PLAN's S42b).
             (Self.view, #"libraryProfile = .empty"#,
-             Self.libraryServer, #"return .empty"#),
+             Self.libraryServer, #"throw APIProblem(.internalServerError, code: "SOURCE_NOTES_UNREAD", detail: unread)"#),
             // Every volume a reader can have, side-loaded ones among them, so that the chart by era has their notes too.
             (Self.view, #"let coverage = ArchivalVolumeCoverage.map(from: appState?.manifestStore.browsableEntries ?? []) let authority = CollectionAuthorityStore.shared"#,
              Self.libraryServer, #"let coverage = ArchivalVolumeCoverage.map(from: resources.manifest + resources.localVolumes) let authority = resources.collectionAuthority"#),

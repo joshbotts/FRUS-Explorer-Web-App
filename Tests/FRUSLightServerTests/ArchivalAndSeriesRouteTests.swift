@@ -10,6 +10,7 @@ import FRUSLightTestSupport
 import Foundation
 import Hummingbird
 import HummingbirdTesting
+import Logging
 import Testing
 
 @testable import FRUSLightAPI
@@ -424,6 +425,27 @@ import Testing
             let csv = try await client.execute(uri: "/api/v1/analytics/archives/export?chart=collections&timeZone=UTC", method: .get)
             #expect(problemCode(csv) == "NOTHING_TO_EXPORT")
         }
+    }
+
+    /// An index whose source notes can't be read (PLAN's S42b): the page and its files say so, and not that the volumes have no
+    /// source notes. The failure isn't kept, so whoever asks next reads the index again.
+    @Test func yourLibraryWhoseSourceNotesCannotBeRead() async throws {
+        let fixture = try await UserDataFixture(indexed: true, edits: "ALTER TABLE document_sources RENAME TO document_sources_away;")
+        defer { withExtendedLifetime(fixture) {} }
+        try await fixture.app.test(.router) { client in
+            for uri in ["library"] + ["composition", "bands", "collections"].map({ "export?chart=\($0)&timeZone=UTC" }) {
+                let refused = try problem(try await client.execute(uri: "/api/v1/analytics/archives/\(uri)", method: .get), .internalServerError)
+                #expect(refused.code == "SOURCE_NOTES_UNREAD", "\(uri)")
+                #expect(refused.detail == "This server couldn’t read the source notes in its index. Try again in a moment. If this keeps happening, tell the person who runs it.")
+            }
+        }
+        let server = fixture.server
+        let served = try await ServedIndexProvider(state: server.state, resources: server.resources,
+                                                   volumesDirectory: server.reader.volumesDirectory).served()
+        await #expect(throws: APIProblem.self) {
+            try await ArchivalLibraryRoutes.profile(served: served, resources: server.resources, logger: Logger(label: "test"))
+        }
+        #expect(await served.archivalLibrary.count == 0)
     }
 
     /// What About the Series says of its charts by decade (PLAN's S38a): every decade the years touch is drawn, whole, which

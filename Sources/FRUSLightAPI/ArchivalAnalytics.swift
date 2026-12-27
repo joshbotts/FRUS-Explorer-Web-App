@@ -21,6 +21,7 @@ import FRUSCoreKit
 import FRUSLightCore
 import Foundation
 import Hummingbird
+import Logging
 
 // MARK: - The context
 
@@ -247,17 +248,17 @@ enum ArchivalAnalyticsRoutes {
         ArchivalNetworkRoutes.add(to: router, provider: provider, resources: resources)
         ArchivalFlowsRoutes.add(to: router, provider: provider, resources: resources)
         ArchivalLibraryRoutes.add(to: router, provider: provider, resources: resources)
-        router.get("/api/v1/analytics/archives/export") { request, _ -> Response in
+        router.get("/api/v1/analytics/archives/export") { request, context -> Response in
             let query = try FormQuery(request.uri.query)
             let chart = try query.choice("chart", among: ArchivalAnalyticsChart.allCases) ?? .ranking
             try query.refuseUnknown(parameters(for: chart).union(["chart", "timeZone"]))
             let timeZone = try AnalyticsFigures.timeZone(query)
             let now = Date()
-            let (table, provenance) = try await export(chart, query: query, provider: provider, resources: resources)
+            let (table, provenance) = try await export(chart, query: query, provider: provider, resources: resources, logger: context.logger)
             let csv = table.provenancedCSV(provenance, for: CorpusAnalyticsRoutes.host(timeZone: timeZone))
             return AnalyticsFigures.csv(csv, name: CorpusAnalyticsRoutes.filenameStem(title: provenance.figureTitle, date: now, timeZone: timeZone))
         }
-        router.get("/api/v1/analytics/archives/plate") { request, _ -> AnalyticsPlate in
+        router.get("/api/v1/analytics/archives/plate") { request, context -> AnalyticsPlate in
             let query = try FormQuery(request.uri.query)
             let chart = try query.choice("chart", among: ArchivalAnalyticsChart.allCases) ?? .ranking
             try query.refuseUnknown(parameters(for: chart).union(["chart", "timeZone"]))
@@ -267,7 +268,7 @@ enum ArchivalAnalyticsRoutes {
             }
             let timeZone = try AnalyticsFigures.timeZone(query)
             let now = Date()
-            let (_, provenance) = try await export(chart, query: query, provider: provider, resources: resources)
+            let (_, provenance) = try await export(chart, query: query, provider: provider, resources: resources, logger: context.logger)
             return AnalyticsPlate(provenance, host: CorpusAnalyticsRoutes.host(timeZone: timeZone), date: now)
         }
     }
@@ -457,7 +458,7 @@ enum ArchivalAnalyticsRoutes {
     /// A chart's table and statement, as each of the app's export controls makes it, refused where the control is
     /// disabled (an empty table).
     static func export(_ chart: ArchivalAnalyticsChart, query: FormQuery, provider: ServedIndexProvider,
-                       resources: ServerResources) async throws -> (ChartInspectorData, AnalyticsProvenance) {
+                       resources: ServerResources, logger: Logger) async throws -> (ChartInspectorData, AnalyticsProvenance) {
         func nothing(_ what: String) -> APIProblem {
             APIProblem(.notFound, code: "NOTHING_TO_EXPORT", detail: "\(what) holds nothing to export.")
         }
@@ -480,7 +481,7 @@ enum ArchivalAnalyticsRoutes {
             return try await ArchivalFlowsRoutes.export(query: query, resources: resources)
         case .composition, .bands, .collections:
             let served = try await provider.served()
-            let profile = try await ArchivalLibraryRoutes.profile(served: served, resources: resources)
+            let profile = try await ArchivalLibraryRoutes.profile(served: served, resources: resources, logger: logger)
             withExtendedLifetime(served) {}
             let view = ArchivalLibraryView(profile: profile, indexedVolumeIds: served.indexedVolumeIds, resources: resources)
             let (table, provenance) = view.export(chart)

@@ -2,14 +2,16 @@
 // the app's `ArchivalAnalyticsView` counts it in the volumes its reader has indexed. The profile is the kit's
 // `ArchivalLibraryProfile.make` over the pipeline's two grouped queries (`archivalLibraryGroups()`,
 // `archivalLibraryCollectionGroups()`), the years of every volume the index can hold and the authority, as the view's
-// `loadLibraryIfNeeded()` loads it, computed once for the served index and kept (`ServedIndex.archivalLibrary`); a query
-// that fails leaves the profile empty, as the view's does. The page's first sentences and the collections' caption are the
+// `loadLibraryIfNeeded()` loads it, computed once for the served index and kept (`ServedIndex.archivalLibrary`). A query
+// that fails is refused with why, and isn't kept, so the page can ask again (PLAN's S42b); the view's leaves the profile
+// empty, and says No Source Notes Yet (FRUS-Explorer#2431). The page's first sentences and the collections' caption are the
 // kit's (`ArchivalCounts`); the cards, their tables and their other words are the view's, mirrored under its names.
 
 import FRUSCoreKit
 import FRUSLightCore
 import Foundation
 import Hummingbird
+import Logging
 
 /// Your Library's cards (`yourLibraryMode`).
 public struct ArchivalLibraryAnswer: Codable, Equatable, Sendable, ResponseEncodable {
@@ -79,10 +81,10 @@ public struct ArchivalLibraryAnswer: Codable, Equatable, Sendable, ResponseEncod
 
 enum ArchivalLibraryRoutes {
     static func add(to router: Router<APIRequestContext>, provider: ServedIndexProvider, resources: ServerResources) {
-        router.get("/api/v1/analytics/archives/library") { request, _ -> ArchivalLibraryAnswer in
+        router.get("/api/v1/analytics/archives/library") { request, context -> ArchivalLibraryAnswer in
             try FormQuery(request.uri.query).refuseUnknown([])
             let served = try await provider.served()
-            let profile = try await profile(served: served, resources: resources)
+            let profile = try await profile(served: served, resources: resources, logger: context.logger)
             let answer = ArchivalLibraryView(profile: profile, indexedVolumeIds: served.indexedVolumeIds, resources: resources).answer()
             withExtendedLifetime(served) {}
             return answer
@@ -90,9 +92,9 @@ enum ArchivalLibraryRoutes {
     }
 
     /// The view's `loadLibraryIfNeeded()`, once for the served index and kept: the pipeline's two grouped queries over
-    /// the volumes' years and the authority, or the empty profile when a query fails. A failure is not kept, so the
-    /// next visit asks again, as the app's view does.
-    static func profile(served: ServedIndex, resources: ServerResources) async throws -> ArchivalLibraryProfile {
+    /// the volumes' years and the authority. A query that fails says so, since an empty profile would say that the volumes
+    /// have no source notes, and isn't kept, so whoever asks next reads the index again.
+    static func profile(served: ServedIndex, resources: ServerResources, logger: Logger) async throws -> ArchivalLibraryProfile {
         do {
             return try await served.archivalLibrary.value(for: 0) {
                 let pipeline = served.pipeline
@@ -109,10 +111,18 @@ enum ArchivalLibraryRoutes {
                     groups: groups, collectionGroups: collectionGroups,
                     coverage: coverage, authority: authority)
             }
+        } catch let gone as ClientClosedConnection {
+            throw gone
         } catch {
-            return .empty
+            logger.error("The source notes in the index could not be read for Archival Analytics: \(error)")
+            throw APIProblem(.internalServerError, code: "SOURCE_NOTES_UNREAD", detail: unread)
         }
     }
+
+    /// What the page says when the index's source notes couldn't be read. The app's own page has no words for it yet; these
+    /// follow the kit's for the people it couldn't read (`PersonMentionStore`), whose reader can index the volumes again,
+    /// where a server's can only tell the person who runs it.
+    static let unread = "This server couldn’t read the source notes in its index. Try again in a moment. If this keeps happening, tell the person who runs it."
 }
 
 /// What `ArchivalAnalyticsView`'s Your Library cards decide, under their names; held to the app's source by the mirror
