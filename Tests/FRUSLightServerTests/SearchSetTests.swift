@@ -12,6 +12,7 @@ import FRUSLightTestSupport
 import Foundation
 import Hummingbird
 import HummingbirdTesting
+import Synchronization
 import Testing
 
 @testable import FRUSLightAPI
@@ -523,6 +524,45 @@ import Testing
             #expect(try await owner.send(.delete, "/api/v1/me/volume-scopes/\(new.id)").status == .noContent)
             let gone = try await owner.get("/api/v1/me/volume-scopes/\(new.id)")
             #expect(gone.status == .notFound && problemCode(gone) == "SCOPE_NOT_FOUND")
+        }
+    }
+
+    /// While another index is put in place, a page that reads a scope or a corpus is told to wait, and a change of one is
+    /// answered as made, saying nothing of what the index holds of it.
+    @Test func aScopeOrACorpusChangedWhileAnIndexIsPutInPlaceIsAnsweredAsChanged() async throws {
+        let fixture = try await UserDataFixture(indexed: true)
+        defer { withExtendedLifetime(fixture) {} }
+        let corpus = Mutex("")
+        try await fixture.app.test(.router) { client in
+            let made = try await Self.corpus(Browser(client: client), "Treaties", "keywords=treaties")
+            #expect(made.coverage != nil)
+            corpus.withLock { $0 = made.id }
+        }
+        try fixture.server.putAnotherIndexInPlace()
+        // Another app over the same store, which has opened no stack.
+        try await fixture.app.test(.router) { client in
+            let owner = Browser(client: client)
+            func waits(_ path: String, sourceLocation: SourceLocation = #_sourceLocation) async throws {
+                let response = try await owner.get("/api/v1/me/\(path)")
+                #expect(try problem(response, .serviceUnavailable, sourceLocation: sourceLocation).code == "INDEX_NOT_READY", sourceLocation: sourceLocation)
+            }
+            let response = try await owner.send(.post, "/api/v1/me/volume-scopes", #"{"name": "Cuba", "volumeIds": ["frus1961-63v06"]}"#)
+            #expect(response.status == .created, "\(String(buffer: response.body))")
+            let scope = try decode(VolumeScope.self, response)
+            #expect(scope.name == "Cuba" && scope.cataloguedCount == 1 && scope.indexedResolution == nil && scope.indexedVolumeIds == nil)
+            let renamed = try await owner.send(.patch, "/api/v1/me/volume-scopes/\(scope.id)", #"{"name": "Cuba, 1961"}"#)
+            #expect(renamed.status == .ok, "\(String(buffer: renamed.body))")
+            #expect(try decode(VolumeScope.self, renamed).name == "Cuba, 1961")
+            #expect(try fixture.store.searchSets(.volumeScopes, of: "owner").map { try VolumeScopeRoutes.read($0).name } == ["Cuba, 1961"])
+
+            let id = corpus.withLock { $0 }
+            let again = try await owner.send(.patch, "/api/v1/me/working-corpora/\(id)", #"{"name": "Treaties, 1961"}"#)
+            #expect(again.status == .ok, "\(String(buffer: again.body))")
+            #expect(try decode(WorkingCorpus.self, again).name == "Treaties, 1961")
+            #expect(try decode(WorkingCorpus.self, again).coverage == nil)
+            #expect(try fixture.store.searchSets(.workingCorpora, of: "owner").map { try WorkingCorpusRoutes.read($0).name } == ["Treaties, 1961"])
+
+            for path in ["volume-scopes", "volume-scopes/\(scope.id)", "working-corpora", "working-corpora/\(id)"] { try await waits(path) }
         }
     }
 

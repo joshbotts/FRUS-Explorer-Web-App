@@ -13,6 +13,7 @@ import FRUSLightTestSupport
 import Foundation
 import Hummingbird
 import HummingbirdTesting
+import Synchronization
 import Testing
 
 @testable import FRUSLightAPI
@@ -154,6 +155,75 @@ import Testing
             let held = try #require(try Self.held(fixture, plan.id.uuidString))
             #expect(held.documents.map(\.lastModified) == [UserStoreDate.rounded(Self.earlier), UserStoreDate.rounded(Self.earlier)])
             #expect(held.targets.map(\.lastModified) == [UserStoreDate.rounded(Self.earlier), UserStoreDate.rounded(Self.earlier)])
+        }
+    }
+
+    /// While another index is put in place, a page that reads a plan is told to wait, and a change of one is answered as made,
+    /// with nothing derived from the index. Told to wait as well, a field that saves itself would take what it sent for unsaved,
+    /// and words put back in it for the record's, while the record has the others.
+    @Test func aChangeWhileAnIndexIsPutInPlaceIsAnsweredAsMade() async throws {
+        let fixture = try await UserDataFixture(indexed: true)
+        defer { withExtendedLifetime(fixture) {} }
+        let plan = Self.macPlan()
+        try Self.stored(fixture, plan)
+        let vienna = Mutex("")
+        try await fixture.app.test(.router) { client in
+            let owner = Browser(client: client)
+            let project = try await Self.project(owner, "Vienna", question: "Who asked for it?")
+            try await Self.note(owner, on: "d1", project: project)
+            vienna.withLock { $0 = project }
+        }
+        try fixture.server.putAnotherIndexInPlace()
+        // Another app over the same store, which has opened no stack.
+        try await fixture.app.test(.router) { client in
+            let owner = Browser(client: client)
+            func waits(_ response: TestResponse, sourceLocation: SourceLocation = #_sourceLocation) throws {
+                #expect(try problem(response, .serviceUnavailable, sourceLocation: sourceLocation).code == "INDEX_NOT_READY", sourceLocation: sourceLocation)
+            }
+            func made(_ response: TestResponse, _ status: HTTPResponse.Status = .ok, sourceLocation: SourceLocation = #_sourceLocation) throws -> VisitPlanDetail {
+                let detail = try Self.detail(response, status, sourceLocation: sourceLocation)
+                #expect(!detail.served && detail.sections.isEmpty, sourceLocation: sourceLocation)
+                return detail
+            }
+            let id = plan.id.uuidString
+            let path = "/api/v1/me/visits/\(id)"
+            try waits(try await owner.get(path))
+
+            #expect(try made(try await owner.send(.patch, path, #"{"name": "Berlin trip"}"#)).name == "Berlin trip")
+            #expect(try made(try await owner.send(.post, "\(path)/duplicate"), .created).name == "Berlin trip copy")
+            let seeds = try Self.json(["documents": [["volumeId": Self.volume, "documentId": "d3"]], "includeSource": true, "includeExternalRefs": false])
+            #expect(try made(try await owner.send(.post, "\(path)/documents", seeds)).documents.count == 3)
+            let off = try made(try await owner.send(.patch, "\(path)/documents", try Self.json(["key": "\(Self.volume)/d2", "includeSource": false])))
+            #expect(off.documents.map(\.includeSource) == [true, false, true])
+            #expect(try made(try await owner.send(.delete, "\(path)/documents?key=\(Self.volume)%2Fd3")).documents.count == 2)
+            let tier = try #require(try made(try await owner.send(.post, "\(path)/tiers"), .created).tiers.last?.id)
+            #expect(try made(try await owner.send(.patch, "\(path)/tiers/\(tier)", #"{"label": "If time allows"}"#)).tiers.last?.label == "If time allows")
+            #expect(try made(try await owner.send(.post, "\(path)/tiers/\(tier)/move", #"{"by": -2}"#)).tiers.first?.id == tier)
+            #expect(try made(try await owner.send(.delete, "\(path)/tiers/\(tier)")).tiers.map(\.label) == ["First morning", nil])
+
+            // Plan a Visit makes a plan, Re-seed adds to it, and New Archives Visit makes another.
+            let project = vienna.withLock { $0 }
+            let planned = try await owner.send(.post, "/api/v1/me/projects/\(project)/visit")
+            #expect(planned.status == .created, "\(String(buffer: planned.body))")
+            let its = try decode(ProjectVisitAnswer.self, planned).plan
+            #expect(its.name == "Vienna" && its.documents.count == 1 && !its.served)
+            #expect(try made(try await owner.send(.delete, "/api/v1/me/visits/\(its.id)/documents?key=\(Self.volume)%2Fd1")).documents.isEmpty)
+            let reseeded = try await owner.send(.post, "/api/v1/me/visits/\(its.id)/reseed")
+            #expect(reseeded.status == .ok, "\(String(buffer: reseeded.body))")
+            #expect(try decode(VisitReseedAnswer.self, reseeded).added == 1)
+            #expect(try made(try await owner.send(.post, "/api/v1/me/visits", #"{"name": "Geneva"}"#), .created).name == "Geneva")
+
+            // The store has what each answer said.
+            let held = try #require(try Self.held(fixture, id))
+            #expect(held.name == "Berlin trip" && held.documents.count == 2 && held.tiers.map(\.label) == ["First morning", nil])
+            #expect(try Self.held(fixture, its.id)?.documents.count == 1)
+
+            // What asks for the index before it writes, or only opens a plan, waits; and nothing of it is written.
+            try waits(try await owner.send(.patch, "\(path)/targets", try Self.json(["key": "lot|66D204", "note": "Box 9"])))
+            try waits(try await owner.send(.delete, "\(path)/targets?key=lot%7C66D204"))
+            try waits(try await owner.send(.post, "/api/v1/me/projects/\(project)/visit"))
+            #expect(try Self.held(fixture, id) == held)
+            try waits(try await owner.get(path))
         }
     }
 

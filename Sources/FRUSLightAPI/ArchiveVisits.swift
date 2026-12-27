@@ -495,13 +495,15 @@ enum ArchiveVisitRoutes {
             let rows = try await added(plan, for: access.space, in: store, by: access.making(at: time))
             let location = access.location("visits/\(plan.id.uuidString)", context)
             return EditedResponse(status: .created, headers: [.location: location],
-                                  response: try await answer(rows, projects: projects, provider: provider, resources: resources))
+                                  response: try await answer(changed: rows, projects: projects, provider: provider, resources: resources))
         }
         me.get("visits/:planId") { request, context -> VisitPlanDetail in
             try FormQuery(request.uri.query).refuseUnknown([])
             let access = try context.requireAccess()
             let rows = try await rows(try context.parameters.require("planId"), of: access.space, in: store)
-            return try await answer(rows, projects: try await projects(of: access.space, in: store), provider: provider, resources: resources)
+            // An index being put in place is a 503, as for a search: the page asks again.
+            return try await answer(rows, projects: try await projects(of: access.space, in: store), served: try await provider.servedIfReady(),
+                                    resources: resources)
         }
         // Rename, from the reader's draft (`name(fromDraft:)`: an empty commit writes nothing), and the topic, which the
         // confirmed half of Re-seed from Project writes (`replaceInquiryTopic(with:)`), a blank one as none, as the
@@ -517,7 +519,7 @@ enum ArchiveVisitRoutes {
                 if let topic = body.inquiryText { plan.inquiryText = TripPacketTopicSentence.written(topic) }
                 if let deliverables = body.deliverables { plan.deliverables = deliverables.applied(to: plan.deliverables) }
             }
-            return try await answer(rows, projects: try await projects(of: access.space, in: store), provider: provider, resources: resources)
+            return try await answer(changed: rows, projects: try await projects(of: access.space, in: store), provider: provider, resources: resources)
         }
         // Delete: the plan and every seed and target it holds (`deletion(of:)`).
         me.delete("visits/:planId") { request, context -> Response in
@@ -545,7 +547,7 @@ enum ArchiveVisitRoutes {
             let rows = try await added(copy, for: access.space, in: store, by: access.making(at: time))
             let location = access.location("visits/\(copy.id.uuidString)", context)
             return EditedResponse(status: .created, headers: [.location: location],
-                                  response: try await answer(rows, projects: try await projects(of: access.space, in: store),
+                                  response: try await answer(changed: rows, projects: try await projects(of: access.space, in: store),
                                                              provider: provider, resources: resources))
         }
         // Re-seed from Project: the project's seed as Suggested Next gathers it, added with both halves on, and its research
@@ -566,7 +568,7 @@ enum ArchiveVisitRoutes {
                 outcome.withLock { $0 = reseed }
             }
             let reseed = outcome.withLock { $0 }
-            let detail = try await answer(rows, projects: projects, provider: provider, resources: resources)
+            let detail = try await answer(changed: rows, projects: projects, provider: provider, resources: resources)
             switch reseed?.topic ?? .unchanged {
             case .unchanged:
                 return VisitReseedAnswer(topic: "unchanged", added: reseed?.seeds.mintedCount ?? 0, plan: detail)
@@ -627,7 +629,7 @@ enum ArchiveVisitRoutes {
                     }
                 }
             }
-            return try await answer(rows, projects: try await projects(of: access.space, in: store), provider: provider, resources: resources)
+            return try await answer(changed: rows, projects: try await projects(of: access.space, in: store), provider: provider, resources: resources)
         }
         // Remove Stored Target: an orphan's or a superseded row's, by its own key (`removingState`).
         me.delete("visits/:planId/targets") { request, context -> VisitPlanDetail in
@@ -646,7 +648,7 @@ enum ArchiveVisitRoutes {
                 }
                 plan.targets.remove(at: row.index)
             }
-            return try await answer(rows, projects: try await projects(of: access.space, in: store), provider: provider, resources: resources)
+            return try await answer(changed: rows, projects: try await projects(of: access.space, in: store), provider: provider, resources: resources)
         }
         // Add to an Archives Visit (S30d): the picker's row, `plan.addSeeds(_:includeSource:includeExternalRefs:in:)`, the
         // one add every way in shares: a document already seeded gains the halves asked for, never losing one, and a new
@@ -664,7 +666,7 @@ enum ArchiveVisitRoutes {
                                                          includeExternalRefs: body.includeExternalRefs,
                                                          to: plan.documents, planId: plan.id, now: time), to: &plan)
             }
-            return try await answer(rows, projects: try await projects(of: access.space, in: store), provider: provider, resources: resources)
+            return try await answer(changed: rows, projects: try await projects(of: access.space, in: store), provider: provider, resources: resources)
         }
         // A seed's two switches: a plain write of one row, the half the body names.
         me.patch("visits/:planId/documents") { request, context -> VisitPlanDetail in
@@ -680,7 +682,7 @@ enum ArchiveVisitRoutes {
                 if let on = body.includeSource { plan.documents[index].includeSource = on }
                 if let on = body.includeExternalRefs { plan.documents[index].includeExternalRefs = on }
             }
-            return try await answer(rows, projects: try await projects(of: access.space, in: store), provider: provider, resources: resources)
+            return try await answer(changed: rows, projects: try await projects(of: access.space, in: store), provider: provider, resources: resources)
         }
         // A seed's Remove: a plain delete of its row.
         me.delete("visits/:planId/documents") { request, context -> VisitPlanDetail in
@@ -693,7 +695,7 @@ enum ArchiveVisitRoutes {
                 guard let index = plan.documents.firstIndex(where: { $0.documentKey == key }) else { throw seedNotFound(key) }
                 plan.documents.remove(at: index)
             }
-            return try await answer(rows, projects: try await projects(of: access.space, in: store), provider: provider, resources: resources)
+            return try await answer(changed: rows, projects: try await projects(of: access.space, in: store), provider: provider, resources: resources)
         }
         // The tiers' sheet: Add a priority tier, an unlabeled one at the end (`addingTier`).
         me.post("visits/:planId/tiers") { request, context -> EditedResponse<VisitPlanDetail> in
@@ -703,7 +705,7 @@ enum ArchiveVisitRoutes {
             let rows = try await changed(try context.parameters.require("planId"), for: access.space, in: store, at: time, by: try access.edit(request, at: time)) { plan in
                 plan.tiers = ArchiveVisitPlanWrites.addingTier(to: plan.tiers, id: UUID())
             }
-            return EditedResponse(status: .created, response: try await answer(rows, projects: try await projects(of: access.space, in: store),
+            return EditedResponse(status: .created, response: try await answer(changed: rows, projects: try await projects(of: access.space, in: store),
                                                                                  provider: provider, resources: resources))
         }
         // Rename Tier, from the reader's draft: an empty one clears the label (`relabelingTier`).
@@ -719,7 +721,7 @@ enum ArchiveVisitRoutes {
                 }
                 plan.tiers = relabeled
             }
-            return try await answer(rows, projects: try await projects(of: access.space, in: store), provider: provider, resources: resources)
+            return try await answer(changed: rows, projects: try await projects(of: access.space, in: store), provider: provider, resources: resources)
         }
         // A tier moved a step up or down, for a keyboard (`movingTier(at:by:in:)`).
         me.post("visits/:planId/tiers/:tierId/move") { request, context -> VisitPlanDetail in
@@ -735,7 +737,7 @@ enum ArchiveVisitRoutes {
                 let steps = min(max(body.by, -plan.tiers.count), plan.tiers.count)
                 plan.tiers = ArchiveVisitPlanWrites.movingTier(at: index, by: steps, in: plan.tiers)
             }
-            return try await answer(rows, projects: try await projects(of: access.space, in: store), provider: provider, resources: resources)
+            return try await answer(changed: rows, projects: try await projects(of: access.space, in: store), provider: provider, resources: resources)
         }
         // Delete Tier: its members drop to Unprioritized, and nothing leaves the plan (`removingTier`).
         me.delete("visits/:planId/tiers/:tierId") { request, context -> VisitPlanDetail in
@@ -749,7 +751,7 @@ enum ArchiveVisitRoutes {
                 plan.tiers = removal.tiers
                 for cleared in removal.clearedTargets { plan.targets[cleared.index].tierId = cleared.record.tierId }
             }
-            return try await answer(rows, projects: try await projects(of: access.space, in: store), provider: provider, resources: resources)
+            return try await answer(changed: rows, projects: try await projects(of: access.space, in: store), provider: provider, resources: resources)
         }
     }
 
@@ -1032,11 +1034,17 @@ enum ArchiveVisitRoutes {
 
     // MARK: The answer
 
+    /// The answer to a change that was made: `answer`, with no derivation while an index is being put in place. The refusal a
+    /// page that only reads is given then would say, of what is written by now, that it wasn't.
+    static func answer(changed rows: VisitPlanRows, projects: [ProjectExport], provider: ServedIndexProvider,
+                       resources: ServerResources) async throws -> VisitPlanDetail {
+        try await answer(rows, projects: projects, served: try? await provider.servedIfReady(), resources: resources)
+    }
+
     /// The editor's state of the plan its rows hold, over the served index, when there is one.
-    static func answer(_ rows: VisitPlanRows, projects: [ProjectExport], provider: ServedIndexProvider,
+    static func answer(_ rows: VisitPlanRows, projects: [ProjectExport], served: ServedIndex?,
                        resources: ServerResources) async throws -> VisitPlanDetail {
         let plan = try record(rows)
-        let served = try await provider.servedIfReady()
         var derivation: VisitDerivation?
         if let served { derivation = try await self.derivation(of: plan, served: served, resources: resources, facts: true) }
         return detail(plan, version: rows.plan.version, derivation: derivation, projects: projects)

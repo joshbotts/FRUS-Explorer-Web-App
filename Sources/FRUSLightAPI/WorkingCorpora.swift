@@ -378,7 +378,8 @@ enum WorkingCorpusRoutes {
             }) else {
                 throw notFound(id)
             }
-            return WorkingCorpus(try read(row), served: try await provider.servedIfReady(), version: row.version)
+            // What is written is answered as written, though an index is being put in place (`ArchiveVisitRoutes.answer(changed:)`).
+            return WorkingCorpus(try read(row), served: try? await provider.servedIfReady(), version: row.version)
         }
         me.delete("working-corpora/:corpusId") { request, context -> Response in
             try FormQuery(request.uri.query).refuseUnknown([])

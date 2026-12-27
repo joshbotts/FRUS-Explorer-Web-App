@@ -382,11 +382,7 @@ func servingSyntheticExport(volumes: [String] = [], edits: String? = nil, includ
     /// the old index.
     @Test func aSearchBetweenTheRenameAndTheSwitchWaits() async throws {
         let fixture = try await servingSyntheticExport()
-        var next = SyntheticExport()
-        next.exportedAt = "2026-10-07T09:00:00Z"
-        let staged = fixture.directory.url.appendingPathComponent("next.sqlite")
-        try next.write(to: staged)
-        #expect(rename(staged.path, fixture.files.liveIndex.path) == 0)
+        try fixture.putAnotherIndexInPlace()
         try await fixture.app.test(.router) { client in
             let response = try await client.execute(uri: "/api/v1/search?keywords=treaties", method: .get)
             let body = try problem(response, .serviceUnavailable)
