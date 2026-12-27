@@ -112,8 +112,9 @@ let timesGone = 0;
 /**
  * A page the browser kept whole as it was left, and brings back by Back or Forward, holds what it did then, and someone may
  * have signed out since in another space's, or someone else signed in. So it was left undrawn, and is drawn once the same
- * person is known to be reading, everything on it then read again but what never goes out of date, as a pass over the index
- * that the reader asked for; for anyone else, or no one, it is loaded anew, since nothing on it is theirs, nor is what the tab
+ * person is known to be reading, everything on it read again but what never goes out of date, as a pass over the index that
+ * the reader asked for: what it shows of their teams' beside their own before it is drawn, since they may be in one no longer
+ * (S40a), and the rest after. For anyone else, or no one, it is loaded anew, since nothing on it is theirs, nor is what the tab
  * keeps, which a sign-out in another tab leaves there. A server that can't say leaves it as it was, and so does one that hasn't
  * said in some seconds, and the page goes on asking until it does, or says that it won't.
  */
@@ -133,21 +134,22 @@ async function broughtBack(client: QueryClient): Promise<void> {
     await new Promise((next) => setTimeout(next, patience.back));
     if (!goneAgain()) now = await whoReads();
   }
+  const told = typeof now === 'string' || signedSince() ? undefined : now;
+  const anew = told !== undefined && (told?.me.userId ?? null) !== before;
+  if (told && !anew && !goneAgain()) {
+    client.setQueryData(sessionQuery.queryKey, told.session);
+    client.setQueryData(meQuery.queryKey, told.me);
+    void client.invalidateQueries({ predicate: ({ options }) => (options as { staleTime?: unknown }).staleTime !== Infinity });
+    await client.refetchQueries({ type: 'active', predicate: ({ meta }) => meta?.ofTeams === true }, { cancelRefetch: false });
+    // The query client tells the page of an answer in a task of its own, queued as it came.
+    await new Promise((next) => setTimeout(next));
+  }
   clearTimeout(late);
   if (goneAgain()) return;
-  if (typeof now === 'string' || signedSince()) {
-    drawn(true);
-    return;
-  }
-  const anew = (now?.me.userId ?? null) !== before;
   drawn(!anew);
   if (anew) {
     forgetTheTab();
     browser.reload();
-  } else if (now) {
-    client.setQueryData(sessionQuery.queryKey, now.session);
-    client.setQueryData(meQuery.queryKey, now.me);
-    await client.invalidateQueries({ predicate: ({ options }) => (options as { staleTime?: unknown }).staleTime !== Infinity });
   }
 }
 

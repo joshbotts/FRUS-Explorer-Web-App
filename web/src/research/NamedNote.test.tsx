@@ -54,6 +54,11 @@ const at = (note: string) => teamNoteAddress(cuba, volume, 'd1', note).slice(`/t
 const row = (text: string) => screen.findByRole('button', { name: new RegExp(`^${text}`) });
 const settle = (time = 50) => act(() => new Promise<void>((done) => setTimeout(done, time)));
 const pathsOf = (fetch: ReturnType<typeof stubServer>) => fetch.mock.calls.map(([url]) => new URL(url, 'http://localhost').pathname);
+/** A minute goes by, after which a list of notes is out of date. */
+const later = () => {
+  const then = Date.now() + 61_000;
+  vi.spyOn(Date, 'now').mockImplementation(() => then);
+};
 /** What has been brought into view, which jsdom, laying nothing out, does not do. */
 let shown: Element[];
 
@@ -155,6 +160,22 @@ describe('an address that names a note', () => {
     await waitFor(() => expect(document.activeElement).toBe(line));
     expect(shown).toEqual([line]);
     expect(document.querySelector('[aria-current="true"].note-row')).toBeNull();
+    // And stays, with the reader at it, as the notes are read again.
+    cleanup();
+    const again = gate();
+    let reads = 0;
+    stubServer({ ...answers, [theirs('d1', 'notes')]: () => (++reads === 1 ? list('d1', [one]) : again.opened.then(() => list('d1', [one]))) });
+    renderAt(at(gone), { askSession: true });
+    const said = await screen.findByText(copy.teamNotes.notHere);
+    await waitFor(() => expect(document.activeElement).toBe(said));
+    later();
+    act(() => void document.dispatchEvent(new Event('visibilitychange', { bubbles: true })));
+    await waitFor(() => expect(reads).toBe(2));
+    await settle();
+    expect(document.activeElement).toBe(said);
+    await act(async () => again.open());
+    await settle();
+    expect(document.activeElement).toBe(said);
     // As it is where the document has no note at all.
     cleanup();
     stubServer({ ...answers, [theirs('d1', 'notes')]: list('d1') });
@@ -168,14 +189,50 @@ describe('an address that names a note', () => {
     expect(screen.queryByText(copy.teamNotes.notHere)).toBeNull();
   });
 
+  it('says nothing of a note that goes once it has been found, as when the reader deletes it', async () => {
+    let items = [one, two];
+    stubServer({ ...answers, [theirs('d1', 'notes')]: () => list('d1', items) });
+    const { router } = renderAt(at(two.id), { askSession: true });
+    await waitFor(async () => expect(document.activeElement).toBe(await row('The wall')));
+    items = [one];
+    later();
+    act(() => void document.dispatchEvent(new Event('visibilitychange', { bubbles: true })));
+    await waitFor(() => expect(screen.queryByText('The wall.')).toBeNull());
+    await settle();
+    expect(screen.queryByText(copy.teamNotes.notHere)).toBeNull();
+    // But the address says it of the note to whoever comes to it from then on.
+    await act(() => router.navigate({ to: '/doc/$volumeId/$documentId', params: { volumeId: volume, documentId: 'd2' }, search: { rail: 'research' } }));
+    await screen.findByRole('heading', { level: 1, name: 'The document d2' });
+    act(() => router.history.back());
+    expect(await screen.findByText(copy.teamNotes.notHere)).toBeTruthy();
+  });
+
+  it('takes the reader on to the line from a note in a list kept from before, once it is read again without it', async () => {
+    const again = gate();
+    let reads = 0;
+    stubServer({ ...answers, [theirs('d1', 'notes')]: () => (++reads === 1 ? list('d1', [one, two]) : again.opened.then(() => list('d1', [one]))) });
+    const { router } = renderAt(`/doc/${volume}/d1?rail=research`, { askSession: true });
+    await row('The wall');
+    later();
+    await act(() => router.navigate({ to: '/doc/$volumeId/$documentId', params: { volumeId: volume, documentId: 'd2' }, search: { rail: 'research' } }));
+    await screen.findByRole('heading', { level: 1, name: 'The document d2' });
+    await act(() => router.navigate({ to: '/doc/$volumeId/$documentId', params: { volumeId: volume, documentId: 'd1' }, search: { rail: 'research', researchNote: two.id } }));
+    const named = await row('The wall');
+    await waitFor(() => expect(document.activeElement).toBe(named));
+    await waitFor(() => expect(reads).toBe(2));
+    await act(async () => again.open());
+    const line = await screen.findByText(copy.teamNotes.notHere);
+    await waitFor(() => expect(document.activeElement).toBe(line));
+    expect(shown).toEqual([named, line]);
+  });
+
   it('says nothing is missing from a list kept from before until it is read again', async () => {
     const again = gate();
     let reads = 0;
     stubServer({ ...answers, [theirs('d1', 'notes')]: () => (++reads === 1 ? list('d1', [one]) : again.opened.then(() => list('d1', [one, two]))) });
     const { router } = renderAt(`/doc/${volume}/d1?rail=research`, { askSession: true });
     await row('The blockade');
-    const later = Date.now() + 61_000;
-    vi.spyOn(Date, 'now').mockImplementation(() => later);
+    later();
     await act(() => router.navigate({ to: '/doc/$volumeId/$documentId', params: { volumeId: volume, documentId: 'd2' }, search: { rail: 'research' } }));
     await screen.findByRole('heading', { level: 1, name: 'The document d2' });
     await act(() => router.navigate({ to: '/doc/$volumeId/$documentId', params: { volumeId: volume, documentId: 'd1' }, search: { rail: 'research', researchNote: two.id } }));

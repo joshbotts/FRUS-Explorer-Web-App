@@ -5781,6 +5781,12 @@ button.note-row[aria-current='true'] {
   white-space: pre-wrap;
 }
 
+/* The figure after a name written from right to left would be drawn on the name's far side. */
+.team-note-by strong,
+.rail-section[data-team] .badge {
+  unicode-bidi: isolate;
+}
+
 .team-note-by,
 .team-note-text.empty {
   color: var(--text-secondary);

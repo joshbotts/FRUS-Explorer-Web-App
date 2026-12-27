@@ -2,10 +2,11 @@
 // manages and which are deleted after. Eli, of both, reads in their own space what each has on a document, after their own
 // notes, by keyboard and with axe: each team's under its name, each note with its writer, a long one opened, a section folded
 // and left so. A note's link opens it in the team's space, in view and focused, on a phone's width as well, and Back returns
-// to where the reader was, on a page the browser loads again and on one it kept whole. A team that goes while a reader has its
-// note open takes its notes from their rail: on Back to a page loaded again, and on Back to one kept whole, where the focus
-// goes on. (No route takes one member out of a team yet, S39c's; the server's tests and the rail's own do.) And Nell, in no
-// team, sees none, and their browser asks for none.
+// to where the reader was: on a page the browser kept whole, to the note's link, where it stood; and on one it loads again, to
+// the document with its rail open. A team that goes while a reader has its note open takes its notes from their rail: on Back
+// to a page loaded again, and on Back to one kept whole, which is drawn at none of its frames with a note of that team's, and
+// where the focus goes on. (No route takes one member out of a team yet, S39c's; the server's tests and the rail's own do.) And
+// Nell, in no team, sees none, and their browser asks for none.
 // scripts/compose-smoke --e2e runs it with FRUS_E2E_TEAMS, on its server with accounts, under a path and at the root.
 import type { Browser, Page } from '@playwright/test';
 import { axeCheck } from './axe';
@@ -169,14 +170,37 @@ test('comes back to the note they opened, on a page the browser kept whole', asy
   const browser = await playwright.chromium.launch({ channel: 'chromium', ignoreDefaultArgs: ['--disable-back-forward-cache'] });
   try {
     const page = await (await browser.newContext({ baseURL, viewport: { width: 1280, height: 600 } })).newPage();
-    await page.addInitScript(() => window.addEventListener('pageshow', (event) => event.persisted && document.documentElement.setAttribute('data-kept', '')));
+    // Once it is brought back: what is drawn of it at each of its frames, and the teams' answer half a second after the rest.
+    await page.addInitScript(() => {
+      const frames: string[] = [];
+      const { fetch } = window;
+      const kept = () => document.documentElement.hasAttribute('data-kept');
+      window.fetch = async (...asked) => {
+        const answer = await fetch(...asked);
+        if (kept() && String(asked[0]).endsWith('/team-notes')) await new Promise((next) => setTimeout(next, 500));
+        return answer;
+      };
+      window.addEventListener('pageshow', (event) => {
+        if (!event.persisted) return;
+        document.documentElement.setAttribute('data-kept', '');
+        const frame = () => {
+          const nothing = getComputedStyle(document.documentElement).opacity === '0';
+          frames.push(nothing ? 'nothing' : document.body.textContent.includes('What the desk knew') ? 'the note' : 'the rest');
+          document.documentElement.setAttribute('data-frames', [...new Set(frames)].join(', then '));
+          requestAnimationFrame(frame);
+        };
+        frame();
+      });
+    });
+    const stands = () => page.evaluate(() => window.scrollY);
     await signIn(page, 'eli', beside);
     const link = row(page, 'Who drafted the reply?').getByRole('link', { name: 'Open in Rome Desk' });
     // A page left with a request on its way isn't kept.
     await expect(link).toBeVisible();
     await settled(page);
     await link.focus();
-    const scrolled = await rail(page).evaluate((element) => element.scrollTop);
+    const stood = await stands();
+    expect(stood).toBeGreaterThan(0);
     await page.keyboard.press('Enter');
     await expect(named(page)).toBeFocused();
     await page.goBack({ waitUntil: 'commit' });
@@ -184,7 +208,7 @@ test('comes back to the note they opened, on a page the browser kept whole', asy
     await expectKept(page);
     await settled(page);
     await expect(link).toBeFocused();
-    expect(await rail(page).evaluate((element) => element.scrollTop)).toBe(scrolled);
+    expect(await stands()).toBe(stood);
 
     // From a note of a team that has gone meanwhile, the page is read again: the team's notes go, and the focus goes on.
     await withATeamThatGoes(browser, baseURL, 'eli', async (goes) => {
@@ -200,6 +224,7 @@ test('comes back to the note they opened, on a page the browser kept whole', asy
       await expect(textIn(page.locator('body'), /Bern Desk|What the desk knew/)).toHaveCount(0);
       await expect(section(page, 'Oslo Desk')).toBeFocused();
       await expect(row(page, 'Who drafted the reply?')).toBeVisible();
+      await expect(page.locator('html')).toHaveAttribute('data-frames', 'nothing, then the rest');
     });
   } finally {
     await browser.close();

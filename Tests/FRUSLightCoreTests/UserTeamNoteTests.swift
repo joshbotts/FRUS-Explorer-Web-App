@@ -78,11 +78,13 @@ private final class Statements {
         try rows.addNote("B0000000-0000-4000-8000-000000000001", user: cuba, bodyText: "From before.")
         try rows.addNote("C0000000-0000-4000-8000-000000000003", user: cuba, bodyText: "From before, but later.", lastModified: "2026-01-02T00:00:00.000Z")
         try Self.write("In Berlin.", in: berlin, by: "erin", store)
-        // One an import brought into both teams under one id, in Cuba's file in lowercase, each made by whoever imported it there;
-        // and another kind of record with that id in Cuba Desk.
+        // One an import brought into both teams and into Erin's own space under one id, in Cuba's file in lowercase, each made by
+        // someone of its own; and another kind of record with that id in Cuba Desk.
         try rows.addNote("a0000000-0000-4000-8000-000000000002", user: cuba, bodyText: "Imported.", createdAt: nil, lastModified: nil)
         try rows.addNote("A0000000-0000-4000-8000-000000000002", user: berlin, bodyText: "Imported there.", createdAt: nil, lastModified: nil)
-        for (space, kind, version, maker) in [(cuba, RecordKind.note, 1, "erin"), (berlin, .note, 3, "frank"), (cuba, .highlight, 5, "frank")] {
+        try rows.addNote("A0000000-0000-4000-8000-000000000002", user: "erin", bodyText: "Erin's own of it.", createdAt: nil, lastModified: nil)
+        for (space, kind, version, maker) in [(cuba, RecordKind.note, 1, "erin"), (berlin, .note, 3, "frank"), (cuba, .highlight, 5, "frank"),
+                                              ("erin", .note, 7, "owner")] {
             try rows.run("""
                 INSERT INTO record_versions (space_id, kind, record_id, version, made_by, made_at, changed_by, changed_at)
                     VALUES (?, ?, 'A0000000-0000-4000-8000-000000000002', \(version), ?, ?, ?, ?)

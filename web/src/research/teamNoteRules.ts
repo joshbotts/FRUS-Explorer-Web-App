@@ -17,14 +17,17 @@ const uncut = { characters: 480, lines: 10 };
 
 const wordByWord = new Intl.Segmenter('en-US', { granularity: 'word' });
 const letterByLetter = new Intl.Segmenter('en-US', { granularity: 'grapheme' });
+/** How far past the room it is read, so that the first part of a word or a letter that runs over is not taken for one. */
+const beyond = 64;
 
 /** `text` to `room` characters at most, up to the end of a word, or of a letter where one word is longer than half of that. */
 function within(text: string, room: number): string {
   if (text.length <= room) return text;
   for (const parts of [wordByWord, letterByLetter]) {
     let end = 0;
-    for (const { index, segment } of parts.segment(text.slice(0, room + 1))) {
-      if (index + segment.length <= room) end = index + segment.length;
+    for (const { index, segment } of parts.segment(text.slice(0, room + beyond))) {
+      if (index + segment.length > room) break;
+      end = index + segment.length;
     }
     if (end > room / 2) return text.slice(0, end);
   }

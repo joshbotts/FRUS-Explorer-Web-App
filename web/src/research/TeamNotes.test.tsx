@@ -1,7 +1,8 @@
 // What the reader's teams have on the document, beside their own notes in the Research rail (PLAN's S40a), in one's own space:
 // each team's notes with who wrote each, asked for once for all of them, to read there and to open in the team's space. What the
 // rail shows is what the reader may read now: nothing of a team they are known to have left, nothing read before a reading that
-// failed, and nothing kept from the last time. Someone in no team has none of it, and asks for exactly what they did before.
+// failed, and nothing kept from the last time, nor on a page the browser kept whole. Someone in no team has none of it, and asks
+// for exactly what they did before.
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { counted } from '../api/changes';
@@ -19,6 +20,7 @@ import { coverage, ProblemAnswer, ready, renderAt, stubServer } from '../test/re
 const volume = 'frus1961-63v06';
 const cuba = { id: 'team-6f1d2c3b-4a59-4687-9a0b-1c2d3e4f5061', name: 'Cuba Desk', kind: 'team', role: 'editor' };
 const berlin = { id: 'team-0a1b2c3d-4e5f-4061-8273-94a5b6c7d8e9', name: 'Berlin Desk', kind: 'team', role: 'viewer' };
+const aden = { id: 'team-9f8e7d6c-5b4a-4938-8271-605f4e3d2c1b', name: 'Aden Desk', kind: 'team', role: 'viewer' };
 const eli: Me = { ...me, userId: 'eli', displayName: 'Eli', auth: 'local', roles: ['reader'] };
 const maren = { id: 'maren', name: 'Maren' };
 const vida = { id: 'vida', name: 'Vida' };
@@ -72,6 +74,16 @@ const rows = (toggle: HTMLElement) => within(toggle.closest('section')!).queryAl
 const settle = (time = 50) => act(() => new Promise<void>((done) => setTimeout(done, time)));
 /** The window come back to, when what is out of date is read again. */
 const comeBack = () => act(() => void document.dispatchEvent(new Event('visibilitychange', { bubbles: true })));
+/** And a minute later, when the list of the reader's teams is out of date too. */
+const comeBackLater = () => {
+  const later = Date.now() + 61_000;
+  vi.spyOn(Date, 'now').mockImplementation(() => later);
+  comeBack();
+};
+/** The browser takes the page away and keeps it whole, or brings it back. */
+const page = (type: 'pagehide' | 'pageshow') => act(async () => void window.dispatchEvent(Object.assign(new Event(type), { persisted: true })));
+/** Whether anything of the page is drawn (leaving.ts). */
+const drawn = () => !document.documentElement.classList.contains('undrawn');
 
 /** Every request made, by its method and its address, with the space its header names if it names one. */
 const asked = (fetch: ReturnType<typeof stubServer>) =>
@@ -89,6 +101,8 @@ afterEach(() => {
   vi.useRealTimers();
   cleanup();
   vi.unstubAllGlobals();
+  document.documentElement.classList.remove('undrawn');
+  Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
 });
 
 describe('someone in no team', () => {
@@ -157,6 +171,23 @@ describe('someone in no team', () => {
     await rail();
     await settle();
     expect(everything(fetch)).toEqual(before);
+  });
+
+  it('nor on a page the browser kept whole and brings back, which is drawn as soon as it is known to be theirs', async () => {
+    const fetch = stubServer(none);
+    renderAt(`/doc/${volume}/d1?rail=research`, { askSession: true });
+    await rail();
+    await settle();
+    await page('pagehide');
+    const notes = gate();
+    // All that the page reads again but who is reading is still to come.
+    fetch.mockImplementation(((real) => (url: string, init?: RequestInit) => (/session$|\/me$/.test(url) ? real(url, init) : notes.opened.then(() => real(url, init))))(fetch.getMockImplementation()!));
+    await page('pageshow');
+    await settle();
+    expect(drawn()).toBe(true);
+    await act(async () => notes.open());
+    await settle();
+    expect(asked(fetch).filter((line) => line.includes('team-notes'))).toEqual([]);
   });
 
   it('nor on a server with no sign-in, which has no teams to ask of', async () => {
@@ -256,7 +287,7 @@ describe('what the reader’s teams have on the document', () => {
 
   it('shows a long note’s opening, and the rest of it when it is asked for', async () => {
     const long = Array.from({ length: 200 }, (_, at) => `word${at}`).join(' ');
-    stubServer({ ...answers, [teamNotes]: answer(of(cuba, teamNote('A', long), first)) });
+    stubServer({ ...answers, [teamNotes]: answer(of(cuba, teamNote('D', long), first)) });
     renderAt(`/doc/${volume}/d1?rail=research`, { askSession: true });
     const [row, short] = rows(await section('Cuba Desk'));
     const text = () => row!.querySelector('.team-note-text')!.textContent!;
@@ -269,8 +300,14 @@ describe('what the reader’s teams have on the document', () => {
     fireEvent.click(more);
     expect(text()).toBe(long);
     expect(document.activeElement).toBe(within(row!).getByRole('button', { name: 'Show Less', expanded: true }));
+    // The rest gone, the note is brought into view, which what follows it would have moved up past.
+    const [brought, opening]: [string[], RegExp] = [[], /^word0 word1 .* word\d+…$/];
+    Element.prototype.scrollIntoView = function () {
+      brought.push(this === row ? text() : 'something else');
+    };
     fireEvent.click(within(row!).getByRole('button', { name: 'Show Less' }));
-    expect(text()).toMatch(/…$/);
+    expect(text()).toMatch(opening);
+    expect(brought).toEqual([text()]);
     expect(within(short!).queryByRole('button')).toBeNull();
   });
 });
@@ -290,18 +327,14 @@ describe('what the rail shows of a team', () => {
     renderAt(`/doc/${volume}/d1?rail=research`, { askSession: true });
     await section('Cuba Desk');
     spaces = [berlin];
-    const later = Date.now() + 61_000;
-    vi.spyOn(Date, 'now').mockImplementation(() => later);
-    comeBack();
+    comeBackLater();
     await waitFor(() => expect(screen.queryByText('The blockade.')).toBeNull());
     expect(screen.queryByRole('button', { name: /^Notes in Cuba Desk/ })).toBeNull();
     expect(reads).toBe(2);
     expect(screen.getByText('The wall.')).toBeTruthy();
     // And with the last of their teams, all of it.
     spaces = [];
-    const evenLater = later + 61_000;
-    vi.spyOn(Date, 'now').mockImplementation(() => evenLater);
-    comeBack();
+    comeBackLater();
     await waitFor(() => expect(screen.queryByText('The wall.')).toBeNull());
     await act(async () => again.open());
     await settle();
@@ -351,10 +384,14 @@ describe('what the rail shows of a team', () => {
     await waitFor(() => expect(reads).toBe(3));
   });
 
-  it('gives way to why when it can’t be read, and comes back when it can', async () => {
+  it('gives way to why at the first reading that fails, and comes back with one that doesn’t', async () => {
     let given: unknown = answer(cubas);
-    stubServer({ ...answers, [teamNotes]: () => given });
-    renderAt(`/doc/${volume}/d1?rail=research`, { askSession: true });
+    let spaces = [berlin, cuba];
+    stubServer({ ...answers, '/api/v1/me/spaces': () => ({ spaces }), [teamNotes]: () => given });
+    const { client } = renderAt(`/doc/${volume}/d1`, { askSession: true });
+    // As the app's own client is, by which a query asks again three times, and waits longer each time, before it says so.
+    client.setDefaultOptions({});
+    fireEvent.click(await screen.findByRole('button', { name: 'Research' }));
     await section('Cuba Desk');
     given = new ProblemAnswer(503, 'USER_DATA_UNAVAILABLE', 'The user store is busy.');
     comeBack();
@@ -366,12 +403,60 @@ describe('what the rail shows of a team', () => {
     comeBack();
     await section('Cuba Desk');
     expect(screen.queryByRole('alert')).toBeNull();
+    // Nor is anything said of it to someone who is in no team by then.
+    given = new ProblemAnswer(503, 'USER_DATA_UNAVAILABLE', 'The user store is busy.');
+    comeBack();
+    await screen.findByRole('alert');
+    spaces = [];
+    comeBackLater();
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
   });
 
-  it('gives the focus on when what had it goes: to the next note, the next team, or the reader’s own notes', async () => {
-    const [one, two, other] = [teamNote('A', 'One.'), teamNote('C', 'Two.'), teamNote('B', 'The wall.')];
-    let given = answer(of(berlin, other), of(cuba, one, two));
-    stubServer({ ...answers, [teamNotes]: () => given });
+  it('is read again before a page the browser kept whole is drawn, which waits for that five seconds at most', async () => {
+    let given: () => unknown = () => answer(berlins, cubas);
+    const fetch = stubServer({ ...answers, [teamNotes]: () => given() });
+    const reads = () => asked(fetch).filter((line) => line.endsWith('/team-notes')).length;
+    renderAt(`/doc/${volume}/d1?rail=research`, { askSession: true });
+    await section('Cuba Desk');
+    await settle();
+    // Taken out of Cuba Desk, on its own page, and back.
+    const again = gate();
+    given = () => again.opened.then(() => answer(berlins));
+    await page('pagehide');
+    await page('pageshow');
+    await settle();
+    expect([drawn(), reads()]).toEqual([false, 2]);
+    const firstDrawn = new Promise<string>((done) => {
+      new MutationObserver((_, watch) => {
+        if (!drawn()) return;
+        watch.disconnect();
+        done(document.body.textContent);
+      }).observe(document.documentElement, { attributes: true });
+    });
+    again.open();
+    await waitFor(() => expect(drawn()).toBe(true));
+    // Not for a frame.
+    expect(await firstDrawn).toContain('The wall.');
+    expect(await firstDrawn).not.toContain('The blockade.');
+    expect(screen.queryByText('The blockade.')).toBeNull();
+    expect(reads()).toBe(2);
+    // From a server that doesn't answer, it is drawn as it was, as any page is.
+    given = () => new Promise(() => {});
+    await page('pagehide');
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    await page('pageshow');
+    await act(() => vi.advanceTimersByTimeAsync(4_900));
+    expect(drawn()).toBe(false);
+    await act(() => vi.advanceTimersByTimeAsync(200));
+    expect(drawn()).toBe(true);
+  });
+
+  it('gives the focus on when what had it goes: to the note in its place, the next team, or the reader’s own notes', async () => {
+    const [one, two, three] = [teamNote('A', 'One.'), teamNote('B', 'Two.'), teamNote('C', 'Three.')];
+    const [adens, cubas] = [of(aden, teamNote('D', 'The port.')), of(cuba, teamNote('E', 'The blockade.'))];
+    let spaces = [aden, berlin, cuba];
+    let given = answer(adens, of(berlin, one, two, three), cubas);
+    stubServer({ ...answers, '/api/v1/me/spaces': () => ({ spaces }), [teamNotes]: () => given });
     renderAt(`/doc/${volume}/d1?rail=research`, { askSession: true });
     const link = async (team: string, at: number) => within(rows(await section(team))[at]!).getByRole('link');
     const goes = async (next: DocumentTeamNotes, text: string) => {
@@ -379,13 +464,23 @@ describe('what the rail shows of a team', () => {
       comeBack();
       await waitFor(() => expect(screen.queryByText(text)).toBeNull());
     };
-    (await link('Cuba Desk', 0)).focus();
-    await goes(answer(of(berlin, other), of(cuba, two)), 'One.');
-    expect(document.activeElement).toBe(await link('Cuba Desk', 0));
-    await goes(answer(of(berlin, other)), 'Two.');
-    expect(document.activeElement).toBe(await section('Berlin Desk'));
     (await link('Berlin Desk', 0)).focus();
-    await goes(answer(), 'The wall.');
+    await goes(answer(adens, of(berlin, two, three), cubas), 'One.');
+    expect(document.activeElement).toBe(await link('Berlin Desk', 0));
+    (await link('Berlin Desk', 1)).focus();
+    await goes(answer(adens, of(berlin, two), cubas), 'Three.');
+    expect(document.activeElement).toBe(await link('Berlin Desk', 0));
+    (await link('Aden Desk', 0)).focus();
+    await goes(answer(of(berlin, two), cubas), 'The port.');
+    expect(document.activeElement).toBe(await section('Berlin Desk'));
+    (await link('Cuba Desk', 0)).focus();
+    await goes(answer(of(berlin, two)), 'The blockade.');
+    expect(document.activeElement).toBe(await section('Berlin Desk'));
+    // The last of them gone with the reader's last team.
+    (await link('Berlin Desk', 0)).focus();
+    spaces = [];
+    comeBackLater();
+    await waitFor(() => expect(screen.queryByText('Two.')).toBeNull());
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Notes' }));
   });
 });

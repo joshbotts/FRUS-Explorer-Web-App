@@ -1898,7 +1898,7 @@ export const copy = {
     open: (team: string) => `Open in ${team}`,
     /** The page stays, as for the header's switcher (`spaces.kept`), with what to press again to go all the same. */
     kept: 'Something you started isn’t saved or finished, so this page is still open. Open the note again to leave without it.',
-    unread: (why: string) => `Your teams’ notes on this document could not be read. ${why}`,
+    unread: (why: string) => `Your teams’ notes on this document couldn’t be read. ${why}`,
     /** At an address that names a note the document no longer has. */
     notHere: 'The note this link leads to isn’t here. It may have been deleted.',
   },

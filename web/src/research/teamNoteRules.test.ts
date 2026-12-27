@@ -41,16 +41,31 @@ describe('a long note’s opening', () => {
     expect(text.startsWith(opening.slice(0, -1))).toBe(true);
   });
 
-  it('ends at the end of a letter where a word is longer than that, and never within one', () => {
-    // A family of four, one letter of eleven code units, and a line with no spaces.
-    const family = '\u{1F469}\u{200D}\u{1F469}\u{200D}\u{1F467}\u{200D}\u{1F466}';
-    for (const text of [family.repeat(60), 'x'.repeat(900), '\u{6587}\u{4EF6}'.repeat(400), `a${'\u{1D5D4}'.repeat(300)}`]) {
+  /** Where the words of `text` begin, or its letters. */
+  const starts = (text: string, granularity: 'word' | 'grapheme') => new Set([...new Intl.Segmenter('en-US', { granularity }).segment(text)].map(({ index }) => index));
+
+  it.each(['U.S.', 'didn’t', "didn't", '1,204', '3.14', 'embassy'])('never ends within a word or a figure, as %s, wherever the room runs out', (word) => {
+    for (let before = 0; before <= word.length; before += 1) {
+      const text = `${'x'.repeat(before)} ${`${word} `.repeat(200)}`;
       const opening = openingOf(text)!.slice(0, -1);
       expect(text.startsWith(opening)).toBe(true);
-      expect(opening.length).toBeGreaterThan(300);
-      expect(opening.length).toBeLessThanOrEqual(360);
-      const letters = [...new Intl.Segmenter('en-US', { granularity: 'grapheme' }).segment(text)].map(({ index }) => index);
-      expect(letters).toContain(opening.length);
+      expect(opening.length).toBeGreaterThan(340);
+      expect(starts(text, 'word'), `after ${before}`).toContain(opening.length);
+    }
+  });
+
+  it('ends at the end of a letter where a word is longer than that, and never within one', () => {
+    // A family of four, one letter of eleven code units; a flag, of four; and lines with no spaces.
+    const family = '\u{1F469}\u{200D}\u{1F469}\u{200D}\u{1F467}\u{200D}\u{1F466}';
+    for (const letters of [family.repeat(60), '\u{1F1FA}\u{1F1F8}'.repeat(150), 'x'.repeat(900), '\u{6587}\u{4EF6}'.repeat(400), '\u{1D5D4}'.repeat(300)]) {
+      for (let before = 0; before <= family.length; before += 1) {
+        const text = `${'a'.repeat(before)}${letters}`;
+        const opening = openingOf(text)!.slice(0, -1);
+        expect(text.startsWith(opening)).toBe(true);
+        expect(opening.length).toBeGreaterThan(340);
+        expect(opening.length).toBeLessThanOrEqual(360);
+        expect(starts(text, 'grapheme'), `after ${before}`).toContain(opening.length);
+      }
     }
   });
 });

@@ -30,8 +30,10 @@ export interface DocumentTeamNotes {
 }
 
 /**
- * Never kept: asked again each time the rail draws it and each time the window is come back to, since the reader may have been
- * removed from a team meanwhile, and what was read of it before is not to be shown while the answer comes.
+ * Never kept, since the reader may have been removed from a team meanwhile: asked for each time the rail is drawn, or a page the
+ * browser kept whole is brought back (leaving.ts), with nothing of the last answer shown until this one comes; and each time the
+ * window is come back to, where what it has shown all along stays until then. An answer that fails is not asked for again by
+ * itself, which would keep what came before it in the rail for as long as that went on.
  */
 export function documentTeamNotesQuery(volumeId: string, documentId: string) {
   const path = `/api/v1/me/volumes/${encodeURIComponent(volumeId)}/documents/${encodeURIComponent(documentId)}/team-notes`;
@@ -41,5 +43,6 @@ export function documentTeamNotesQuery(volumeId: string, documentId: string) {
     staleTime: 0,
     gcTime: 0,
     retry: false,
+    meta: { ofTeams: true },
   });
 }

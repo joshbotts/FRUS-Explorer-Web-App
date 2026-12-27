@@ -108,7 +108,6 @@ export function ResearchRail({
   }, [focusOnOpen]);
   const named = useNamedNote({
     id: namedNoteId,
-    documentKey,
     notes,
     above: !summaries.isPending,
     heading,
