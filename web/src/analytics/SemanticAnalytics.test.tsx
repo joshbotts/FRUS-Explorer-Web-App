@@ -717,7 +717,7 @@ describe('the map’s tools (S28e)', () => {
     fromName: point.volumeName,
     toName: far.volumeName,
     gridExtent: 30_000,
-    scale: { minYear: 1860, maxYear: 1991, undatedCount: 0, hasDatedYears: true },
+    scale: { minYear: 1860, maxYear: 1991, undatedCount: 0, hasDatedYears: true, height: 'documentDates' },
     ticks: [{ year: 1875, y: -18_000 }, { year: 1925, y: 2_000 }, { year: 1975, y: 23_000 }],
     gutterY: -28_800,
     strip: { label: '455 dated before 1860', sentence: 'The strip at the bottom holds the 455 dated before 1860.' },
@@ -833,10 +833,8 @@ describe('the map’s tools (S28e)', () => {
     await waitFor(() => expect(document.querySelector('.semantic-regions-summary .visually-hidden')?.textContent).toBe(` ${slice.position}`));
     // On a slice, a point's card no longer says what a slice adds.
     expect(screen.queryByText(/^On the map no direction has a meaning\./)).toBeNull();
-    // The axis's card says what is drawn up the side and in the strip, for a reader the drawing is hidden from (S42b).
-    expect(screen.getByRole('region', { name: 'Axis' }).querySelector('.visually-hidden')?.textContent).toBe(
-      'Up the side, the years 1860 to 1991. The strip at the bottom holds the 455 dated before 1860.',
-    );
+    // That names the years up the side and what the strip holds, so the axis's card doesn't say them again (S42b).
+    expect(screen.getByRole('region', { name: 'Axis' }).querySelector('.visually-hidden')).toBeNull();
   });
 
   it('refuses two ends in one volume in the app’s words, and keeps the low end', async () => {
@@ -1120,7 +1118,6 @@ describe('the map’s tools (S28e)', () => {
     });
     const axis = await screen.findByRole('region', { name: 'Axis' });
     expect(within(axis).getByRole('status').textContent).toBe('Laid out from FRUS, 1961–1963, vol. VI, to FRUS, 1969–1976, vol. XII.');
-    expect(within(axis).getByText('Up the side, the years 1860 to 1991. The strip at the bottom holds the 455 dated before 1860.')).toBeTruthy();
     fireEvent.click(within(axis).getByRole('button', { name: 'Back to the map' }));
     await waitFor(() => expect(map?.getAttribute('data-layout')).toBe('map'));
     // The next slice, laid out but its points on their way: the map stays drawn, and the card says it is coming.
@@ -1490,14 +1487,14 @@ describe('the reader’s own sets (S34b)', () => {
 });
 
 describe('the axis’s card (S32a)', () => {
-  const said = (scale: { minYear: number; maxYear: number; undatedCount: number; hasDatedYears: boolean }, strip?: { label: string; sentence: string }) => {
-    render(<AxisCard slice={{ from: 'frus1861', to: 'frus1862' }} scale={scale} strip={strip} laying={false} onClear={() => {}} />);
+  const said = (scale: Omit<NonNullable<SemanticMapSlice['scale']>, 'height'>, height: 'documentDates' | 'volumeYears' = 'volumeYears') => {
+    render(<AxisCard slice={{ from: 'frus1861', to: 'frus1862' }} scale={{ ...scale, height }} laying={false} onClear={() => {}} />);
     const text = screen.getByRole('region', { name: 'Axis' }).querySelector('.visually-hidden')?.textContent;
     cleanup();
     return text;
   };
 
-  it('says the slice’s years and its undated documents, or that no volume on it has a year to place it by', () => {
+  it('says the years of a slice laid out by its volumes’ and its undated documents, or that no volume on it has a year to place it by', () => {
     expect(said({ minYear: 1861, maxYear: 1862, undatedCount: 0, hasDatedYears: true })).toBe('Up the side, the years 1861 to 1862.');
     expect(said({ minYear: 1861, maxYear: 1862, undatedCount: 1_204, hasDatedYears: true })).toBe(
       'Up the side, the years 1861 to 1862, and 1,204 documents of undated volumes below them.',
@@ -1510,10 +1507,8 @@ describe('the axis’s card (S32a)', () => {
     );
   });
 
-  it('says the years of the documents’ own dates, and what the strip under them holds (S42b)', () => {
-    const strip = { label: '455 dated before 1860 and 3 with no date', sentence: 'The strip at the bottom holds the 455 dated before 1860 and 3 with no date.' };
-    // The strip's sentence counts the undated, so nothing else does.
-    expect(said({ minYear: 1860, maxYear: 1991, undatedCount: 3, hasDatedYears: true }, strip)).toBe(`Up the side, the years 1860 to 1991. ${strip.sentence}`);
-    expect(said({ minYear: 0, maxYear: 0, undatedCount: 3, hasDatedYears: false }, strip)).toBe(strip.sentence);
+  it('leaves the years of the documents’ own dates to the line over the list of regions (S42b)', () => {
+    expect(said({ minYear: 1860, maxYear: 1991, undatedCount: 3, hasDatedYears: true }, 'documentDates')).toBeUndefined();
+    expect(said({ minYear: 0, maxYear: 0, undatedCount: 3, hasDatedYears: false }, 'documentDates')).toBeUndefined();
   });
 });

@@ -429,8 +429,9 @@ export interface SemanticMapSlice {
   refusal?: SemanticMapPoleRefusal;
   /** Half the slice's grid. */
   gridExtent?: number;
-  /** The slice's years, 0 and 0 when nothing on it has one (`hasDatedYears` false), and its undated documents. */
-  scale?: { minYear: number; maxYear: number; undatedCount: number; hasDatedYears: boolean };
+  /** The slice's years, 0 and 0 when nothing on it has one (`hasDatedYears` false), and its undated documents; and what
+   *  they are the years of, the documents' own dates (S42b) or their volumes. */
+  scale?: { minYear: number; maxYear: number; undatedCount: number; hasDatedYears: boolean; height: 'documentDates' | 'volumeYears' };
   /** Each year the side names, at its place on the slice's grid. */
   ticks?: { year: number; y: number }[];
   /** The row under every dated one on the grid, when any document is in it. */

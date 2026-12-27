@@ -201,7 +201,7 @@ import Testing
                 let extent = Float(SemanticAxis.sliceExtent)
                 #expect(answer.refusal == nil && answer.from == from && answer.to == to && answer.gridExtent == SemanticAxis.sliceExtent)
                 #expect(answer.scale == .init(minYear: layout.scale.minYear, maxYear: layout.scale.maxYear, undatedCount: layout.scale.undatedCount,
-                                              hasDatedYears: layout.scale.hasDatedYears))
+                                              hasDatedYears: layout.scale.hasDatedYears, height: .documentDates))
                 #expect(answer.ticks == SemanticMapSlice.tickYears(for: layout.scale).map {
                     .init(year: $0, y: SemanticMapSlice.y(forYear: $0, scale: layout.scale) * extent)
                 })

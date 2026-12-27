@@ -103,7 +103,8 @@ import Testing
             // Each document at its own date (S42b): the years of the series' chronology up the side, and the documents dated
             // before them in the strip below.
             #expect(slice.refusal == nil && slice.gridExtent == 30_000)
-            #expect(slice.scale == .init(minYear: 1860, maxYear: 1991, undatedCount: 0, hasDatedYears: true), "\(String(describing: slice.scale))")
+            #expect(slice.scale == .init(minYear: 1860, maxYear: 1991, undatedCount: 0, hasDatedYears: true, height: .documentDates),
+                    "\(String(describing: slice.scale))")
             #expect(slice.ticks?.map(\.year) == [1875, 1900, 1925, 1950, 1975] && slice.gutterY == -28_800, "\(String(describing: slice.ticks))")
             #expect(slice.strip == .init(label: "455 dated before 1860", sentence: "The strip at the bottom holds the 455 dated before 1860."),
                     "\(String(describing: slice.strip))")
@@ -183,7 +184,7 @@ import Testing
                 uri: "/api/v1/semantic/map/slice?from=frus1961-63v06&to=frus1969-76ve09p1", method: .get))
             let scale = try #require(slice.scale)
             #expect(slice.refusal == nil && scale.hasDatedYears && scale.undatedCount == 0 && scale.minYear > 1860 && scale.maxYear < 1991, "\(scale)")
-            #expect(slice.strip == nil && slice.gutterY == nil)
+            #expect(slice.strip == nil && slice.gutterY == nil && scale.height == .volumeYears)
             let years = "Up and down is the middle year each document’s volume covers, with later years higher, not the document’s own date."
             #expect(slice.caveat?.hasSuffix(years) == true && slice.position?.hasSuffix(years) == true, "\(slice.caveat ?? "") \(slice.position ?? "")")
             let points = try await client.execute(uri: "/api/v1/semantic/map/slice/points?from=frus1961-63v06&to=frus1969-76ve09p1", method: .get)

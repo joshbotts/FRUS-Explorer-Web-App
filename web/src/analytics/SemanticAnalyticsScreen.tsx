@@ -1211,7 +1211,6 @@ export function SemanticAnalyticsScreen() {
                       <AxisCard
                         slice={sliceEnds}
                         scale={sliced?.answer.scale}
-                        strip={sliced?.answer.strip}
                         pole={pole && (pole.name ?? pole.volume)}
                         notice={axisNotice}
                         laying={laying}

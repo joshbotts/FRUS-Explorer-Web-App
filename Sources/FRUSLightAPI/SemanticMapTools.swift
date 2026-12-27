@@ -102,6 +102,21 @@ public struct SemanticMapSliceAnswer: Codable, Equatable, Sendable, ResponseEnco
         /// Whether anything on the slice has a year: without one every document is in the gutter, the years are 0
         /// and 0, which name none, and the side names no year (FRUS-Explorer#1986, #2030).
         public var hasDatedYears: Bool
+        /// What up and down is: each document's own date, whose years `position` names, or the middle year its volume covers,
+        /// whose years only this names.
+        public var height: Height
+
+        /// The kit's two (`SemanticMapSlice.Scale.Height`).
+        public enum Height: String, Codable, Sendable {
+            case documentDates, volumeYears
+
+            init(_ height: SemanticMapSlice.Scale.Height) {
+                switch height {
+                case .documentDates: self = .documentDates
+                case .volumeYears: self = .volumeYears
+                }
+            }
+        }
     }
 
     /// What the strip under a slice of the documents' own dates holds: those dated before its first year, and any with none.
@@ -310,7 +325,7 @@ actor SemanticMapTools {
             return SemanticMapSliceAnswer(
                 from: from, to: to, fromName: fromName, toName: toName, gridExtent: SemanticAxis.sliceExtent,
                 scale: .init(minYear: scale.minYear, maxYear: scale.maxYear, undatedCount: scale.undatedCount,
-                             hasDatedYears: scale.hasDatedYears),
+                             hasDatedYears: scale.hasDatedYears, height: .init(scale.height)),
                 ticks: SemanticMapSlice.tickYears(for: scale).map {
                     .init(year: $0, y: SemanticMapSlice.y(forYear: $0, scale: scale) * extent)
                 },
