@@ -66,6 +66,7 @@ import {
 import { Empty, Segmented } from './CorpusAnalyticsScreen';
 import type { MoveView } from './networkView';
 import { DataTable, ExportMenu } from './PersonAnalyticsScreen';
+import { mayComeAgain, TryAgain, useFailure } from './TryAgain';
 
 const route = getRouteApi('/analytics/archives');
 const words = copy.archivalAnalytics;
@@ -1277,11 +1278,19 @@ function FlowsDiagram({
 function LibraryMode({ onCSV }: { onCSV: (chart: ArchivalChart) => void }) {
   const scheme = useScheme();
   const library = useQuery(libraryQuery);
+  const { failure, ask } = useFailure(library);
   const answer = library.data;
   const composition = useMemo(() => (answer ? compositionSpec(answer.composition, scheme === 'dark') : undefined), [answer, scheme]);
   const bands = useMemo(() => (answer ? bandsSpec(answer.bands, scheme === 'dark') : undefined), [answer, scheme]);
-  if (library.error) {
-    return <Empty failed title={noIndexTitle(library.error, corpus.preparing) ?? corpus.errorTitle} detail={errorMessage(library.error)} />;
+  if (failure) {
+    return (
+      <Empty
+        failed
+        title={noIndexTitle(failure, corpus.preparing) ?? corpus.errorTitle}
+        detail={errorMessage(failure)}
+        again={mayComeAgain(failure) && <TryAgain ask={ask} />}
+      />
+    );
   }
   if (!answer) {
     return (

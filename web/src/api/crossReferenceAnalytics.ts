@@ -29,6 +29,7 @@ export interface DegreeBucket {
   documentCount: number;
 }
 
+/** A section with nothing to draw says why in `empty`, and `failed` says that this is since its read of the index failed (S42b). */
 export interface CrossReferenceAnswer {
   years: { start: number; end: number; isCustom: boolean };
   scope: { label: string; volumeIds?: string[] };
@@ -43,6 +44,7 @@ export interface CrossReferenceAnswer {
     subtitle: string;
     rows: { document: ReferencedDocument; axisLabel: string; inDegree: number; valueLabel: string }[];
     empty?: string;
+    failed: boolean;
     table: AnalyticsTable;
   };
   distribution: {
@@ -52,6 +54,7 @@ export interface CrossReferenceAnswer {
     outDegree: DegreeBucket[];
     showsOutDegree: boolean;
     empty?: string;
+    failed: boolean;
     table: AnalyticsTable;
   };
   matrix: {
@@ -61,6 +64,7 @@ export interface CrossReferenceAnswer {
     rows: { count: number; help: string; accessibilityLabel: string }[][];
     maxCount: number;
     empty?: string;
+    failed: boolean;
     legend: { low: string; high: string; max?: string };
     table: AnalyticsTable;
   };
@@ -69,6 +73,7 @@ export interface CrossReferenceAnswer {
     subtitle: string;
     rows: { document: ReferencedDocument; score: number; scoreLabel: string; fraction: number }[];
     empty?: string;
+    failed: boolean;
     table: AnalyticsTable;
   };
 }

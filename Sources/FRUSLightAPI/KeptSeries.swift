@@ -18,8 +18,10 @@ actor KeptSeries<Key: Hashable & Sendable, Value: Sendable> {
         self.capacity = capacity
     }
 
-    /// The value kept for `key`, computed by `compute` the first time it is asked for.
-    func value(for key: Key, compute: @escaping @Sendable () async throws -> Value) async throws -> Value {
+    /// The value kept for `key`, computed by `compute` the first time it is asked for. One that `keeps` refuses, since it says
+    /// what it couldn't read, answers whoever waits for it and no one after them: the next request computes it again.
+    func value(for key: Key, keeping keeps: @Sendable (Value) -> Bool = { _ in true },
+               compute: @escaping @Sendable () async throws -> Value) async throws -> Value {
         if let value = kept[key] {
             recency.removeAll { $0 == key }
             recency.append(key)
@@ -31,6 +33,7 @@ actor KeptSeries<Key: Hashable & Sendable, Value: Sendable> {
         let result = await task.result
         running[key] = nil
         let value = try result.get()
+        guard keeps(value) else { return value }
         kept[key] = value
         recency.removeAll { $0 == key }
         recency.append(key)

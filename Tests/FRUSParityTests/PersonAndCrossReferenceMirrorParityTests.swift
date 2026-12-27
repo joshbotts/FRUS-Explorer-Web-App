@@ -248,7 +248,8 @@ import Testing
             (x, "volumeId.hasPrefix(\"frus\") ? String(volumeId.dropFirst(4)) : volumeId", s, "volumeId.hasPrefix(\"frus\") ? String(volumeId.dropFirst(4)) : volumeId"),
             // A volume by the title its citation names (FRUS-Explorer#2188).
             (x, "appState.manifestStore.entry(forVolumeId: volumeId)?.displayTitle ?? volumeId", s, "CorpusAnalyticsRoutes.volumeTitle(volumeId, resources: resources)"),
-            (x, "} else if matrixVolumes.count < 2 {", s, "empty: volumes.count < 2"),
+            (x, "} else if failedCharts.contains(.matrix) { emptyRow(Self.failedReadText) } else if matrixVolumes.count < 2 {",
+             s, "empty: series.failed.contains(.matrix) ? Self.failedReadText : volumes.count < 2"),
             (x, "labels.codes[target] ?? shortVolumeLabel(target)", s, "codes[id] ?? shortVolumeLabel(id)"),
             (x, "labels.rows[source] ?? HeatMatrixRowAxis.label(volumeId: source, entry: nil)", s, "rows[id] ?? HeatMatrixRowAxis.label(volumeId: id, entry: nil)"),
             (x, "let columns = entries.map { HeatMatrixColumnAxis.column(volumeId: $0.id, entry: $0.entry) }",
@@ -258,9 +259,14 @@ import Testing
             (x, "let unmatched = unmatchedCount == 0 ? [] : [CountCopy.phrase( unmatchedCount,", s, "let unmatched = unmatchedCount == 0 ? [] : [CountCopy.phrase( unmatchedCount,"),
             (x, #"return ([counted] + unmatched + [rest]).joined(separator: " ")"#, s, #"return ([counted] + unmatched + [rest]).joined(separator: " ")"#),
             (x, "Text(documentsCaption)", s, "resolvedCaption: Self.documentsCaption(unmatchedCount: series.unmatchedCount),"),
-            (x, "} else if ranking.isEmpty { emptyRow(Self.noReferencesText) }", s, "empty: ranking.isEmpty ? Self.noReferencesText : nil,"),
-            (x, "} else if distribution.isEmpty { emptyRow(Self.noReferencesText) }", s, "empty: series.distribution.isEmpty ? Self.noReferencesText : nil,"),
-            (x, "} else if landmarks.isEmpty { emptyRow(Self.noReferencesText) }", s, "empty: series.landmarks.isEmpty ? Self.noReferencesText : nil,"),
+            // A chart whose read failed says that before it says it has nothing to draw (PLAN's S42b).
+            (x, "failed.insert(chart)", s, "failed.insert(chart)"),
+            (x, "} else if failedCharts.contains(.ranking) { emptyRow(Self.failedReadText) } else if ranking.isEmpty { emptyRow(Self.noReferencesText) }",
+             s, "empty: series.failed.contains(.ranking) ? Self.failedReadText : ranking.isEmpty ? Self.noReferencesText : nil,"),
+            (x, "} else if failedCharts.contains(.distribution) { emptyRow(Self.failedReadText) } else if distribution.isEmpty { emptyRow(Self.noReferencesText) }",
+             s, "empty: series.failed.contains(.distribution) ? Self.failedReadText : series.distribution.isEmpty ? Self.noReferencesText : nil,"),
+            (x, "} else if failedCharts.contains(.landmarks) { emptyRow(Self.failedReadText) } else if landmarks.isEmpty { emptyRow(Self.noReferencesText) }",
+             s, "empty: series.failed.contains(.landmarks) ? Self.failedReadText : series.landmarks.isEmpty ? Self.noReferencesText : nil,"),
             // The statement every export carries, the matrix's caveats and the landmarks' score caveat: the server calls the
             // kit's `CrossReferenceAnalyticsExport` since FRUS-Explorer#2181, over the volumes indexed (#2186). It says what its
             // chart counts, the documents' charts with the references they leave out and the matrix every one between two
@@ -374,6 +380,10 @@ import Testing
             (x, "crossRefAnalytics.unmatchedCaption.one", "They leave out %@ that points to a page, a chapter, or a whole volume, which the app can’t match to one document.", nil),
             (x, "crossRefAnalytics.unmatchedCaption.many", "They leave out %@ that point to a page, a chapter, or a whole volume, which the app can’t match to one document.", nil),
             (x, "crossRefAnalytics.resolvedCaption.matrix", "The heat matrix counts every reference from one volume to another. If you choose years or a scope, each chart counts only the references made by documents in those years and volumes.", nil),
+            // The app's reader closes the window and opens it again; the web's page has a button that asks again.
+            (x, "crossRefAnalytics.failed",
+             "The app couldn’t count these references, because the search index didn’t answer. Close Cross-Reference Analytics and open it again.",
+             "The app couldn’t count these references, because the search index didn’t answer. Try again in a moment. If this keeps happening, tell the person who runs this server."),
             (x, "crossRefAnalytics.empty.documents", "The app found no references from one document to another for these years and volumes. Choose other years or another scope.", nil),
             (x, "crossRefAnalytics.landmarks.score.a11y %@", "influence score %@", nil),
             (x, "crossRefAnalytics.ranking.heading", "Most-Referenced Documents", nil),

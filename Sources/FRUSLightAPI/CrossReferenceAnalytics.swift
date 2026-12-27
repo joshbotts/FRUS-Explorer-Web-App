@@ -12,17 +12,20 @@
 // `PersonAndCrossReferenceMirrorParityTests`: the three limits, `effectiveYearRange`, a row's label and the line under it
 // (`CrossReferenceTargetLabel`), what the charts count (`documentsCaption`), the matrix's column codes and row labels
 // (`matrixColumnCodes`, `HeatMatrixColumnAxis`, `HeatMatrixRowAxis`), the cells' words, and the words. Each answer is
-// computed once for its index, years and scope and kept (`ServedIndex.crossReferenceAnalytics`). A read that fails fails the
-// answer, and the page says so in place of all four charts, where the app says it in place of the one that read.
+// computed once for its index, years and scope and kept (`ServedIndex.crossReferenceAnalytics`). A chart whose read fails
+// says so in its own place, as the app's does (PLAN's S42b), and an answer with one isn't kept, so the next request reads the
+// index again.
 
 import FRUSCoreKit
 import FRUSLightCore
 import Foundation
 import Hummingbird
+import Logging
 
 // MARK: - The answer
 
-/// The app's Cross-Reference Analytics for a year range and a scope: its four sections, each with its table and words.
+/// The app's Cross-Reference Analytics for a year range and a scope: its four sections, each with its table and words. A
+/// section with nothing to draw says why in `empty`, and `failed` says that this is since its read of the index failed.
 public struct CrossReferenceAnalyticsAnswer: Codable, Equatable, Sendable, ResponseEncodable {
     public var years: PersonAnalyticsAnswer.Years
     public var scope: CorpusAnalyticsAnswer.Scope
@@ -58,6 +61,7 @@ public struct CrossReferenceAnalyticsAnswer: Codable, Equatable, Sendable, Respo
         public var subtitle: String
         public var rows: [Row]
         public var empty: String?
+        public var failed: Bool
         public var table: CorpusAnalyticsAnswer.Table
 
         public struct Row: Codable, Equatable, Sendable {
@@ -79,6 +83,7 @@ public struct CrossReferenceAnalyticsAnswer: Codable, Equatable, Sendable, Respo
         /// Whether the references made are shown beside those received, as the request asked; the table's column with them.
         public var showsOutDegree: Bool
         public var empty: String?
+        public var failed: Bool
         public var table: CorpusAnalyticsAnswer.Table
 
         public struct Bucket: Codable, Equatable, Sendable {
@@ -97,6 +102,7 @@ public struct CrossReferenceAnalyticsAnswer: Codable, Equatable, Sendable, Respo
         public var rows: [[Cell]]
         public var maxCount: Int
         public var empty: String?
+        public var failed: Bool
         public var legend: Legend
         public var table: CorpusAnalyticsAnswer.Table
 
@@ -129,6 +135,7 @@ public struct CrossReferenceAnalyticsAnswer: Codable, Equatable, Sendable, Respo
         public var subtitle: String
         public var rows: [Row]
         public var empty: String?
+        public var failed: Bool
         public var table: CorpusAnalyticsAnswer.Table
 
         public struct Row: Codable, Equatable, Sendable {
@@ -152,6 +159,8 @@ struct CrossReferenceSeries: Sendable {
     var matrixCells: [VolumeConnectionEdge]
     var matrixMaxCount: Int
     var landmarks: [(document: CrossReferenceAnalyticsAnswer.Document, score: Double)]
+    /// The charts whose read of the index failed, each of them empty here.
+    var failed: Set<CrossReferenceAnalyticsChart> = []
 }
 
 /// What the kept answers are kept by: the years the store is given and the scope.
@@ -181,23 +190,23 @@ enum CrossReferenceAnalyticsRoutes {
                                           "subseries", "volume", "topic", "subtopic", "volumes", "scopeLabel"]
 
     static func add(to router: Router<APIRequestContext>, provider: ServedIndexProvider, resources: ServerResources) {
-        router.get("/api/v1/analytics/cross-references") { request, _ -> CrossReferenceAnalyticsAnswer in
+        router.get("/api/v1/analytics/cross-references") { request, context -> CrossReferenceAnalyticsAnswer in
             let query = try FormQuery(request.uri.query)
             try query.refuseUnknown(parameters)
             let served = try await provider.served()
             let ask = try ask(query, served: served, resources: resources)
-            let answer = try await answer(ask, served: served, resources: resources)
+            let answer = try await answer(ask, served: served, resources: resources, logger: context.logger)
             withExtendedLifetime(served) {}
             return answer
         }
-        router.get("/api/v1/analytics/cross-references/export") { request, _ -> Response in
+        router.get("/api/v1/analytics/cross-references/export") { request, context -> Response in
             let query = try FormQuery(request.uri.query)
             try query.refuseUnknown(parameters.union(["chart", "timeZone"]))
             let timeZone = try AnalyticsFigures.timeZone(query)
             let chart = try query.choice("chart", among: CrossReferenceAnalyticsChart.allCases) ?? .ranking
             let served = try await provider.served()
             let ask = try ask(query, served: served, resources: resources)
-            let answer = try await answer(ask, served: served, resources: resources)
+            let answer = try await answer(ask, served: served, resources: resources, logger: context.logger)
             let now = Date()
             withExtendedLifetime(served) {}
             let (table, provenance) = try export(chart, ask: ask, answer: answer,
@@ -206,7 +215,7 @@ enum CrossReferenceAnalyticsRoutes {
             let csv = table.provenancedCSV(provenance, for: CorpusAnalyticsRoutes.host(timeZone: timeZone))
             return AnalyticsFigures.csv(csv, name: CorpusAnalyticsRoutes.filenameStem(title: provenance.figureTitle, date: now, timeZone: timeZone))
         }
-        router.get("/api/v1/analytics/cross-references/plate") { request, _ -> AnalyticsPlate in
+        router.get("/api/v1/analytics/cross-references/plate") { request, context -> AnalyticsPlate in
             let query = try FormQuery(request.uri.query)
             try query.refuseUnknown(parameters.union(["chart", "timeZone"]))
             let timeZone = try AnalyticsFigures.timeZone(query)
@@ -217,7 +226,7 @@ enum CrossReferenceAnalyticsRoutes {
             }
             let served = try await provider.served()
             let ask = try ask(query, served: served, resources: resources)
-            let answer = try await answer(ask, served: served, resources: resources)
+            let answer = try await answer(ask, served: served, resources: resources, logger: context.logger)
             let now = Date()
             withExtendedLifetime(served) {}
             let (_, provenance) = try export(chart, ask: ask, answer: answer,
@@ -242,10 +251,16 @@ enum CrossReferenceAnalyticsRoutes {
 
     // MARK: The kept series
 
-    /// The view's `loadAll()`: every query in its order, for the store's years and the scope, kept for the index.
-    static func series(_ key: CrossReferenceSeriesKey, served: ServedIndex, resources: ServerResources) async throws -> CrossReferenceSeries {
+    /// The view's `loadAll()`: every query in its order, for the store's years and the scope, kept for the index. A chart whose
+    /// read throws is left empty and marked, and what has one isn't kept.
+    ///
+    /// The app also goes on without the two counts of what its charts leave out, and without its rows' titles. Here a failed
+    /// count fails the answer, whose charts and files would say that they leave out nothing; and failed titles fail their
+    /// chart, whose every row would say that its document isn't on this server.
+    static func series(_ key: CrossReferenceSeriesKey, served: ServedIndex, resources: ServerResources,
+                       logger: Logger) async throws -> CrossReferenceSeries {
         let store = served.crossReferences
-        return try await served.crossReferenceAnalytics.value(for: key) {
+        return try await served.crossReferenceAnalytics.value(for: key, keeping: \.failed.isEmpty) {
             let range = key.yearRange
             let scope = key.scope
             let volumeTitle = { (volumeId: String) in CorpusAnalyticsRoutes.volumeTitle(volumeId, resources: resources) }
@@ -254,74 +269,94 @@ enum CrossReferenceAnalyticsRoutes {
                 CrossReferenceTargetLabel.place(volumeId: volumeId, documentId: documentId, facts: facts["\(volumeId)/\(documentId)"],
                                                 entry: resources.volume(volumeId))
             }
+            var failed: Set<CrossReferenceAnalyticsChart> = []
+            func read<Rows>(for chart: CrossReferenceAnalyticsChart, else none: Rows, _ query: () async throws -> Rows) async -> Rows {
+                do {
+                    return try await query()
+                } catch {
+                    failed.insert(chart)
+                    logger.error("Cross-Reference Analytics could not read the index for its \(chart.rawValue): \(error)")
+                    return none
+                }
+            }
             // Unresolvable references excluded from this scope (#240B), and those that name no one document (the app's row
             // L176) — disclosed in the caption.
             let excludedBrokenCount = try await store.excludedBrokenCount(yearRange: range, volumeIds: scope)
             let unmatchedCount = try await store.referencesToNoDocumentCount(yearRange: range, volumeIds: scope)
             // In-degree ranking.
-            let topDocs = try await store.topDocumentsByInDegree(limit: CrossReferenceAnalyticsView.rankingLimit, yearRange: range, volumeIds: scope)
-            // One query answers both questions a row asks — is it indexed, and what is it called (#1372).
-            let rankingFacts = try await store.documentTitleFacts(
-                for: topDocs.map { (volumeId: $0.volumeId, documentId: $0.documentId) })
-            let ranking = topDocs.map {
-                let target = CrossReferenceTargetLabel.resolve(
-                    volumeId: $0.volumeId, documentId: $0.documentId, in: rankingFacts,
-                    volumeTitle: volumeTitle($0.volumeId))
-                return (document: CrossReferenceAnalyticsAnswer.Document(volumeId: $0.volumeId, documentId: $0.documentId,
-                                                                        label: target.label,
-                                                                        place: place($0.volumeId, $0.documentId, rankingFacts),
-                                                                        isIndexed: target.isIndexed),
-                        inDegree: $0.inDegree)
+            let ranking: [(document: CrossReferenceAnalyticsAnswer.Document, inDegree: Int)] = await read(for: .ranking, else: []) {
+                let topDocs = try await store.topDocumentsByInDegree(limit: CrossReferenceAnalyticsView.rankingLimit, yearRange: range, volumeIds: scope)
+                // One query answers both questions a row asks — is it indexed, and what is it called (#1372).
+                let rankingFacts = try await store.documentTitleFacts(
+                    for: topDocs.map { (volumeId: $0.volumeId, documentId: $0.documentId) })
+                return topDocs.map {
+                    let target = CrossReferenceTargetLabel.resolve(
+                        volumeId: $0.volumeId, documentId: $0.documentId, in: rankingFacts,
+                        volumeTitle: volumeTitle($0.volumeId))
+                    return (document: CrossReferenceAnalyticsAnswer.Document(volumeId: $0.volumeId, documentId: $0.documentId,
+                                                                            label: target.label,
+                                                                            place: place($0.volumeId, $0.documentId, rankingFacts),
+                                                                            isIndexed: target.isIndexed),
+                            inDegree: $0.inDegree)
+                }
             }
             // Degree distributions.
-            let inDeg = try await store.resolvedInDegrees(yearRange: range, volumeIds: scope)
-            let outDeg = try await store.resolvedOutDegrees(yearRange: range, volumeIds: scope)
+            let (inDeg, outDeg): ([Int], [Int]) = await read(for: .distribution, else: ([], [])) {
+                (try await store.resolvedInDegrees(yearRange: range, volumeIds: scope),
+                 try await store.resolvedOutDegrees(yearRange: range, volumeIds: scope))
+            }
             let distribution = CrossReferenceStats.degreeDistribution(inDeg)
             let outDistribution = CrossReferenceStats.degreeDistribution(outDeg)
             // Volume heat matrix (both-endpoints volume scope via limitToVolumeIds; source-anchored date).
-            let edges = try await store.volumeLevelConnections(limitToVolumeIds: scope, yearRange: range)
+            let edges: [VolumeConnectionEdge] = await read(for: .matrix, else: []) {
+                try await store.volumeLevelConnections(limitToVolumeIds: scope, yearRange: range)
+            }
             let topVolumes = CrossReferenceStats.topVolumesByTotalDegree(edges, limit: CrossReferenceAnalyticsView.matrixVolumeLimit)
             let volumeSet = Set(topVolumes)
             let cells = edges
                 .filter { volumeSet.contains($0.sourceVolumeId) && volumeSet.contains($0.targetVolumeId) }
             // PageRank landmarks, over the resolved citation graph.
-            let citationEdges = try await store.resolvedCitationEdges(yearRange: range, volumeIds: scope)
-            // Off the cooperative pool, as the view computes it off the main actor (bounded, offline).
-            let scored = try await Blocking.run { PageRank.compute(edges: citationEdges) }
-            let topScored = Array(scored.prefix(CrossReferenceAnalyticsView.landmarkLimit))
-            // Title facts for the landmark set — membership and name in one query, as for the ranking.
-            let landmarkKeys = topScored.map { (volumeId: $0.key.volumeId, documentId: $0.key.documentId) }
-            let landmarkFacts = try await store.documentTitleFacts(for: landmarkKeys)
-            let landmarks = topScored.map {
-                let target = CrossReferenceTargetLabel.resolve(
-                    volumeId: $0.key.volumeId, documentId: $0.key.documentId, in: landmarkFacts,
-                    volumeTitle: volumeTitle($0.key.volumeId))
-                return (document: CrossReferenceAnalyticsAnswer.Document(volumeId: $0.key.volumeId, documentId: $0.key.documentId,
-                                                                        label: target.label,
-                                                                        place: place($0.key.volumeId, $0.key.documentId, landmarkFacts),
-                                                                        isIndexed: target.isIndexed),
-                        score: $0.score)
+            let landmarks: [(document: CrossReferenceAnalyticsAnswer.Document, score: Double)] = await read(for: .landmarks, else: []) {
+                let citationEdges = try await store.resolvedCitationEdges(yearRange: range, volumeIds: scope)
+                // Off the cooperative pool, as the view computes it off the main actor (bounded, offline).
+                let scored = try await Blocking.run { PageRank.compute(edges: citationEdges) }
+                let topScored = Array(scored.prefix(CrossReferenceAnalyticsView.landmarkLimit))
+                // Title facts for the landmark set — membership and name in one query, as for the ranking.
+                let landmarkKeys = topScored.map { (volumeId: $0.key.volumeId, documentId: $0.key.documentId) }
+                let landmarkFacts = try await store.documentTitleFacts(for: landmarkKeys)
+                return topScored.map {
+                    let target = CrossReferenceTargetLabel.resolve(
+                        volumeId: $0.key.volumeId, documentId: $0.key.documentId, in: landmarkFacts,
+                        volumeTitle: volumeTitle($0.key.volumeId))
+                    return (document: CrossReferenceAnalyticsAnswer.Document(volumeId: $0.key.volumeId, documentId: $0.key.documentId,
+                                                                            label: target.label,
+                                                                            place: place($0.key.volumeId, $0.key.documentId, landmarkFacts),
+                                                                            isIndexed: target.isIndexed),
+                            score: $0.score)
+                }
             }
             return CrossReferenceSeries(
                 excludedBrokenCount: excludedBrokenCount, unmatchedCount: unmatchedCount, ranking: ranking,
                 distribution: distribution, outDistribution: outDistribution, matrixVolumes: topVolumes, matrixCells: cells,
-                matrixMaxCount: cells.map(\.count).max() ?? 0, landmarks: landmarks)
+                matrixMaxCount: cells.map(\.count).max() ?? 0, landmarks: landmarks, failed: failed)
         }
     }
 
-    static func answer(_ ask: CrossReferenceAnalyticsAsk, served: ServedIndex, resources: ServerResources) async throws -> CrossReferenceAnalyticsAnswer {
+    static func answer(_ ask: CrossReferenceAnalyticsAsk, served: ServedIndex, resources: ServerResources,
+                       logger: Logger) async throws -> CrossReferenceAnalyticsAnswer {
         let corpusMaxYear = CorpusAnalyticsRoutes.corpusMaxYear(resources.manifest)
         let key = CrossReferenceSeriesKey(
             yearRange: CrossReferenceAnalyticsView.effectiveYearRange(start: ask.start, end: ask.end, corpusMaxYear: corpusMaxYear),
             scope: ask.scope.volumeIds)
-        let series = try await series(key, served: served, resources: resources)
+        let series = try await series(key, served: served, resources: resources, logger: logger)
         return CrossReferenceAnalyticsView(ask: ask, series: series, resources: resources).answer(corpusMaxYear: corpusMaxYear)
     }
 
     // MARK: The export
 
     /// A chart's table and statement, as the view's `exportRankingCSV()`, `exportDistributionCSV()`, `exportMatrixCSV()`,
-    /// `exportLandmarkCSV()` and the three figures' make them, refused where the view's control is disabled.
+    /// `exportLandmarkCSV()` and the three figures' make them, refused where the view's control is disabled, with why: there is
+    /// nothing in the chart, or its read of the index failed.
     static func export(_ chart: CrossReferenceAnalyticsChart, ask: CrossReferenceAnalyticsAsk, answer: CrossReferenceAnalyticsAnswer,
                        indexedVolumes: AnalyticsProvenance.IndexedVolumes, figure: Bool, timeZone: TimeZone,
                        date: Date) throws -> (ChartInspectorData, AnalyticsProvenance) {
@@ -338,27 +373,28 @@ enum CrossReferenceAnalyticsRoutes {
                 timeZone: timeZone, date: date)
         }
         let documents = CrossReferenceAnalyticsExport.Population.documents(unmatched: answer.unmatchedCount)
-        func nothing(_ what: String) -> APIProblem {
-            APIProblem(.notFound, code: "NOTHING_TO_EXPORT", detail: "\(what) holds nothing to export.")
+        func nothing(_ what: String, failed: Bool) -> APIProblem {
+            failed ? APIProblem(.internalServerError, code: "REFERENCES_UNREAD", detail: CrossReferenceAnalyticsView.failedReadText)
+                : APIProblem(.notFound, code: "NOTHING_TO_EXPORT", detail: "\(what) holds nothing to export.")
         }
         switch chart {
         case .ranking:
-            guard !answer.ranking.rows.isEmpty else { throw nothing(answer.ranking.heading) }
+            guard !answer.ranking.rows.isEmpty else { throw nothing(answer.ranking.heading, failed: answer.ranking.failed) }
             return (PersonAnalyticsRoutes.inspectorData(answer.ranking.table, id: "crossref.ranking"),
                     statement(answer.ranking.heading, appWords("crossRefAnalytics.export.axis.inDegree", "Ranked by references received"),
                               documents, [], .ranking))
         case .distribution:
-            guard !answer.distribution.inDegree.isEmpty else { throw nothing(answer.distribution.heading) }
+            guard !answer.distribution.inDegree.isEmpty else { throw nothing(answer.distribution.heading, failed: answer.distribution.failed) }
             return (PersonAnalyticsRoutes.inspectorData(answer.distribution.table, id: "crossref.distribution"),
                     statement(answer.distribution.heading, appWords("crossRefAnalytics.export.axis.degree", "Grouped by references received"),
                               documents, [], .distribution(showsOutbound: ask.showOutDegree)))
         case .matrix:
-            guard !answer.matrix.table.rows.isEmpty else { throw nothing(answer.matrix.heading) }
+            guard !answer.matrix.table.rows.isEmpty else { throw nothing(answer.matrix.heading, failed: answer.matrix.failed) }
             return (PersonAnalyticsRoutes.inspectorData(answer.matrix.table, id: "crossref.matrix"),
                     statement(answer.matrix.heading, appWords("crossRefAnalytics.export.axis.matrix", "Cross-volume citation counts"),
                               .volumes, CrossReferenceAnalyticsView.matrixCaveats, .matrix(volumes: answer.matrix.volumes.count)))
         case .landmarks:
-            guard !answer.landmarks.rows.isEmpty else { throw nothing(answer.landmarks.heading) }
+            guard !answer.landmarks.rows.isEmpty else { throw nothing(answer.landmarks.heading, failed: answer.landmarks.failed) }
             return (PersonAnalyticsRoutes.inspectorData(answer.landmarks.table, id: "crossref.landmarks"),
                     statement(answer.landmarks.heading, appWords("crossRefAnalytics.export.axis.pageRank", "Ranked by PageRank influence score"),
                               documents, [CrossReferenceAnalyticsExport.pageRankCaveat], nil))
@@ -446,6 +482,12 @@ struct CrossReferenceAnalyticsView {
         return ([counted] + unmatched + [rest]).joined(separator: " ")
     }
 
+    /// In place of a chart whose read of the index failed. The app's reader closes the window and opens it again; this page
+    /// has a button that asks again.
+    static var failedReadText: String {
+        appWords("crossRefAnalytics.failed", "The app couldn’t count these references, because the search index didn’t answer. Try again in a moment. If this keeps happening, tell the person who runs this server.")
+    }
+
     /// In place of a chart of documents with nothing to draw.
     static var noReferencesText: String {
         appWords("crossRefAnalytics.empty.documents", "The app found no references from one document to another for these years and volumes. Choose other years or another scope.")
@@ -527,7 +569,8 @@ struct CrossReferenceAnalyticsView {
                                     many: appWords("crossRefAnalytics.axis.inDegreeValue.many", "%@ references"),
                                     locale: SearchItem.locale))
                 },
-                empty: ranking.isEmpty ? Self.noReferencesText : nil,
+                empty: series.failed.contains(.ranking) ? Self.failedReadText : ranking.isEmpty ? Self.noReferencesText : nil,
+                failed: series.failed.contains(.ranking),
                 table: PersonAnalyticsView.table(rankingTable)),
             distribution: .init(
                 heading: distributionHeading,
@@ -535,7 +578,8 @@ struct CrossReferenceAnalyticsView {
                 inDegree: series.distribution.map { .init(degree: $0.degree, label: $0.label, documentCount: $0.documentCount) },
                 outDegree: series.outDistribution.map { .init(degree: $0.degree, label: $0.label, documentCount: $0.documentCount) },
                 showsOutDegree: showOutDegree,
-                empty: series.distribution.isEmpty ? Self.noReferencesText : nil,
+                empty: series.failed.contains(.distribution) ? Self.failedReadText : series.distribution.isEmpty ? Self.noReferencesText : nil,
+                failed: series.failed.contains(.distribution),
                 table: PersonAnalyticsView.table(distributionTable)),
             matrix: matrix(heading: matrixHeading, table: matrixTable),
             landmarks: .init(
@@ -545,7 +589,8 @@ struct CrossReferenceAnalyticsView {
                     .init(document: row.document, score: row.score, scoreLabel: Self.spokenScore(row.score),
                           fraction: maxLandmarkScore > 0 ? row.score / maxLandmarkScore : 0)
                 },
-                empty: series.landmarks.isEmpty ? Self.noReferencesText : nil,
+                empty: series.failed.contains(.landmarks) ? Self.failedReadText : series.landmarks.isEmpty ? Self.noReferencesText : nil,
+                failed: series.failed.contains(.landmarks),
                 table: PersonAnalyticsView.table(landmarkTable)))
     }
 
@@ -591,9 +636,10 @@ struct CrossReferenceAnalyticsView {
                 }
             },
             maxCount: series.matrixMaxCount,
-            empty: volumes.count < 2
+            empty: series.failed.contains(.matrix) ? Self.failedReadText : volumes.count < 2
                 ? appWords("crossRefAnalytics.matrix.empty", "The app found too few references between volumes to draw this. Choose other years or another scope.")
                 : nil,
+            failed: series.failed.contains(.matrix),
             legend: .init(low: appWords("crossRefAnalytics.matrix.legend.low", "Fewer"),
                           high: appWords("crossRefAnalytics.matrix.legend.high", "More"),
                           max: series.matrixMaxCount > 0 ? appWords("crossRefAnalytics.matrix.legend.max", "(max \(grouped(series.matrixMaxCount)))") : nil),

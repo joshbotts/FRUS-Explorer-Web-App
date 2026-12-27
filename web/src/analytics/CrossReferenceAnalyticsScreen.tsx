@@ -4,8 +4,9 @@
 // references made beside those received; the Volume Citation Heat Matrix, its volumes opening their pages; and the
 // PageRank landmarks. Every series, word and table is the kit's or the view's, from the server; each chart is drawn by
 // Vega-Lite with its table beside it, its CSV from the server and its figure, PNG or SVG, drawn here with the kit's
-// caption band. The web's own: the charts and their tables at once; the state in the address; and a row of a volume
-// this server does not serve, which opens nothing, where the app's would download it.
+// caption band. A chart whose read of the index failed says so in its own place (S42b). The web's own: the charts and their
+// tables at once; the state in the address; a Try Again under what failed; and a row of a volume this server does not
+// serve, which opens nothing, where the app's would download it.
 import { useQuery } from '@tanstack/react-query';
 import { getRouteApi, Link, useNavigate } from '@tanstack/react-router';
 import { lazy, type ReactNode, Suspense, useId, useMemo, useState } from 'react';
@@ -43,6 +44,7 @@ import {
   matrixSpec,
   referenceRankingSpec,
 } from './personReferenceRules';
+import { mayComeAgain, TryAgain, useFailure } from './TryAgain';
 
 const route = getRouteApi('/analytics/cross-references');
 const words = copy.crossReferenceAnalytics;
@@ -62,6 +64,7 @@ export function CrossReferenceAnalyticsScreen() {
   });
   const ask: CrossReferenceAsk = { from: search.from, to: search.to, scope, outDegree: search.outDegree === 'on' };
   const references = useQuery(crossReferenceAnalyticsQuery(ask));
+  const { failure: unread, ask: askAgain } = useFailure(references);
   useAnswerSaid(JSON.stringify(ask), references.isPlaceholderData || !references.data ? undefined : copy.said.chartsUpdated);
   useDocumentTitle(words.title);
   useHeadingReady(!context.isPending);
@@ -107,15 +110,25 @@ export function CrossReferenceAnalyticsScreen() {
               <strong>{corpus.exportFailed}</strong> {failure}
             </div>
           )}
-          {references.error ? (
-            <Empty failed title={corpus.errorTitle} detail={errorMessage(references.error)} />
+          {unread ? (
+            <Empty
+              failed
+              title={corpus.errorTitle}
+              detail={errorMessage(unread)}
+              again={mayComeAgain(unread) && <TryAgain ask={askAgain} />}
+            />
           ) : !answer ? (
             <p className="analytics-loading" role="status">
               {corpus.loading}
             </p>
           ) : (
             <Sections answer={answer} outDegree={ask.outDegree} busy={references.isPlaceholderData} onChange={change} onCSV={(chart) => void csv(chart)}
-                      onFigure={(chart, spec, format) => void figure(chart, spec, format)} />
+                      onFigure={(chart, spec, format) => void figure(chart, spec, format)}
+                      onAgain={async (chart) => {
+                        const { data, error } = await references.refetch();
+                        // With no answer at all, the page says why in the charts' place.
+                        return error || !data?.[chart].failed ? undefined : data[chart].empty;
+                      }} />
           )}
         </>
       )}
@@ -215,6 +228,7 @@ function Sections({
   onChange,
   onCSV,
   onFigure,
+  onAgain,
 }: {
   answer: CrossReferenceAnswer;
   /** Whether the address asks for the references made, as the box shows while the answer with them is computed. */
@@ -223,6 +237,8 @@ function Sections({
   onChange: (fields: Partial<CrossReferenceSearch>) => void;
   onCSV: (chart: CrossReferenceChart) => void;
   onFigure: (chart: CrossReferenceChart, spec: ChartSpec, format: 'png' | 'svg') => void;
+  /** Asks for the charts again, and gives what to say if this one failed again. */
+  onAgain: (chart: CrossReferenceChart) => Promise<string | undefined>;
 }) {
   const navigate = useNavigate();
   const dark = useScheme() === 'dark';
@@ -230,6 +246,14 @@ function Sections({
   const ranking = useMemo(() => referenceRankingSpec(answer, rankingLabels(answer), dark), [answer, dark]);
   const distribution = useMemo(() => distributionSpec(answer, distributionLabels(answer), dark), [answer, dark]);
   const matrix = useMemo(() => matrixSpec(answer, matrixLabels(answer), dark), [answer, dark]);
+  /** In the place of a chart with nothing to draw: why, and Try Again where its read of the index failed. */
+  const inPlace = (chart: CrossReferenceChart) => {
+    const { empty, failed } = answer[chart];
+    if (!empty) return null;
+    if (!failed) return <Empty level={3} title={answer.emptyTitle} detail={empty} />;
+    const again = <TryAgain ask={() => onAgain(chart)} onward={() => document.getElementById(ids[chart])} />;
+    return <Empty failed level={3} title={corpus.errorTitle} detail={empty} again={again} />;
+  };
   return (
     <>
       <div className="analytics-caption cross-reference-caption">
@@ -239,7 +263,9 @@ function Sections({
 
       <section className="analytics-result" aria-labelledby={ids.ranking} aria-busy={busy || undefined}>
         <div className="analytics-section-head">
-          <h2 id={ids.ranking}>{answer.ranking.heading}</h2>
+          <h2 id={ids.ranking} tabIndex={-1}>
+            {answer.ranking.heading}
+          </h2>
           <ExportMenu
             canExport={answer.ranking.rows.length > 0}
             canDraw={answer.ranking.rows.length > 0 && !busy}
@@ -248,9 +274,7 @@ function Sections({
           />
         </div>
         <p className="analytics-caption">{answer.ranking.subtitle}</p>
-        {answer.ranking.empty ? (
-          <Empty level={3} title={answer.emptyTitle} detail={answer.ranking.empty} />
-        ) : (
+        {inPlace('ranking') ?? (
           <div className="analytics-pane">
             <div className="analytics-figure">
               <Suspense fallback={<div className="analytics-chart" aria-hidden="true" />}>
@@ -285,7 +309,9 @@ function Sections({
 
       <section className="analytics-result" aria-labelledby={ids.distribution} aria-busy={busy || undefined}>
         <div className="analytics-section-head">
-          <h2 id={ids.distribution}>{answer.distribution.heading}</h2>
+          <h2 id={ids.distribution} tabIndex={-1}>
+            {answer.distribution.heading}
+          </h2>
           <ExportMenu
             canExport={answer.distribution.inDegree.length > 0}
             canDraw={answer.distribution.inDegree.length > 0 && !busy}
@@ -305,9 +331,7 @@ function Sections({
             {words.outDegree}
           </label>
         </div>
-        {answer.distribution.empty ? (
-          <Empty level={3} title={answer.emptyTitle} detail={answer.distribution.empty} />
-        ) : (
+        {inPlace('distribution') ?? (
           <div className="analytics-pane">
             <div className="analytics-figure">
               <Suspense fallback={<div className="analytics-chart" aria-hidden="true" />}>
@@ -321,7 +345,9 @@ function Sections({
 
       <section className="analytics-result" aria-labelledby={ids.matrix} aria-busy={busy || undefined}>
         <div className="analytics-section-head">
-          <h2 id={ids.matrix}>{answer.matrix.heading}</h2>
+          <h2 id={ids.matrix} tabIndex={-1}>
+            {answer.matrix.heading}
+          </h2>
           <ExportMenu
             canExport={answer.matrix.table.rows.length > 0}
             canDraw={answer.matrix.table.rows.length > 0 && !busy}
@@ -330,9 +356,7 @@ function Sections({
           />
         </div>
         <p className="analytics-caption">{answer.matrix.subtitle}</p>
-        {answer.matrix.empty ? (
-          <Empty level={3} title={answer.emptyTitle} detail={answer.matrix.empty} />
-        ) : (
+        {inPlace('matrix') ?? (
           <div className="analytics-pane">
             <div className="analytics-figure">
               {/* A region the keyboard reaches, since a matrix wider than the page scrolls sideways within it, named apart from its
@@ -379,13 +403,13 @@ function Sections({
 
       <section className="analytics-result" aria-labelledby={ids.landmarks} aria-busy={busy || undefined}>
         <div className="analytics-section-head">
-          <h2 id={ids.landmarks}>{answer.landmarks.heading}</h2>
+          <h2 id={ids.landmarks} tabIndex={-1}>
+            {answer.landmarks.heading}
+          </h2>
           <ExportMenu canExport={answer.landmarks.rows.length > 0} canDraw={false} onCSV={() => onCSV('landmarks')} />
         </div>
         <p className="analytics-caption">{answer.landmarks.subtitle}</p>
-        {answer.landmarks.empty ? (
-          <Empty level={3} title={answer.emptyTitle} detail={answer.landmarks.empty} />
-        ) : (
+        {inPlace('landmarks') ?? (
           <div className="analytics-pane">
             <ol className="cross-reference-landmarks">
               {answer.landmarks.rows.map((row, index) => (

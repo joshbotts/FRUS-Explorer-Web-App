@@ -233,12 +233,26 @@ export function CorpusAnalyticsScreen() {
  * An empty state's title and words, as the app's `ContentUnavailableView`. A failure, which comes once the page has opened
  * or a choice was made on it, is said as it comes, and one under a section's heading is a heading below it (PLAN's S36c).
  */
-export function Empty({ title, detail, failed, level = 2 }: { title: string; detail: ReactNode; failed?: boolean; level?: 2 | 3 | 4 }) {
+export function Empty({
+  title,
+  detail,
+  failed,
+  level = 2,
+  again,
+}: {
+  title: string;
+  detail: ReactNode;
+  failed?: boolean;
+  level?: 2 | 3 | 4;
+  /** Its Try Again (TryAgain.tsx), where what failed may come the next time. */
+  again?: ReactNode;
+}) {
   const Title = `h${level}` as const;
   return (
     <div className="analytics-empty" role={failed ? 'alert' : undefined}>
       <Title>{title}</Title>
       <p>{detail}</p>
+      {again && <p>{again}</p>}
     </div>
   );
 }

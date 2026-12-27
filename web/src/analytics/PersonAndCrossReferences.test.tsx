@@ -1,11 +1,13 @@
 // What Person and Cross-Reference Analytics say beside their charts (PLAN's S24g): under each chart how its counts were
 // made, each document by its volume and its number, and what a page says while the server has no index to read. The charts
 // themselves are `personReferenceRules.test.ts`'s, so jsdom, which draws none, has nothing in their place.
-import { act, cleanup, screen, within } from '@testing-library/react';
+import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AnalyticsContext } from '../api/analytics';
 import type { CrossReferenceAnswer, ReferencedDocument } from '../api/crossReferenceAnalytics';
 import type { PersonAnswer } from '../api/personAnalytics';
+import { heldOff, said } from '../test/access';
+import { framesPass, gate } from '../test/held';
 import { me } from '../test/notes';
 import { ProblemAnswer, ready, renderAt, stubServer } from '../test/renderRoute';
 
@@ -106,16 +108,16 @@ describe('Cross-Reference Analytics', () => {
     resolvedCaption: 'The charts count references from one document to another. They leave out 2 references that point to a page.',
     unmatchedCount: 2, excludedBrokenCount: 0, emptyTitle: 'No Data',
     ranking: {
-      heading: 'Most-Referenced Documents', subtitle: '', rows: [{ document: cited, axisLabel: cited.label, inDegree: 3, valueLabel: '3 references' }],
+      heading: 'Most-Referenced Documents', subtitle: '', rows: [{ document: cited, axisLabel: cited.label, inDegree: 3, valueLabel: '3 references' }], failed: false,
       table: table('Most-Referenced Documents', ['Rank', 'Document', 'Volume id'], [['1', cited.label, cited.volumeId]]),
     },
     distribution: {
-      heading: 'References per Document', subtitle: '', inDegree: [{ degree: 3, label: '3', documentCount: 1 }], outDegree: [], showsOutDegree: false,
+      heading: 'References per Document', subtitle: '', inDegree: [{ degree: 3, label: '3', documentCount: 1 }], outDegree: [], showsOutDegree: false, failed: false,
       table: table('References per Document'),
     },
-    matrix: { heading: 'Volume Citation Heat Matrix', subtitle: '', volumes: [], rows: [], maxCount: 0, empty: 'None', legend: { low: '', high: '' }, table: table('Matrix') },
+    matrix: { heading: 'Volume Citation Heat Matrix', subtitle: '', volumes: [], rows: [], maxCount: 0, empty: 'None', failed: false, legend: { low: '', high: '' }, table: table('Matrix') },
     landmarks: {
-      heading: 'Landmark Documents (Influence)', subtitle: '', rows: [{ document: cited, score: 0.0042, scoreLabel: 'influence score 0.0042', fraction: 1 }],
+      heading: 'Landmark Documents (Influence)', subtitle: '', rows: [{ document: cited, score: 0.0042, scoreLabel: 'influence score 0.0042', fraction: 1 }], failed: false,
       table: table('Landmark Documents (Influence)'),
     },
   };
@@ -131,6 +133,84 @@ describe('Cross-Reference Analytics', () => {
     expect(within(landmark as HTMLElement).getByRole('meter', { name: 'influence score 0.0042' })).toBeTruthy();
     expect(screen.getByText(answer.resolvedCaption)).toBeTruthy();
     expect(screen.getByRole('checkbox', { name: 'References made' })).toBeTruthy();
+  });
+
+  describe('a chart whose read of the index failed (S42b)', () => {
+    const words = 'The app couldn’t count these references, because the search index didn’t answer.';
+    const unread: CrossReferenceAnswer = {
+      ...answer,
+      ranking: { ...answer.ranking, rows: [], empty: words, failed: true, table: table('Most-Referenced Documents') },
+    };
+    /** The page over what `now` answers, once its charts are there. */
+    async function open(now: () => unknown) {
+      stubServer({ '/readyz': ready, '/api/v1/me': me, '/api/v1/analytics/context': context, '/api/v1/analytics/cross-references': now });
+      renderAt('/analytics/cross-references');
+      await screen.findByRole('table', { name: 'Landmark Documents (Influence)' });
+    }
+    const section = (heading: string) => screen.getByRole('heading', { name: heading }).closest('section')!;
+
+    it('says so in its own place, and leaves the others as they are', async () => {
+      await open(() => unread);
+      const alert = within(section('Most-Referenced Documents')).getByRole('alert');
+      expect(within(alert).getByRole('heading', { level: 3, name: 'This Chart Didn’t Load' })).toBeTruthy();
+      expect(alert.textContent).toBe(`This Chart Didn’t Load${words}Try Again`);
+      expect(screen.getAllByRole('alert')).toHaveLength(1);
+      expect(within(section('References per Document')).getByRole('table')).toBeTruthy();
+      // A chart with nothing to draw is no failure, and asking again would find the same.
+      const matrix = section('Volume Citation Heat Matrix');
+      expect(within(matrix).getByRole('heading', { level: 3, name: 'No Data' })).toBeTruthy();
+      expect(within(matrix).queryByRole('button', { name: 'Try Again' })).toBeNull();
+    });
+
+    it('asks again by its button, which keeps the focus, says a second failure, and gives the focus to the chart’s heading once it comes', async () => {
+      let now: unknown = unread;
+      let held = Promise.resolve();
+      await open(() => held.then(() => now));
+      const again = screen.getByRole('button', { name: 'Try Again' });
+      again.focus();
+      act(() => again.click());
+      await waitFor(() => expect(said()).toBe(words));
+      expect(heldOff(again)).toBe(false);
+      expect(document.activeElement).toBe(again);
+
+      const answers = gate();
+      held = answers.opened;
+      now = answer;
+      act(() => again.click());
+      // The words stay while it is asked for, and the focus on the button.
+      expect(heldOff(again)).toBe(true);
+      await framesPass();
+      expect(document.activeElement).toBe(again);
+      expect(within(section('Most-Referenced Documents')).getByRole('alert')).toBeTruthy();
+      act(() => answers.open());
+      expect(await screen.findByRole('table', { name: 'Most-Referenced Documents' })).toBeTruthy();
+      expect(screen.queryByRole('alert')).toBeNull();
+      await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Most-Referenced Documents' })));
+    });
+
+    it('says a failure of all four in their place, with a Try Again that brings them', async () => {
+      let now: unknown = new ProblemAnswer(500, 'INTERNAL_ERROR', 'Something went wrong on this server.');
+      stubServer({ '/readyz': ready, '/api/v1/me': me, '/api/v1/analytics/context': context, '/api/v1/analytics/cross-references': () => now });
+      renderAt('/analytics/cross-references');
+      const alert = await screen.findByRole('alert');
+      expect(alert.textContent).toBe('This Chart Didn’t LoadSomething went wrong on this server.Try Again');
+      now = answer;
+      const again = within(alert).getByRole('button', { name: 'Try Again' });
+      again.focus();
+      act(() => again.click());
+      expect(await screen.findByRole('table', { name: 'Most-Referenced Documents' })).toBeTruthy();
+      await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1 })));
+    });
+
+    it('offers none for a refusal, which would be the same again', async () => {
+      const refusal = 'from must be a year.';
+      stubServer({
+        '/readyz': ready, '/api/v1/me': me, '/api/v1/analytics/context': context,
+        '/api/v1/analytics/cross-references': new ProblemAnswer(400, 'INVALID_PARAMETER', refusal),
+      });
+      renderAt('/analytics/cross-references');
+      expect((await screen.findByRole('alert')).textContent).toBe(`This Chart Didn’t Load${refusal}`);
+    });
   });
 });
 

@@ -2,7 +2,7 @@
 // is said; the full list, which opens under any ranking with a bar and is named for what it lists before its answer comes;
 // where a list to choose from stops, for everyone, and else how many it has, for a screen reader; and a library whose source
 // notes name no collection, which has its sentence and nothing to list.
-import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ArchivalContext, CollectionsAnswer, FocusCandidates, LibraryAnswer, NetworkAnswer, UnitsAnswer } from '../api/archivalAnalytics';
 import { said } from '../test/access';
@@ -231,6 +231,29 @@ describe('Your Library', () => {
     const alert = await screen.findByRole('alert');
     expect(within(alert).getByRole('heading', { name: title })).toBeTruthy();
     expect(alert.textContent).toBe(`${title}${why}`);
+  });
+
+  it('says that its source notes couldn’t be read, and asks again by its button (S42b)', async () => {
+    const why = 'This server couldn’t read the source notes in its index. Try again in a moment.';
+    const caption = 'This is the 1 collection your source notes name.';
+    let now: unknown = new ProblemAnswer(500, 'SOURCE_NOTES_UNREAD', why);
+    open('/analytics/archives?mode=yourLibrary', { '/api/v1/analytics/archives/library': () => now });
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toBe(`This Chart Didn’t Load${why}Try Again`);
+    const again = within(alert).getByRole('button', { name: 'Try Again' });
+    again.focus();
+    act(() => again.click());
+    // The words stay while it is asked for, and the focus on the button; and the same words again are said.
+    expect(screen.getByRole('alert')).toBe(alert);
+    expect(document.activeElement).toBe(again);
+    await waitFor(() => expect(said()).toBe(why));
+    expect(document.activeElement).toBe(again);
+
+    now = library([{ id: 'lot:66D204', name: 'Presidential Correspondence: Lot 66 D 204', count: '1 doc' }], caption);
+    act(() => again.click());
+    expect(await screen.findByText(caption)).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1 })));
   });
 
   it('has the sentence alone where they name none that the app knows', async () => {

@@ -4050,6 +4050,8 @@ export const copy = {
     /** With no index to read, over the server's own sentence, which says why. */
     preparing: 'Preparing your index…',
     errorTitle: 'This Chart Didn’t Load',
+    /** Under it, for what may come the next time (S42b). */
+    tryAgain: 'Try Again',
     loading: 'Loading…',
     scope: 'Analysis scope',
     /** What the menu offers, in one text for every page that has it (`AnalyticsScopeBar.menuHelp`). */

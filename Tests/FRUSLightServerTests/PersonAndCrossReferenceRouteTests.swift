@@ -11,6 +11,7 @@ import FRUSLightTestSupport
 import Foundation
 import Hummingbird
 import HummingbirdTesting
+import Logging
 import Testing
 
 @testable import FRUSLightAPI
@@ -274,6 +275,56 @@ import Testing
         }
     }
 
+    /// A chart whose read of the index fails says so in its own place, and its files say why there are none; the others are
+    /// drawn (PLAN's S42b). Here the rows' titles can't be read, which the ranking and the landmarks have and the others don't.
+    /// Such an answer isn't kept, so the next request reads the index again.
+    @Test func eachChartSaysItsOwnError() async throws {
+        let fixture = try await UserDataFixture(indexed: true, edits: Self.references
+                                                + " ALTER TABLE document_cache RENAME COLUMN is_editorial_note TO is_editorial_note_away;")
+        defer { withExtendedLifetime(fixture) {} }
+        let words = "The app couldn’t count these references, because the search index didn’t answer. Try again in a moment. If this keeps happening, tell the person who runs this server."
+        try await fixture.app.test(.router) { client in
+            let base = "/api/v1/analytics/cross-references"
+            let answer = try decode(CrossReferenceAnalyticsAnswer.self, try await client.execute(uri: "\(base)?outDegree=true", method: .get))
+            #expect(answer.ranking.failed && answer.ranking.empty == words && answer.ranking.rows.isEmpty)
+            #expect(answer.landmarks.failed && answer.landmarks.empty == words && answer.landmarks.rows.isEmpty)
+            #expect(!answer.distribution.failed && answer.distribution.empty == nil && !answer.distribution.outDegree.isEmpty)
+            #expect(!answer.matrix.failed && answer.matrix.empty == nil && answer.matrix.table.rows.count == 2)
+            #expect(answer.unmatchedCount == 3 && answer.excludedBrokenCount == 1, "what the charts leave out is said all the same")
+            for (chart, file) in [("ranking", "export"), ("landmarks", "export"), ("ranking", "plate")] {
+                let refused = try problem(try await client.execute(uri: "\(base)/\(file)?chart=\(chart)&timeZone=UTC", method: .get), .internalServerError)
+                #expect(refused.code == "REFERENCES_UNREAD" && refused.detail == words, "\(chart) \(file)")
+            }
+            for chart in ["distribution", "matrix"] {
+                #expect(try await client.execute(uri: "\(base)/export?chart=\(chart)&timeZone=UTC", method: .get).status == .ok, "\(chart)")
+            }
+        }
+        let server = fixture.server
+        let served = try await ServedIndexProvider(state: server.state, resources: server.resources,
+                                                   volumesDirectory: server.reader.volumesDirectory).served()
+        let read = try await CrossReferenceAnalyticsRoutes.series(CrossReferenceSeriesKey(), served: served, resources: server.resources,
+                                                                  logger: Logger(label: "test"))
+        #expect(read.failed == [.ranking, .landmarks])
+        #expect(await served.crossReferenceAnalytics.count == 0)
+    }
+
+    /// Every chart has words of its own for a read that failed, before those for a chart with nothing to draw, and only it.
+    @Test(arguments: CrossReferenceAnalyticsChart.allCases) func aFailedChartIsNotAnEmptyOne(_ chart: CrossReferenceAnalyticsChart) throws {
+        let series = CrossReferenceSeries(excludedBrokenCount: 0, unmatchedCount: 0, ranking: [], distribution: [], outDistribution: [],
+                                          matrixVolumes: [], matrixCells: [], matrixMaxCount: 0, landmarks: [], failed: [chart])
+        let answer = CrossReferenceAnalyticsView(ask: CrossReferenceAnalyticsAsk(start: 1861, end: 1992, scope: .wholeCorpus, showOutDegree: false),
+                                                 series: series, resources: try TestResources.value()).answer(corpusMaxYear: 1992)
+        let said: [CrossReferenceAnalyticsChart: (failed: Bool, words: String?)] = [
+            .ranking: (answer.ranking.failed, answer.ranking.empty), .distribution: (answer.distribution.failed, answer.distribution.empty),
+            .matrix: (answer.matrix.failed, answer.matrix.empty), .landmarks: (answer.landmarks.failed, answer.landmarks.empty),
+        ]
+        for (each, (failed, words)) in said {
+            #expect(failed == (each == chart), "\(each)")
+            let text = try #require(words)
+            #expect((text == CrossReferenceAnalyticsView.failedReadText) == (each == chart), "\(each): \(text)")
+        }
+    }
+
     /// The references left out are said on the page when there are any, the broken ones and those that name no one document,
     /// one in the singular and more grouped; the export's statement always counts the broken ones, "none" being a fact a
     /// reader needs, and those that name no one document when there are any.
@@ -366,6 +417,12 @@ import Testing
         await #expect(throws: Failed.self) { try await kept.value(for: 9) { throw Failed() } }
         let nine = try await kept.value(for: 9) { 9 }
         #expect(nine == 9)
+        // One that says what it couldn't read answers those who asked, and is computed again for the next.
+        let partial = KeptSeries<Int, Int>()
+        let first = try await partial.value(for: 1, keeping: { $0 > 0 }) { -1 }
+        let second = try await partial.value(for: 1, keeping: { $0 > 0 }) { 1 }
+        let third = try await partial.value(for: 1, keeping: { $0 > 0 }) { 2 }
+        #expect(first == -1 && second == 1 && third == 1)
     }
 
     /// The heat matrix's column codes, as the app's `matrixColumnCodes` writes them: a number, a topic word, and escalated
