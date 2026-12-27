@@ -203,11 +203,11 @@ public protocol TeamStore: Sendable {
     /// Takes `person` out of the team `space`, as a manager asks or as they leave (PLAN's S39c), with what they keep there
     /// for themselves: their role, the project they work in there, their last run of each of its saved searches, and their
     /// sends to Zotero of its records that stopped part-way. What they added stays the team's, under their name. A team
-    /// always has a manager who can sign in, by `auth`, so its last one stays, `lastManager`, as `setMember` keeps their
-    /// role, each read in the change's own transaction. `asker`, unless they are the person themself, must manage the team
-    /// still, `notAManager` otherwise; nil asks nothing. A team the store doesn't hold is `notFound`, and someone who is no
+    /// always has a manager who can sign in, so its last one stays, `lastManager`, as `setMember` keeps their role. One that
+    /// `asked` no longer holds for is `memberChanged`, or `notAManager`, but anyone takes themself out, whatever their role.
+    /// Each is read in the change's own transaction. A team the store doesn't hold is `notFound`, and someone who is no
     /// member of it `notAMember`.
-    func removeMember(_ person: String, from space: String, by asker: String?, auth: ServerConfiguration.Auth) throws
+    func removeMember(_ person: String, from space: String, asked: MemberChange) throws
     /// The role `person` holds in `space`, or nil when they are not a member of it.
     func role(of person: String, in space: String) throws -> TeamRole?
     /// The spaces `person` is a member of, by name.
@@ -239,7 +239,7 @@ extension TeamStore {
 
     /// `removeMember`, whoever asks, on a server with accounts.
     public func removeMember(_ person: String, from space: String) throws {
-        try removeMember(person, from: space, by: nil, auth: .local)
+        try removeMember(person, from: space, asked: MemberChange(auth: .local))
     }
 }
 
@@ -338,12 +338,13 @@ extension RelationalUserStore: TeamStore {
         }
     }
 
-    public func removeMember(_ person: String, from space: String, by asker: String?, auth: ServerConfiguration.Auth) throws {
+    public func removeMember(_ person: String, from space: String, asked: MemberChange) throws {
         try writing(outsideSearch: true) { db in
             guard try Self.kind(of: space, in: db) == .team else { throw TeamStoreError.notFound(space) }
-            if let asker, asker != person { try Self.requireManager(asker, of: space, in: db) }
+            if let asker = asked.by, asker != person { try Self.requireManager(asker, of: space, in: db) }
             guard let held = try Self.role(of: person, in: space, db) else { throw TeamStoreError.notAMember(person: person, space: space) }
-            if held == .manager { try Self.requireAnotherManager(than: person, in: space, signingInBy: auth, db) }
+            if let shown = asked.shown, shown.role != held { throw TeamStoreError.memberChanged(person: person, role: held) }
+            if held == .manager { try Self.requireAnotherManager(than: person, in: space, signingInBy: asked.auth, db) }
             // Their row holds the role and the project they work in, and their runs follow it (ON DELETE CASCADE). A stopped
             // send names them and the team apart, so it is taken here.
             _ = try db.query("DELETE FROM members WHERE space_id = ? AND member_id = ?", [.text(space), .text(person)])

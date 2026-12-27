@@ -128,17 +128,39 @@ test.describe('a viewer of a team', () => {
    * What the server refuses anyone, whatever their role, as the page then says: a search for nothing, and the sentences for an
    * export of the smart collection whose saved search is gone.
    */
-  const noOnes = ({ request, code }: Refusal) => code === 'EMPTY_QUERY' || request.endsWith(`/collections/${brought('39')}/export-sentences`);
+  const noOnes = ({ request, code }: Refusal) =>
+    code === 'EMPTY_QUERY' || (code === 'SAVED_SEARCH_MISSING' && request.endsWith(`/collections/${brought('39')}/export-sentences`));
+
+  /**
+   * What is held off for want of something to do, whoever the reader is. What their role would hold off is absent instead, so
+   * anything else held off is to be looked at.
+   */
+  const nothingToDo = [
+    // The other pages of a list that has one; a form with nothing typed in it; a checklist not begun; a visit with nothing in it.
+    /\|nav\.pager\|[^|]*\|(?:Previous|Next)$/,
+    /\|button\.\|submit\|/,
+    /\|div\.checklist-strip\|/,
+    /\|div\.visit-toolbar\|[^|]*\|Export packet$/,
+    // And what the tests' volumes have too little for: a chart, a timeline, an administration, a document they name and don't hold.
+    /^\/analytics\/.*\|(?:Figure|Chart data) \(\w+\)…$/,
+    /^\/analytics\/.*\|(?:References made|Administration)$/,
+    /\|fieldset\.pane-picker\|/,
+    /\|button\.scope-picker-choice\|.*\(no volumes yet\)$/,
+    /\|button\.graph-open\|/,
+    /\|div\.graph-actions\|[^|]*\|View Document$/,
+  ];
 
   for (const [name, address] of everyPage) {
     test(`meets nothing the server refuses at ${name}`, async ({ page, problems }) => {
       test.setTimeout(180_000);
-      const { refusals, missed, held } = await pressEverything(page, `teams/${lisbon}/${address(made)}`, done);
+      const { refusals, missed, held, alike } = await pressEverything(page, `teams/${lisbon}/${address(made)}`, done);
       expect(refusals.filter((refusal) => !noOnes(refusal))).toEqual([]);
       expect(missed).toEqual([]);
+      expect(held.filter((kind) => !nothingToDo.some((reason) => reason.test(kind)))).toEqual([]);
       // The browser reports each that was let off.
       expect(problems.splice(0).filter((problem) => !refusals.some(({ status }) => problem.includes(`status of ${status}`)))).toEqual([]);
       for (const description of held) test.info().annotations.push({ type: 'held off, and so not pressed', description });
+      for (const description of alike) test.info().annotations.push({ type: 'one of many alike, and so not pressed', description });
     });
   }
 

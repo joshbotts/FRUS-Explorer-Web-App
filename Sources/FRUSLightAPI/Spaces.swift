@@ -14,7 +14,7 @@
 //   GET    /api/v1/me/spaces                             the teams the person is a member of, with their role in each
 //   GET    /api/v1/spaces/{spaceId}                      the team: its name, the asker's role and its members
 //   POST   /api/v1/spaces/{spaceId}/members              {"member", "role", "held"?}: a manager adds a member, or gives one a role
-//   DELETE /api/v1/spaces/{spaceId}/members/{memberId}   a manager takes a member out of the team (PLAN's S39c)
+//   DELETE /api/v1/spaces/{spaceId}/members/{memberId}   ?held=: a manager takes a member out of the team (PLAN's S39c)
 //   POST   /api/v1/spaces/{spaceId}/leave                a member leaves it
 //   GET    /api/v1/spaces/{spaceId}/holdings             what an erasure of its records would remove, table by table
 //   POST   /api/v1/spaces/{spaceId}/holdings/erase       {"expected": {table: count}}: a manager erases its records
@@ -303,7 +303,10 @@ enum SpaceRoutes {
             guard let role = TeamRole(rawValue: body.role) else {
                 throw APIProblem(.badRequest, code: "INVALID_FIELD", detail: "role: viewer, editor or manager.")
             }
-            let asked = MemberChange(auth: services.auth, by: access.person.id, shown: try body.held.map(shown))
+            let shown = try body.held.map { held in
+                try Self.shown(held) { APIProblem(.badRequest, code: "INVALID_FIELD", detail: "held: \($0)") }
+            }
+            let asked = MemberChange(auth: services.auth, by: access.person.id, shown: shown)
             let name: String
             switch AccountNames.checked(body.member) {
             case .success(let checked) where !SpaceIDs.isSpace(checked): name = checked
@@ -323,20 +326,24 @@ enum SpaceRoutes {
         }
         // A manager takes a member out of the team, or a member leaves it (PLAN's S39c), with what they keep in it for
         // themselves; what they added stays the team's. They are refused from their next request, and a send of theirs from
-        // the team's space, which takes its records to their own Zotero library, stops. The last manager stays.
+        // the team's space, which takes its records to their own Zotero library, stops. The last manager stays. `held` is what
+        // the page showed of them, as in the change above, so that one whom another manager has since given a role isn't taken
+        // out unseen.
         team.delete("members/:memberId") { request, context -> Response in
-            try FormQuery(request.uri.query).refuseUnknown([])
+            let query = try FormQuery(request.uri.query)
+            try query.refuseUnknown(["held"])
+            let shown = try query.single("held").map { held in try Self.shown(held) { .invalidParameter("held", $0) } }
             let access = try context.requireAccess()
             let given = try context.parameters.require("memberId")
             let member = given.removingPercentEncoding ?? given
             // No member has a name that is no person's, and PostgreSQL takes no text with a zero byte.
             guard case .success = AccountNames.checked(member) else { throw notAMember(member) }
-            return try await remove(member, access, services, context)
+            return try await remove(member, shown: shown, access, services, context)
         }
         team.post("leave") { request, context -> Response in
             try FormQuery(request.uri.query).refuseUnknown([])
             let access = try context.requireAccess()
-            return try await remove(access.person.id, access, services, context)
+            return try await remove(access.person.id, shown: nil, access, services, context)
         }
         // A manager erases the team's records, once they have confirmed what it holds, which the erasure is refused unless
         // it still holds, as an admin deletes the team (PLAN's S39c). Its members stay, each with their role.
@@ -359,12 +366,14 @@ enum SpaceRoutes {
         }
     }
 
-    /// Takes `member` out of `access`'s team, as its person asked, a manager or the member themselves.
-    private static func remove(_ member: String, _ access: SpaceAccess, _ services: UserDataServices,
+    /// Takes `member` out of `access`'s team, as its person asked, a manager, whose page `shown` them so, or the member
+    /// themselves.
+    private static func remove(_ member: String, shown: MemberChange.Shown?, _ access: SpaceAccess, _ services: UserDataServices,
                                _ context: APIRequestContext) async throws -> Response {
         let (store, space, by) = (services.store, access.space.id, access.person.id)
+        let asked = MemberChange(auth: services.auth, by: by, shown: shown)
         do {
-            try await Blocking.run { try store.removeMember(member, from: space, by: by, auth: services.auth) }
+            try await Blocking.run { try store.removeMember(member, from: space, asked: asked) }
         } catch let error as TeamStoreError {
             throw await problem(error, access, services)
         }
@@ -373,11 +382,11 @@ enum SpaceRoutes {
         return Response(status: .noContent, headers: [.cacheControl: "no-store"])
     }
 
-    /// What a page says it showed of the person a change names: a role, or `none`.
-    private static func shown(_ held: String) throws -> MemberChange.Shown {
+    /// What a page says it showed of the person a change names, a role or `none`; anything else is refused with `problem`.
+    private static func shown(_ held: String, else problem: (String) -> APIProblem) throws -> MemberChange.Shown {
         if held == "none" { return .outside }
         guard let role = TeamRole(rawValue: held) else {
-            throw APIProblem(.badRequest, code: "INVALID_FIELD", detail: "held: viewer, editor, manager, or none for someone outside the team.")
+            throw problem("viewer, editor, manager, or none for someone outside the team.")
         }
         return .member(role)
     }

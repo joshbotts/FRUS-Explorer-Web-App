@@ -2,7 +2,7 @@
 // since, and never past another window's; and each record's changes sent in turn, so that one names what the one
 // before it made. The maps are the module's own, so each test takes records of its own.
 import { describe, expect, it } from 'vitest';
-import { fromVersion, inTurnOf, noteOwnVersion, noteRecordAt, versionToSend } from './recordVersions';
+import { fromVersion, inTurnOf, noteNamed, noteOwnVersion, noteRecordAt, versionNamed, versionToSend } from './recordVersions';
 
 describe('the version a change names', () => {
   it('is the one the page read, where the page has made no change of the record since', () => {
@@ -49,6 +49,13 @@ describe('the version a change names', () => {
     noteOwnVersion('note', 'N7', 5, 6);
     noteRecordAt('note', 'N7', 6);
     expect(versionToSend('note', 'N7', 4)).toBe(6);
+  });
+
+  it('is known of a change that failed, by what it failed with', () => {
+    const [failed, other] = [new TypeError('Failed to fetch'), new TypeError('Failed to fetch')];
+    noteNamed(failed, 4);
+    noteNamed(other, undefined);
+    expect([versionNamed(failed), versionNamed(other), versionNamed('neither')]).toEqual([4, undefined, undefined]);
   });
 
   it('names the carried version as it is sent, and notes the answer’s', async () => {

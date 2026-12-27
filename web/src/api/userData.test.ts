@@ -2,14 +2,16 @@
 // and Project Home's Suggested Next leads (#1902), are read again once a summary is written, and once research is
 // imported or erased, so that none shows a summary the reader has changed or removed. And a smart collection is read again
 // once a tag is deleted, since its saved search may filter by that tag (S38a). And a change that a team's managers alone may
-// make is sent by the function that takes a manager's client (S39c), which the compiler can't hold a path made as it goes to.
+// make is sent by the function that takes a manager's client (S39c), which the compiler can't hold a path made as it goes to;
+// and any change that fails is known by the version it named, by which a field tells whether its page has read the record since.
 
 import { QueryClient } from '@tanstack/react-query';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { me, summary } from '../test/notes';
-import { stubServer } from '../test/renderRoute';
+import { ProblemAnswer, stubServer } from '../test/renderRoute';
+import { noteOwnVersion, versionNamed } from './recordVersions';
 import type { EditorClient } from './roles';
-import { change, createSummary, deleteTag, researchImported } from './userData';
+import { change, createSummary, deleteTag, renameTag, researchImported } from './userData';
 
 /** One answer of each, as the browser keeps them. */
 const lines = [
@@ -60,6 +62,24 @@ describe('a change that is a team’s managers’ alone', () => {
     await change(holding(), 'POST', '/api/v1/me/leave');
     await change(holding(), 'POST', '/api/v1/me/tags/import');
     expect(fetch.mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(2);
+  });
+});
+
+describe('a change that fails', () => {
+  it.each([
+    ['refused', () => new ProblemAnswer(503, 'USER_DATA_UNAVAILABLE', 'The disk is full.')],
+    [
+      'unanswered',
+      () => {
+        throw new TypeError('Failed to fetch');
+      },
+    ],
+  ])('is known by the version it named, past the page’s own changes: one %s', async (how, answer) => {
+    stubServer({ '/api/v1/me': me, [`PATCH /api/v1/me/tags/${how}`]: answer });
+    noteOwnVersion('tag', how, 4, 5);
+    const failure = await renameTag(holding(), how, 'Berlin', 4).catch((error: unknown) => error);
+    expect(failure).toBeInstanceOf(Error);
+    expect(versionNamed(failure)).toBe(5);
   });
 });
 

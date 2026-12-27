@@ -159,7 +159,7 @@ export const copy = {
     tryAgain: 'Try Again',
     /** In the place of a team's page whose reader is in the team no longer (S39c), with the words they were writing on it. */
     goneTitle: (name: string) => `You’re no longer in ${name}`,
-    goneBody: 'You left the team, you were removed from it, or it was deleted. This page can’t show you its research any more.',
+    goneBody: 'You left the team, you were removed from it, or it was deleted. This page can’t show you its research anymore.',
     /** The same for one who has just left it, here. */
     leftBody: 'You left the team. What you added to its research stays with the team.',
     goneWords: 'What You Were Writing',

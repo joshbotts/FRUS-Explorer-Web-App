@@ -98,7 +98,7 @@ describe('a page the browser takes away', () => {
   it.each([
     ['a visit’s', '/visits/', 'visits', 'Name', { displayName: 'Berlin', projectIds: [], tiers: [], documentCount: 0, indexedDocumentCount: 0, served: true, deliverables: {}, sections: [], storedTargets: [], documents: [] }],
     ['a scope’s', '/browse/scopes/', 'volume-scopes', 'Name', { volumeIds: [], cataloguedCount: 0 }],
-  ])('sends %s name still being typed, once, and not again one the server refused', async (_whose, page_, records, label, held) => {
+  ])('sends %s name still being typed, once, and not one just as the server refused it', async (_whose, page_, records, label, held) => {
     let taken = true;
     const path = `/api/v1/me/${records}/${projectId}`;
     const fetch = stubServer({
@@ -123,6 +123,12 @@ describe('a page the browser takes away', () => {
     await page('pagehide');
     await settle();
     expect(names()).toEqual([['Berlin, 1961', true], ['Berlin, 1962', undefined]]);
+    // One typed since is another.
+    await page('pageshow');
+    fireEvent.change(field, { target: { value: 'Berlin, 1963' } });
+    await page('pagehide');
+    await settle();
+    expect(names().at(-1)).toEqual(['Berlin, 1963', true]);
   });
 
   it('sends nothing where nothing waits', async () => {

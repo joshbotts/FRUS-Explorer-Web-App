@@ -2,10 +2,10 @@
 // fields, buttons and menus, what each opens, with all that holds, and the links that show the page itself another way. What the
 // server refuses of it is told, with what was pressed last; and so is what was seen and never pressed, and what was only ever
 // shown held off, as a button is until there is something for it to do. A press that leads to another page ends there, for each
-// has a walk of its own, and this one is opened again for the rest. Of a list's rows, which are alike, the first few are pressed.
-// Left alone are the links to other pages, but for a file's, which is asked for; the frames of a document's text and of a
-// collection's preview; the ways out of the walk, Sign Out, the space switcher and leaving the team; and what asks for a file from
-// the reader's disk, or for a password.
+// has a walk of its own, and this one is opened again for the rest. Of what is alike, as a list's rows and a menu's choices are,
+// the first few are pressed, and the rest told. Left alone are the links to other pages, but for a file's, which is asked for; the
+// frames of a document's text and of a collection's preview; the ways out of the walk, Sign Out, the space switcher and leaving the
+// team; and what asks for a file from the reader's disk, or for a password.
 import type { Page, Request, Response } from '@playwright/test';
 import { expect } from './fixtures';
 import { settled } from './routes';
@@ -30,6 +30,8 @@ export interface Walked {
   missed: string[];
   /** What was held off whenever it was seen. */
   held: string[];
+  /** What was passed over, since enough like it were pressed. */
+  alike: string[];
 }
 
 interface Control {
@@ -58,8 +60,9 @@ interface Found {
   within?: string;
   /** The dialogs and the menus open, the last of each over the others. */
   over: string[];
-  /** The kinds held off. */
+  /** The kinds held off, and those that enough alike have been pressed of. */
   held: string[];
+  enough: string[];
 }
 
 /**
@@ -69,7 +72,7 @@ interface Found {
 async function find({ name, path, done, shownAt }: { name: string; path: string; done: string[]; shownAt: Record<string, number> }): Promise<Found> {
   for (let frames = 0; frames < 2; frames++) await new Promise(requestAnimationFrame);
   for (const marked of document.querySelectorAll('[data-next]')) marked.removeAttribute('data-next');
-  if (location.pathname !== path) return { elsewhere: true, busy: false, left: [], over: [], held: [] };
+  if (location.pathname !== path) return { elsewhere: true, busy: false, left: [], over: [], held: [], enough: [] };
   const pressed = new Set(done);
   const shown = (element: Element) =>
     element.checkVisibility({ visibilityProperty: true }) && element.getClientRects().length > 0 && element.closest('[inert]') === null;
@@ -95,7 +98,7 @@ async function find({ name, path, done, shownAt }: { name: string; path: string;
   const controls = `${pressable}, ${written}, select, input[type="range"], [role="slider"], [tabindex="0"]:not([role="region"])`;
   const never = '.sign-out, .space-switcher *, [readonly], input:is([type="file"], [type="password"], [type="hidden"])';
 
-  const held: string[] = [];
+  const [held, enough]: string[][] = [[], []];
   for (const within of [menus.at(-1), dialog ?? document.body]) {
     if (!within) continue;
     const found: { element: HTMLElement; control: Control; rank: number }[] = [];
@@ -133,7 +136,7 @@ async function find({ name, path, done, shownAt }: { name: string; path: string;
       // A menu of more than twenty is a choice of one of them, as of an administration, and no list of things to do.
       const isChoice = element.matches('[role="option"], .scope-picker-choice') || (inMenu?.querySelectorAll('[role^="menuitem"]').length ?? 0) > 20;
       // The header and what a scope's picker folds are the same on every page.
-      const where = [inHeader ? 'the header' : inMenu?.matches(picker) && !isChoice ? 'any page' : dialog ? nameOf(dialog) : name, ...(inMenu ? [nameOf(inMenu)] : [])].join(', ');
+      const where = [inHeader ? 'the header' : inMenu?.matches(picker) && !isChoice ? 'any page' : dialog ? `${name}, ${nameOf(dialog)}` : name, ...(inMenu ? [nameOf(inMenu)] : [])].join(', ');
       const alike = [where, shape(element), element.getAttribute('type') ?? element.getAttribute('role') ?? '', shape(element.parentElement), shape(element.parentElement?.parentElement)].join('|');
       // A map or a graph goes without what it is of.
       const words = does === 'keys' ? '' : says.replace(/[\d“”"✓▸▾]+/g, '').split(' ').slice(0, 8).join(' ').slice(0, 80);
@@ -144,7 +147,10 @@ async function find({ name, path, done, shownAt }: { name: string; path: string;
       }
       if (pressed.has(kind)) continue;
       const most = isChoice ? 4 : element.closest('li, tr') && !inMenu ? 12 : 20;
-      if (done.filter((each) => each.startsWith(`${alike}|`)).length >= most) continue;
+      if (done.filter((each) => each.startsWith(`${alike}|`)).length >= most) {
+        enough.push(kind);
+        continue;
+      }
       const alternates = isChoice || element.matches('select, [role="tab"], [type="radio"], [type="checkbox"], [aria-pressed], [aria-expanded]:not([aria-haspopup]), summary');
       const control: Control = { kind, alike, most, says, alternates, does, href: to?.href ?? '' };
       // The fields first, for what sends them; then what shows something else in place of what is there, or beside it; then what
@@ -159,9 +165,9 @@ async function find({ name, path, done, shownAt }: { name: string; path: string;
     const first = found.sort((one, other) => at(other) - at(one) || one.rank - other.rank)[0];
     if (!first) continue;
     first.element.setAttribute('data-next', '');
-    return { elsewhere: false, busy, next: first.control, left: found.map(({ control }) => control), within: within === document.body ? undefined : nameOf(within), over, held };
+    return { elsewhere: false, busy, next: first.control, left: found.map(({ control }) => control), within: within === document.body ? undefined : nameOf(within), over, held, enough };
   }
-  return { elsewhere: false, busy, left: [], over, held };
+  return { elsewhere: false, busy, left: [], over, held, enough };
 }
 
 /** Presses `control`, writes in it, or asks for its file; it fails where none of that could be done. */
@@ -264,6 +270,7 @@ export async function pressEverything(page: Page, address: string, done: Done): 
   /** Every control seen, by its kind, with the kind whose press showed it, or nothing for one there as the page opens, and the turn it was seen at. */
   const seen = new Map<string, Control & { by?: string; at: number }>();
   const held = new Set<string>();
+  const alike = new Set<string>();
   const failures = new Map<string, string[]>();
   const gaveUp = (kind: string) => (failures.get(kind)?.length ?? 0) >= 3;
   let last: Found | undefined;
@@ -322,6 +329,7 @@ export async function pressEverything(page: Page, address: string, done: Done): 
     for (let turns = 0; turns < 1_500; turns++) {
       const found = await look();
       for (const kind of found.held) held.add(kind);
+      for (const kind of found.enough) alike.add(kind);
       for (const control of found.left) if (!seen.has(control.kind)) seen.set(control.kind, { ...control, at: turns, by: pressedLast });
       const by = last;
       if (by?.next) {
@@ -370,7 +378,13 @@ export async function pressEverything(page: Page, address: string, done: Done): 
       if (missed.length === 0 || (!helped && widened)) {
         const told = ({ kind, by }: { kind: string; by?: string }) =>
           [kind, `after ${by === undefined ? 'the page opened' : (seen.get(by)?.says ?? by)}`, ...(failures.get(kind) ?? [])].join('; ');
-        return { refusals: following.refusals, pressed, missed: missed.map(told), held: [...held].filter((kind) => !seen.has(kind) && !ever.has(kind)) };
+        return {
+          refusals: following.refusals,
+          pressed,
+          missed: missed.map(told),
+          held: [...held].filter((kind) => !seen.has(kind) && !ever.has(kind)),
+          alike: [...alike].filter((kind) => !ever.has(kind)),
+        };
       }
       missedBefore = missed.length;
       widened = !helped;

@@ -366,8 +366,8 @@ import Testing
     /// A change is held to who asks for it and to what they were shown, each read in the change's own transaction (PLAN's
     /// S39c): someone who manages the team no longer, taken out or given another role since they asked, changes no one, and
     /// is not made a manager again by a request of their own; and a change made from a list that has since gone out of date
-    /// neither puts back someone taken out, nor changes the role of someone already added, nor of one given another. Anyone
-    /// takes themself out, whatever their role.
+    /// neither puts back someone taken out, nor changes the role of someone already added, nor of one given another, nor
+    /// takes that one out. Anyone takes themself out, whatever their role.
     @Test(arguments: UserStoreKind.available) func aChangeIsHeldToWhoAsksAndWhatTheyWereShown(_ kind: UserStoreKind) async throws {
         let (store, _, test) = try await Self.open(kind)
         defer { withExtendedLifetime(test) {} }
@@ -376,17 +376,20 @@ import Testing
             try store.setMember(person, role: role, in: team, makingPerson: makingPerson, at: Self.later,
                                 asked: MemberChange(auth: .local, by: asker, shown: shown))
         }
+        func remove(_ person: String, by asker: String, shown: MemberChange.Shown? = nil) throws {
+            try store.removeMember(person, from: team, asked: MemberChange(auth: .local, by: asker, shown: shown))
+        }
         func held() throws -> [String] { try #require(try store.team(team)).members.map { "\($0.id) \($0.role.rawValue)" } }
         try set("frank", .manager, by: "erin", shown: .outside)
         #expect(try held() == ["erin manager", "frank manager"])
 
         // Erin, an editor now, and then no member, asks as a manager still.
         for (role, members) in [(TeamRole?.some(.editor), ["erin editor", "frank manager"]), (nil, ["frank manager"])] {
-            if let role { try set("erin", role, by: "frank") } else { try store.removeMember("erin", from: team, by: "frank", auth: .local) }
+            if let role { try set("erin", role, by: "frank") } else { try remove("erin", by: "frank", shown: .member(.editor)) }
             #expect(throws: TeamStoreError.notAManager("erin")) { try set("erin", .manager, by: "erin") }
             #expect(throws: TeamStoreError.notAManager("erin")) { try set("owner", .viewer, by: "erin") }
             #expect(throws: TeamStoreError.notAManager("erin")) { try set("grace", .viewer, by: "erin", makingPerson: true) }
-            #expect(throws: TeamStoreError.notAManager("erin")) { try store.removeMember("frank", from: team, by: "erin", auth: .local) }
+            #expect(throws: TeamStoreError.notAManager("erin")) { try remove("frank", by: "erin") }
             #expect(try held() == members)
         }
         #expect(try store.user("grace") == nil, "and no one is made")
@@ -399,10 +402,12 @@ import Testing
         #expect(throws: TeamStoreError.memberChanged(person: "grace", role: nil)) {
             try set("grace", .viewer, by: "frank", shown: .member(.editor), makingPerson: true)
         }
+        #expect(throws: TeamStoreError.memberChanged(person: "erin", role: .editor)) { try remove("erin", by: "frank", shown: .member(.viewer)) }
+        #expect(throws: TeamStoreError.notAMember(person: "owner", space: team)) { try remove("owner", by: "frank", shown: .member(.viewer)) }
         #expect(try held() == ["erin editor", "frank manager"] && store.user("grace") == nil)
         try set("erin", .viewer, by: "frank", shown: .member(.editor))
         #expect(try held() == ["erin viewer", "frank manager"])
-        try store.removeMember("erin", from: team, by: "erin", auth: .local)
+        try remove("erin", by: "erin")
         #expect(try held() == ["frank manager"], "a viewer leaves")
     }
 
@@ -432,7 +437,7 @@ import Testing
             try stepDown(.header)
             #expect(try managers() == [other], "behind a proxy")
             try manage("erin")
-            try store.removeMember("erin", from: team, by: "erin", auth: .header)
+            try store.removeMember("erin", from: team, asked: MemberChange(auth: .header, by: "erin"))
             #expect(try managers() == [other], "behind a proxy")
 
             try manage("erin")

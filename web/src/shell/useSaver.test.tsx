@@ -4,6 +4,7 @@
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../api/client';
+import { noteNamed } from '../api/recordVersions';
 import { hearing } from '../test/access';
 import { framesPass, gate } from '../test/held';
 import { unfinishedHere } from './leaving';
@@ -17,14 +18,16 @@ afterEach(() => {
 
 const at = (number: number) => ({ number, madeBy: null, madeAt: null, changedBy: { id: 'frank', name: 'Frank' }, changedAt: '2026-12-20T15:04:00.000Z' });
 const changed = (number: number) => new ApiError(409, { code: 'RECORD_CHANGED', detail: 'Changed.', record: { kind: 'visitPlan', id: 'P1', version: at(number) } } as never);
+const tooLong = () => new ApiError(400, { code: 'NAME_TOO_LONG', detail: 'Too long.' } as never);
+const noAnswer = () => new TypeError('No answer.');
 const trimmed = (one: string, other: string) => one.trim() === other.trim();
 const blank = (name: string) => name.trim() === '';
 
-/** A name of a record that reads `held` at version 1, saved once it is left, and what the server is sent. */
-function name(held: string, pause: number | null = null) {
+/** A name of a record that reads `held` at version 1, or at none it tells, saved once it is left, and what the server is sent. */
+function name(held: string, pause: number | null = null, { version }: { version: number | undefined } = { version: 1 }) {
   const save = vi.fn<(value: string, version: number | undefined) => Promise<unknown>>().mockResolvedValue({});
   const hook = renderHook(({ held, version }) => useSavedText({ held, version, save, same: trimmed, needless: blank, pause }), {
-    initialProps: { held, version: 1 },
+    initialProps: { held, version },
   });
   const now = () => hook.result.current;
   return {
@@ -36,7 +39,7 @@ function name(held: string, pause: number | null = null) {
     type: (text: string) => act(() => now().type(text)),
     leave: () => act(async () => now().leave()),
     saved: (anyway?: boolean) => act(() => now().saved(anyway)),
-    recordReads: (text: string, version: number) => hook.rerender({ held: text, version }),
+    recordReads: (text: string, version: number | undefined) => hook.rerender({ held: text, version }),
     unmount: () => hook.unmount(),
   };
 }
@@ -116,7 +119,7 @@ describe('a field of plain text that saves itself', () => {
     const answer = gate();
     field.save.mockImplementationOnce(async () => {
       await answer.opened;
-      throw new Error('Busy.');
+      throw tooLong();
     });
     field.type('B');
     await field.leave();
@@ -124,6 +127,50 @@ describe('a field of plain text that saves itself', () => {
     await field.leave();
     await act(async () => answer.open());
     expect([field.shows(), field.failure(), field.sent(), wordsLeft()]).toEqual([['A', false], null, [['B', 1]], []]);
+  });
+
+  it.each([
+    ['that got no answer', noAnswer],
+    ['that the server failed at', () => new ApiError(503, { code: 'STORE_BUSY', detail: 'Busy.' } as never)],
+    ['that something before the server answered', () => new ApiError(502, null)],
+  ])('sends what is put back after a save %s, since the record may have taken it, and it is unsaved until then', async (_what, failure) => {
+    const field = name('A');
+    field.save.mockRejectedValueOnce(failure());
+    field.type('B');
+    await field.leave();
+    field.type('A');
+    expect(field.shows()).toEqual(['A', true]);
+    await field.leave();
+    expect([field.shows(), field.failure(), field.sent()]).toEqual([['A', false], null, [['B', 1], ['A', 1]]]);
+    // That one taken, what is put back once more is what the record holds.
+    field.type('A1');
+    field.type('A');
+    expect(field.shows()).toEqual(['A', false]);
+  });
+
+  it('takes the record at its word again once the page has read it past a save that got no answer', async () => {
+    const field = name('A');
+    const lost = noAnswer();
+    // It was sent naming the version the page's own changes had moved the record to since.
+    noteNamed(lost, 2);
+    field.save.mockRejectedValueOnce(lost);
+    field.type('B');
+    await field.leave();
+    field.recordReads('X', 2);
+    field.type('X');
+    expect(field.shows(), 'read before that save, for all the page can tell').toEqual(['X', true]);
+    field.recordReads('X', 3);
+    expect([field.shows(), field.failure(), field.sent(), wordsLeft()]).toEqual([['X', false], null, [['B', 1]], []]);
+  });
+
+  it('takes a record that tells no version at its word too, once it reads what a save that got no answer was to give it', async () => {
+    const field = name('A', null, { version: undefined });
+    field.save.mockRejectedValueOnce(noAnswer());
+    field.type('B');
+    await field.leave();
+    expect([field.shows(), field.failure()]).toEqual([['B', true], 'No answer.']);
+    field.recordReads('B', undefined);
+    expect([field.shows(), field.failure(), field.sent(), wordsLeft()]).toEqual([['B', false], null, [['B', undefined]], []]);
   });
 
   it('sends what is on its way once, though the field is left again, and once more only as it is left after a refusal', async () => {
@@ -209,6 +256,39 @@ describe('a field of plain text that saves itself', () => {
     await waitFor(() => expect(untold.sent()).toHaveLength(1));
     expect(await refusals()).toEqual(['Busy.']);
     region.remove();
+  });
+
+  it('is refused aloud for other words, though in the same sentence, as it has gone before it could say so', async () => {
+    const region = document.body.appendChild(document.createElement('p'));
+    region.className = 'announcer';
+    const heard = hearing();
+    const field = name('A', 20);
+    field.save.mockRejectedValue(new Error('Busy.'));
+    field.type('B');
+    await waitFor(() => expect(field.failure()).toBe('Busy.'));
+    field.type('C');
+    field.unmount();
+    await waitFor(() => expect(field.sent().map(([value]) => value)).toEqual(['B', 'C']));
+    await framesPass();
+    expect([...heard]).toEqual(['Busy.']);
+    region.remove();
+  });
+
+  it('sends, as it goes, what was typed since a refusal, and not what was refused', async () => {
+    const told = name('A');
+    told.save.mockRejectedValueOnce(changed(2));
+    told.type('B');
+    await told.leave();
+    told.type('C');
+    told.unmount();
+    expect(told.sent()).toEqual([['B', 1], ['C', 2]]);
+
+    const left = name('A');
+    left.save.mockRejectedValueOnce(tooLong());
+    left.type('B');
+    await left.leave();
+    left.unmount();
+    expect(left.sent()).toEqual([['B', 1]]);
   });
 
   it('leaves what is typed after a save alone until the field is left again', async () => {

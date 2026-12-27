@@ -55,6 +55,19 @@ export async function fromVersion<T>(
   return answer;
 }
 
+/** The version each change that failed had named, by what it failed with. */
+const namedBy = new WeakMap<Error, number>();
+
+/** Notes that a change naming `version` failed with `error`, which may tell nothing of whether it was made. */
+export function noteNamed(error: unknown, version: number | undefined) {
+  if (version !== undefined && error instanceof Error) namedBy.set(error, version);
+}
+
+/** The version that the change which failed with `error` had named: one made from it moved the record past it. */
+export function versionNamed(error: unknown): number | undefined {
+  return error instanceof Error ? namedBy.get(error) : undefined;
+}
+
 /** Each record's changes in turn: one is sent once the one before it is answered, so that it names what that one made. */
 const queues = new Map<string, Promise<unknown>>();
 

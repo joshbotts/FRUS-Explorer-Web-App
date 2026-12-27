@@ -198,7 +198,8 @@ function MemberTable({
           message={words.removeMessage}
           action={words.removeConfirm}
           act={async () => {
-            await removeMember(manager, removing.id);
+            // Refused for a role another manager has given them, it says so, and the list has it by the next press.
+            await removeMember(manager, removing.id, (team.members.find(({ id }) => id === removing.id) ?? removing).role);
             onFeedback({ kind: 'done', message: words.removed(named(removing), team.name) });
             close(removing, true);
           }}

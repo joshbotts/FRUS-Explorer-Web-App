@@ -129,7 +129,8 @@ describe('a field that saves as it is typed', () => {
   });
 
   it('needs no save for a text put back to what the record holds, and lets go of what the record refused (S39c)', async () => {
-    const save = vi.fn<(value: string) => Promise<unknown>>().mockRejectedValue(new Error('Only an editor can.'));
+    const refusal = new ApiError(403, { code: 'ROLE_REQUIRED', detail: 'Only an editor can.' } as never);
+    const save = vi.fn<(value: string) => Promise<unknown>>().mockRejectedValue(refusal);
     const { result } = renderHook(() => useSaver(save, { version: 1, shown: false, holds: (typed) => typed === 'Berlin' }));
     act(() => result.current.change('Berlin 1961'));
     expect(wordsLeft()).toEqual(['Berlin 1961']);

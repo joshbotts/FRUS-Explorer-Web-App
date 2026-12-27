@@ -9,10 +9,12 @@
 //
 // A value the record holds needs no save, put back to it or made so by someone else, and nothing refused before is then wanted
 // of the field; until then what was typed is noted for as long as the page is open, though the field goes (S39c, `unsaved.ts`).
+// A save that got no answer may have been taken all the same, so what is put back after one is a change like any other.
 // What was typed, what is on its way and what was refused are kept together here, apart from the screen, for every order they
 // come in (useSaver.model.test.tsx).
 import { useEffect, useLayoutEffect, useState, useSyncExternalStore } from 'react';
-import { errorMessage } from '../api/client';
+import { ApiError, errorMessage } from '../api/client';
+import { versionNamed } from '../api/recordVersions';
 import { copy } from '../copy';
 import { announce } from './announce';
 import { useSentOnLeaving } from './leaving';
@@ -46,6 +48,9 @@ interface SavedTo<T> {
   pause?: number | null;
 }
 
+/** Whether a save that failed may have been taken: there was no answer, or one that tells only that something went wrong. */
+const mayBeTaken = (error: unknown) => !(error instanceof ApiError) || error.status >= 500;
+
 /** What a field shows of its saving. */
 interface Saving {
   /** Whether what was typed is still to be saved: it waits, is on its way or was refused. */
@@ -67,9 +72,12 @@ function savingOf<T extends Typed>(save: Save<T>, to: SavedTo<T>) {
   let answered: Promise<void> = Promise.resolve();
   /** What the last save left the record with, until the page is drawn with the record as it is since. */
   let left: { value: T } | null = null;
+  /** The saves since the last one taken that failed with no word of whether the record has them, and the version each named. */
+  let perhaps: { value: T; from: number | undefined }[] = [];
   /** The version the next save names. */
   let read = to.version;
-  let refusal: { error: unknown; said: string; stale: boolean } | null = null;
+  /** Why the last save was refused, and what it was to take. */
+  let refusal: { of: { value: T }; error: unknown; said: string; stale: boolean } | null = null;
   /** After a refusal because the record had changed: what was typed waits for the reader's next keystroke. */
   let heldBack = false;
   /** The pause was over, or the field left, with a save still on its way: what was typed since goes once that is answered. */
@@ -93,7 +101,12 @@ function savingOf<T extends Typed>(save: Save<T>, to: SavedTo<T>) {
     for (const each of [...told]) each();
   }
 
-  const isHeld = (value: T): boolean => (left ? (to.same ?? Object.is)(left.value, value) : (to.holds?.(value) ?? false));
+  const isSame = (one: T, other: T): boolean => (to.same ?? Object.is)(one, other);
+  /** Whether the page has the record at a version later than this one, which a save that named it would have made, or another in its place. */
+  const isPast = (from: number | undefined): boolean => from !== undefined && to.version !== undefined && to.version > from;
+  /** Whether the record holds a value already, whatever became of the saves that got no answer. */
+  const isHeld = (value: T): boolean =>
+    (left ? isSame(left.value, value) : (to.holds?.(value) ?? false)) && perhaps.every((each) => isPast(each.from) || isSame(each.value, value));
 
   /** What was typed needs no save, and nothing refused before is wanted of the field. */
   function settle(): void {
@@ -123,6 +136,7 @@ function savingOf<T extends Typed>(save: Save<T>, to: SavedTo<T>) {
     try {
       await save(sent.value, read);
       left = sent;
+      perhaps = [];
       refusal = null;
       if (typed === sent) {
         typed = null;
@@ -131,10 +145,11 @@ function savingOf<T extends Typed>(save: Save<T>, to: SavedTo<T>) {
     } catch (error) {
       const record = changedRecordOf(error);
       if (record && to.version !== undefined) read = record.version.number;
+      if (mayBeTaken(error)) perhaps.push({ value: sent.value, from: versionNamed(error) ?? read });
       const said = errorMessage(error);
-      // What the field said before it went isn't said again.
-      if (!onPage && said !== refusal?.said) announce(said);
-      refusal = { error, said, stale: record !== null };
+      // What the field said of these words before it went isn't said again.
+      if (!onPage && (refusal?.of !== sent || refusal.said !== said)) announce(said);
+      refusal = { of: sent, error, said, stale: record !== null };
       heldBack = record !== null;
     }
     onItsWay = null;
@@ -171,9 +186,9 @@ function savingOf<T extends Typed>(save: Save<T>, to: SavedTo<T>) {
       while (onItsWay) await answered;
       return refusal?.error ?? null;
     },
-    /** The field goes, or its page: what was typed is sent, but not a name the server has refused already, which it would again. */
+    /** The field goes, or its page: what was typed is sent, but not a name just as the server refused it, which it would again. */
     sendAsItGoes(): void {
-      if (to.pause !== null || refusal === null) send();
+      if (to.pause !== null || refusal?.of !== typed) send();
     },
     /** Whether the field holds what no save on its way takes. */
     holdsUnsent: () => typed !== null && typed !== onItsWay,

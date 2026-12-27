@@ -360,6 +360,30 @@ describe('Settings ▸ Members', () => {
     expect(document.activeElement).toBe(screen.getByRole('region', { name: 'The members of Cuba Desk, by name' }));
   });
 
+  it('takes no one out whom another manager has given a role the page doesn’t show, until it shows it', async () => {
+    const asked: (string | null)[] = [];
+    const { kept } = serving(maren!, [maren!, vida!], {
+      [`DELETE ${space}/members/vida`]: (url: URL) => {
+        const [held, member] = [url.searchParams.get('held'), kept.members.find(({ id }) => id === 'vida')!];
+        asked.push(held);
+        if (member.role !== held) return new ProblemAnswer(409, 'MEMBER_CHANGED', 'Vida Ray is a manager of this team now, so nothing was changed.');
+        kept.members = [maren!];
+        return new Response(null, { status: 204 });
+      },
+    });
+    renderAt('/settings/members', { askSession: true });
+    const table = await list();
+    await userEvent.click(within(table).getByRole('button', { name: 'Remove Vida Ray (vida)' }));
+    kept.members = [maren!, { ...vida!, role: 'manager' }];
+    const dialog = within(await screen.findByRole('alertdialog'));
+    await userEvent.click(dialog.getByRole('button', { name: 'Remove' }));
+    expect(await dialog.findByText(/^Vida Ray is a manager of this team now/)).toBeTruthy();
+    await waitFor(() => expect(rows(table)[1]).toEqual(['Vida Ray (vida)', '[Manager]', 'Remove…']));
+    await userEvent.click(dialog.getByRole('button', { name: 'Remove' }));
+    expect(await screen.findByText('Removed Vida Ray (vida) from Cuba Desk.')).toBeTruthy();
+    expect(asked).toEqual(['viewer', 'manager']);
+  });
+
   it('offers no one to take themself out in the list, and the only manager neither another role nor a way out, and says why', async () => {
     const { kept } = serving(maren!, [eli!, maren!]);
     renderAt('/settings/members', { askSession: true });

@@ -186,8 +186,8 @@ import Testing
 
     /// A page says what it shows of the person it changes, their role or that they are outside the team, and a change is
     /// refused once that no longer holds, by the name they show: so a role set for someone another manager has taken out
-    /// doesn't put them back, and an addition doesn't change the role of someone already there. A page that says nothing of
-    /// it is answered as before.
+    /// doesn't put them back, an addition doesn't change the role of someone already there, and someone whom another manager
+    /// has given a role since isn't taken out unseen. A page that says nothing of it is answered as before.
     @Test func aChangeFromAListThatHasGoneOutOfDateIsRefused() async throws {
         let fixture = try await CastFixture(.sqlite)
         defer { withExtendedLifetime(fixture) {} }
@@ -214,6 +214,27 @@ import Testing
                 "400 INVALID_FIELD: held: viewer, editor, manager, or none for someone outside the team.",
                 "400 INVALID_FIELD: member: There is no account named grace.",
                 "eli editor, maren manager, nell editor, vida editor",
+            ])
+
+            func out(_ member: String, _ held: String) async throws -> String {
+                let answer = try await fixture.ask(client, "maren", .delete, "\(path)/\(member)\(held)")
+                guard answer.status != .noContent else {
+                    return try Self.members(try await fixture.ask(client, "maren", .get, "/api/v1/spaces/\(fixture.cuba)")).joined(separator: ", ")
+                }
+                let problem = try decode(APIProblem.Body.self, answer)
+                return "\(answer.status.code) \(problem.code): \(problem.detail)"
+            }
+            let removals = [
+                try await out("vida", "?held=viewer"), try await out("vida", "?held=chief"), try await out("vida", "?role=editor"),
+                try await out("otis", "?held=viewer"), try await out("vida", "?held=editor"), try await out("nell", ""),
+            ]
+            #expect(removals == [
+                "409 MEMBER_CHANGED: Vida is an editor of this team now, so nothing was changed.",
+                "400 INVALID_PARAMETER: held: viewer, editor, manager, or none for someone outside the team.",
+                "400 UNKNOWN_PARAMETER: role is not a parameter here; known: held",
+                "404 MEMBER_NOT_FOUND: otis is not a member of this team.",
+                "eli editor, maren manager, nell editor",
+                "eli editor, maren manager",
             ])
         }
     }

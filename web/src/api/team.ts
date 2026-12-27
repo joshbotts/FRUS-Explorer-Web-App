@@ -61,9 +61,9 @@ export async function setMember(client: ManagerClient, member: string, role: Spa
   return team;
 }
 
-/** Takes `member` out of the team; what they added to it stays. */
-export async function removeMember(client: ManagerClient, member: string): Promise<void> {
-  await changing(client, () => runTeam(client, 'DELETE', `/api/v1/me/members/${userSegment(member)}`));
+/** Takes `member` out of the team, where they have the role in it that the page has `shown` still; what they added to it stays. */
+export async function removeMember(client: ManagerClient, member: string, shown: SpaceRole): Promise<void> {
+  await changing(client, () => runTeam(client, 'DELETE', `/api/v1/me/members/${userSegment(member)}?held=${shown}`));
   client.setQueryData(teamQuery.queryKey, (team) => team && { ...team, members: team.members.filter(({ id }) => id !== member) });
   teamsChanged(client);
 }

@@ -9,7 +9,7 @@ import { queryOptions, type QueryClient } from '@tanstack/react-query';
 import { counted } from './changes';
 import { ApiError, getFile, getJSON, sendFile, sendJSON } from './client';
 import { formEncode } from './form';
-import { fromVersion, versionToSend } from './recordVersions';
+import { fromVersion, noteNamed, versionToSend } from './recordVersions';
 import { type AnyonesPath, type EditorClient, type ManagerClient, isManagersAlone } from './roles';
 import { rememberSignedIn } from '../shell/recordChanged';
 import { filterFields, type SearchState } from '../search/searchState';
@@ -122,7 +122,12 @@ export function change<T>(client: EditorClient, method: Method, path: string, bo
 export function change<T>(client: QueryClient, method: Method, path: AnyonesPath, body?: unknown, version?: number): Promise<T | null>;
 export async function change<T>(client: QueryClient, method: Method, path: string, body?: unknown, version?: number) {
   if (import.meta.env.DEV && isManagersAlone(method, path)) throw new Error(`${method} ${path} is a manager's alone: send it with runTeam.`);
-  return counted(() => withToken(client, (token) => sendJSON<T>(method, path, token, body, version)));
+  try {
+    return await counted(() => withToken(client, (token) => sendJSON<T>(method, path, token, body, version)));
+  } catch (error) {
+    noteNamed(error, version);
+    throw error;
+  }
 }
 
 /** Sends a change to the team itself, its members or all it holds, which its managers alone may make (S39c). */
