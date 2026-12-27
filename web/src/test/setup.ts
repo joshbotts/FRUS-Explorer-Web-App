@@ -36,7 +36,8 @@ if (typeof HTMLDialogElement !== 'undefined' && !HTMLDialogElement.prototype.sho
     this.removeAttribute('open');
     const opener = openers.get(this);
     if (opener instanceof HTMLElement && opener.isConnected) opener.focus();
-    queueMicrotask(() => this.dispatchEvent(new Event('close')));
+    // In a task of its own, by when the reader can have pressed a key.
+    setTimeout(() => this.dispatchEvent(new Event('close')));
   };
 }
 

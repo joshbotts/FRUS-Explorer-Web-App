@@ -349,7 +349,7 @@ function VisitEditor({ planId }: { planId: string }) {
               onConfirm={() => removeStoredTarget(editor, plan.id, dialog.key)}
               onClose={() => {
                 closeDialog();
-                // Its name is the one it had as it was asked about: the plan is drawn without it by now.
+                // Its name is the one it had as it was asked about, since the plan no longer holds it.
                 const { key, label } = dialog;
                 const left = client.getQueryData(visitQuery(plan.id).queryKey)?.storedTargets ?? [];
                 if (!left.some((target) => target.key === key)) announce(copy.said.removed(label));

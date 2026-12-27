@@ -192,6 +192,27 @@ test('states: a corpus renamed and deleted', async ({ page }) => {
   await expect(said(page)).toHaveText('Deleted States: pacts.');
 });
 
+// Chromium says that a dialog has closed only at its next frame, after it has given the focus back, and a press in between was lost
+// (S36c's follow-up). `opened` presses that soon only on a busy machine. Here the press comes before the frame every time.
+test('states: a corpus’s question asked for again before the browser has said that it closed', async ({ page }) => {
+  const corpus = await made(page, lists['working-corpora'], { name: 'States: notes', search: 'keywords=treaties', reviewed: [] });
+  await page.goto(`browse/corpora/${corpus.id}`);
+  const deleting = page.getByRole('alertdialog', { name: 'Delete “States: notes”?' });
+  await press(page, page.getByRole('button', { name: 'Delete Corpus' }));
+  await expect(deleting).toBeVisible();
+  const cancel = deleting.getByRole('button', { name: 'Cancel' });
+  await cancel.evaluate(async (button: HTMLElement) => {
+    const opener = [...button.ownerDocument.querySelectorAll('button')].find((each) => each.textContent === 'Delete Corpus')!;
+    button.click();
+    await Promise.resolve();
+    opener.click();
+    // By when the browser has said so.
+    await new Promise((drawn) => requestAnimationFrame(() => requestAnimationFrame(drawn)));
+  });
+  await expect(deleting).toBeVisible();
+  await expect(cancel).toBeFocused();
+});
+
 test('states: a scope’s volumes chosen, and the scope deleted', async ({ page }) => {
   const scope = await made(page, lists['volume-scopes'], { name: 'States: Vienna', volumeIds: [volume] });
   await page.goto(`browse/scopes/${scope.id}/edit`);

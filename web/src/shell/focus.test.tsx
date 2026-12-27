@@ -1,6 +1,6 @@
 // Where the keyboard's focus goes once what held it has gone (PLAN's S36c): handed back in the task of the press that took
 // it away, given back after a request only to one whose place it took, kept in a list that is read again, and held by a
-// button that turns itself off; and a dialog whose close comes a task late undoes no Tab pressed meanwhile.
+// button that turns itself off; and a dialog that has closed is gone before the next key, though its close event comes later.
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { useRef, useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -247,13 +247,19 @@ describe('a dialog that stands after Escape, while what it asked for is under wa
 });
 
 describe('a dialog that closes', () => {
-  /** As a browser closes one: the focus given back to the opener at once, and the close event a task later. */
-  function asABrowserCloses(dialog: HTMLDialogElement, opener: HTMLElement) {
+  /**
+   * As a browser closes one: the focus goes back to the opener at once, the task that closed it ends, and the close event comes
+   * in a later one, when the function this returns is called. A key the reader presses can come between the two.
+   */
+  async function asABrowserCloses(dialog: HTMLDialogElement, opener: HTMLElement) {
     dialog.removeAttribute('open');
     opener.focus();
+    await Promise.resolve();
     return () => fireEvent(dialog, new Event('close'));
   }
-  function Opener() {
+  /** What a dialog's parent does with the focus as it closes: most hand it back, and some only give it. */
+  const give = (target: () => HTMLElement | null) => target()?.focus();
+  function Opener({ back = handBack }: { back?: typeof give }) {
     const [open, setOpen] = useState(false);
     const opener = useRef<HTMLButtonElement>(null);
     return (
@@ -268,7 +274,7 @@ describe('a dialog that closes', () => {
             onCancel={() => {}}
             onClose={() => {
               setOpen(false);
-              handBack(() => opener.current);
+              back(() => opener.current);
             }}
           >
             <h2 id="heading" tabIndex={-1}>
@@ -280,14 +286,16 @@ describe('a dialog that closes', () => {
     );
   }
 
-  it('gives the focus back to what opened it', () => {
+  it('gives the focus back to what opened it', async () => {
     render(<Opener />);
     button('Open').focus();
     fireEvent.click(button('Open'));
     const dialog = screen.getByRole('dialog', { name: 'A dialog' }) as HTMLDialogElement;
     expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'A dialog' }));
-    asABrowserCloses(dialog, button('Open'))();
-    expect(screen.queryByRole('dialog')).toBeNull();
+    const closed = await asABrowserCloses(dialog, button('Open'));
+    expect(dialog.isConnected).toBe(false);
+    expect(document.activeElement).toBe(button('Open'));
+    closed();
     expect(document.activeElement).toBe(button('Open'));
   });
 
@@ -295,14 +303,66 @@ describe('a dialog that closes', () => {
     render(<Opener />);
     button('Open').focus();
     fireEvent.click(button('Open'));
-    const closed = asABrowserCloses(screen.getByRole('dialog', { name: 'A dialog' }) as HTMLDialogElement, button('Open'));
+    const dialog = screen.getByRole('dialog', { name: 'A dialog' }) as HTMLDialogElement;
+    const closed = await asABrowserCloses(dialog, button('Open'));
+    expect(dialog.isConnected).toBe(false);
     button('After').focus();
     closed();
-    expect(screen.queryByRole('dialog')).toBeNull();
     expect(document.activeElement).toBe(button('After'));
     await frame();
     await frame();
     expect(document.activeElement).toBe(button('After'));
+  });
+
+  // Found by the browser suite on a busy machine: Escape and then Enter on Delete Corpus, whose dialog didn't come (S36c's follow-up).
+  it.each([
+    ['handed back', handBack],
+    ['given', give],
+  ])('opens again at a press between its closing and its close event, the focus %s', async (_, back) => {
+    render(<Opener back={back} />);
+    button('Open').focus();
+    fireEvent.click(button('Open'));
+    const first = screen.getByRole<HTMLDialogElement>('dialog', { name: 'A dialog' });
+    const closed = await asABrowserCloses(first, button('Open'));
+    fireEvent.click(button('Open'));
+    closed();
+    const second = screen.getByRole<HTMLDialogElement>('dialog', { name: 'A dialog' });
+    expect(second).not.toBe(first);
+    expect(second.open).toBe(true);
+    expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'A dialog' }));
+  });
+
+  it('says so once, to a parent that opens it again before its close event comes, as the note editor does over changes', async () => {
+    const said = vi.fn();
+    render(
+      <>
+        <button>Open</button>
+        <Modal labelledBy="heading" onCancel={() => {}} onClose={said}>
+          <h2 id="heading">A dialog</h2>
+        </Modal>
+      </>,
+    );
+    const dialog = screen.getByRole<HTMLDialogElement>('dialog');
+    said.mockImplementation(() => dialog.showModal());
+    const closed = await asABrowserCloses(dialog, button('Open'));
+    expect(said).toHaveBeenCalledTimes(1);
+    expect(dialog.open).toBe(true);
+    closed();
+    await Promise.resolve();
+    expect(said).toHaveBeenCalledTimes(1);
+    expect(dialog.open).toBe(true);
+  });
+
+  it('says nothing where it goes, still open, with what drew it', async () => {
+    const said = vi.fn();
+    const { unmount } = render(
+      <Modal labelledBy="heading" onCancel={() => {}} onClose={said}>
+        <h2 id="heading">A dialog</h2>
+      </Modal>,
+    );
+    unmount();
+    await frame();
+    expect(said).not.toHaveBeenCalled();
   });
 
   // Found by running the browser suite in WebKit, which CI doesn't: a collection just made opened with nothing read.
