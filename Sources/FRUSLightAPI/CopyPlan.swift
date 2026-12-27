@@ -312,21 +312,26 @@ private struct Taking {
             envelope.highlights[index].noteId = nil
         }
 
-        let tags = envelope.notes.flatMap(\.userTagIds) + envelope.projects.flatMap { $0.defaultUserTagIds ?? [] }
-            + envelope.savedSearches.flatMap { $0.parameters.userTagIds.compactMap(UUID.init(uuidString:)) }
-        Self.add(try records("tags", Set(tags)) { UserTagExport(id: try $0.uuid("id"), name: try $0.text("name"), createdAt: nil, lastModified: nil) },
+        var tags = Set(envelope.notes.flatMap(\.userTagIds))
+        for project in envelope.projects { tags.formUnion(project.defaultUserTagIds ?? []) }
+        for search in envelope.savedSearches { tags.formUnion(search.parameters.userTagIds.compactMap { UUID(uuidString: $0) }) }
+        Self.add(try records("tags", tags) { UserTagExport(id: try $0.uuid("id"), name: try $0.text("name"), createdAt: nil, lastModified: nil) },
                  to: &envelope.tags, \.id)
-        let projects = envelope.notes.flatMap(\.projectIds) + envelope.collections.flatMap(\.projectIds)
-            + envelope.archiveVisits.flatMap(\.projectIds) + envelope.summaries.compactMap(\.projectId)
-            + envelope.savedSearches.compactMap(\.parameters.projectId)
-        Self.add(try records("projects", Set(projects)) {
+        var projects = Set(envelope.notes.flatMap(\.projectIds))
+        projects.formUnion(envelope.collections.flatMap(\.projectIds))
+        projects.formUnion(envelope.archiveVisits.flatMap(\.projectIds))
+        projects.formUnion(envelope.summaries.compactMap(\.projectId))
+        projects.formUnion(envelope.savedSearches.compactMap(\.parameters.projectId))
+        Self.add(try records("projects", projects) {
             ProjectExport(id: try $0.uuid("id"), name: try $0.text("name"), researchQuestion: nil, defaultDateRangeStart: nil,
                           defaultDateRangeEnd: nil, defaultSubjectTagIds: [], defaultCountryTagIds: [], createdAt: nil, lastModified: nil)
         }, to: &envelope.projects, \.id)
-        let prompts = envelope.summaries.map(\.promptId) + envelope.collections.flatMap { collection in
-            [collection.summaryPromptId].compactMap { $0 } + collection.entries.compactMap(\.summaryPromptIdOverride)
+        var prompts = Set(envelope.summaries.map(\.promptId))
+        for collection in envelope.collections {
+            if let own = collection.summaryPromptId { prompts.insert(own) }
+            prompts.formUnion(collection.entries.compactMap(\.summaryPromptIdOverride))
         }
-        envelope.prompts = try records("prompts", Set(prompts), ResearchExport.prompt)
+        envelope.prompts = try records("prompts", prompts, ResearchExport.prompt)
         // The newest first, as a headnote takes them, while their dates still have their milliseconds: a pack in the inbox
         // keeps whole seconds, as an export does.
         envelope.summaries.sort { $0.recency.ranksAbove($1.recency) }

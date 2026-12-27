@@ -1,8 +1,8 @@
 // The reader's inbox (PLAN's S39b), in the header of every page, whichever space it stands in: how many copies wait in it, and
 // the dialog that lists them, each with who sent it, what it is and what comes with it, to be kept, as a record of the reader's
 // own in their own space, or dismissed, which is asked first. A kept one says what became of all that it holds, as a copy made
-// does, with the way to it. Someone in no team has no inbox, unless something waits for them from a team they were in. What
-// waits is copies so far, and each says by itself what it is, so that something else may wait beside them.
+// does, with the way to it. Someone in no team has no inbox, unless a copy that somebody sent from a space of their own
+// still waits for them. What waits is copies so far, and each says by itself what it is, so that something else may wait beside them.
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from '@tanstack/react-router';
 import { type MouseEvent, useId, useRef, useState } from 'react';

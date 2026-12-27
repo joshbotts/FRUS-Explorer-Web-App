@@ -91,11 +91,12 @@ public struct CopySummary: Codable, Equatable, Sendable {
         case .volumeScope: volumes = envelope.customVolumeScopes.first?.volumeIds.count
         default: break
         }
-        with = [(CopyCount.What.note, envelope.notes.count), (.highlight, envelope.highlights.count),
-                (.summary, envelope.summaries.filter { $0.isHeadnoteDraft != true }.count),
-                (.savedSearch, envelope.savedSearches.count), (.prompt, envelope.prompts.count)]
-            .filter { what, count in count > 0 && what.rawValue != pack.kind.rawValue }
-            .map { what, count in CopyCount(what: what, count: count, found: 0) }
+        let counts: [(what: CopyCount.What, count: Int)] = [
+            (.note, envelope.notes.count), (.highlight, envelope.highlights.count),
+            (.summary, envelope.summaries.filter { $0.isHeadnoteDraft != true }.count),
+            (.savedSearch, envelope.savedSearches.count), (.prompt, envelope.prompts.count),
+        ]
+        with = counts.filter { $0.count > 0 && $0.what.rawValue != pack.kind.rawValue }.map { CopyCount(what: $0.what, count: $0.count, found: 0) }
         tags = pack.kind == .tag ? [] : envelope.tags.map(\.name)
     }
 }

@@ -8,10 +8,10 @@
 // each of them in a window of 320 pixels.
 // scripts/compose-smoke --e2e runs it with FRUS_E2E_TEAMS, on its server with accounts, under a path and at the root.
 import { readFileSync } from 'node:fs';
-import type { Locator, Page } from '@playwright/test';
+import type { Browser, Locator, Page } from '@playwright/test';
 import { reflow } from './audit';
 import { axeCheck } from './axe';
-import { as, deleteTeam, makePerson, makeTeam, password, setRole, signIn, visitor } from './cast';
+import { as, change, deleteTeam, makePerson, makeTeam, password, setRole, signIn, visitor } from './cast';
 import { expect, test, textIn } from './fixtures';
 import { said, tabTo } from './keyboard';
 import { lists } from './leftovers';
@@ -28,9 +28,22 @@ let [saigon, lima] = ['', ''];
 /** A record of the file the team is given, by the end of its id. */
 const brought = (last: string) => `5E16C000-0000-4000-8000-0000000000${last}`;
 
+/** Leaves each of `names`, who are this spec's alone, with nothing of their own, as Erin, an admin, may: it runs twice on one server. */
+async function emptied(browser: Browser, baseURL: string | undefined, names: readonly string[]) {
+  await as(browser, baseURL, 'erin', async (page) => {
+    for (const name of names) {
+      const held = await getJSON<{ holdings: { table: string; count: number }[] }>(page, `api/v1/admin/users/${name}/research`);
+      const expected = Object.fromEntries(held.holdings.map(({ table, count }) => [table, count]));
+      const erased = await change(page, 'POST', `api/v1/admin/users/${name}/research/erase`, { expected });
+      expect(erased.ok(), await erased.text()).toBe(true);
+    }
+  });
+}
+
 test.beforeAll(async ({ browser, baseURL }) => {
   test.setTimeout(unhurried);
   for (const name of ['juno', 'odile']) await makePerson(browser, baseURL, name);
+  await emptied(browser, baseURL, ['juno', 'odile']);
   saigon = await makeTeam(browser, baseURL, 'Saigon Desk', { juno: 'viewer', odile: 'viewer' });
   lima = await makeTeam(browser, baseURL, 'Lima Desk', { juno: 'editor' });
   await as(browser, baseURL, 'maren', async (page) => {
@@ -72,7 +85,7 @@ interface Kind {
   menu: (page: Page) => Promise<Locator>;
   /** Whether its dialog asks about notes, and what to answer. */
   notes?: boolean;
-  /** What became of what it holds and names. */
+  /** What became of what it holds and names, a line for each. */
   says: string[];
   /** The page the copy is on, in the reader's own space, and what shows it there. */
   then: RegExp;
@@ -92,7 +105,14 @@ const kinds: Kind[] = [
     then: /\/settings\/tags$/,
     shows: (page) => expect(page.getByRole('button', { name: 'Copy Cuba' })).toBeVisible(),
   },
-  { what: 'a project', at: 'settings/projects', menu: button('Copy Bay of Pigs review'), says: [], then: /\/projects\/[^/]+$/, shows: headed('Bay of Pigs review') },
+  {
+    what: 'a project',
+    at: 'settings/projects',
+    menu: button('Copy Bay of Pigs review'),
+    says: ['The tag “Cuba” was already in your own space.'],
+    then: /\/projects\/[^/]+$/,
+    shows: headed('Bay of Pigs review'),
+  },
   { what: 'a working corpus', at: `browse/corpora/${brought('78')}`, menu: button('Copy The planning papers'), says: [], then: /\/browse\/corpora\/[^/]+$/, shows: headed('The planning papers') },
   { what: 'a volume scope', at: `browse/scopes/${brought('8C')}`, menu: button("Copy Kennedy's volumes"), says: [], then: /\/browse\/scopes\/[^/]+$/, shows: headed("Kennedy's volumes") },
   {
@@ -119,6 +139,15 @@ const kinds: Kind[] = [
     shows: (page) => expect(rail(page).locator('li.highlight-row')).toContainText('3. Message From'),
   },
   {
+    what: 'a summary',
+    at: `doc/${volume}/d3?rail=research`,
+    menu: (page) => Promise.resolve(rail(page).locator('.summary-actions').getByRole('button', { name: 'Copy' })),
+    says: ['The copy took 1 prompt with it.'],
+    then: onD3,
+    shows: (page) => expect(rail(page).locator('.summary-text')).toHaveText('The planners expected an uprising.'),
+  },
+  {
+    // With a highlight of its own, since the one that is there already is changed by nothing, a link to a note among them.
     what: 'a note',
     at: 'research/notes',
     menu: async (page) => {
@@ -126,14 +155,14 @@ const kinds: Kind[] = [
       return page.getByRole('dialog').getByRole('button', { name: 'Copy' });
     },
     says: [
-      'The copy took 1 summary and 1 prompt with it.',
-      'The copy uses 1 highlight that your own space already had.',
+      'The copy took 1 highlight with it.',
+      'The copy uses 1 summary that your own space already had.',
       'The tag “Cuba” was already in your own space.',
     ],
     then: onD3,
     shows: async (page) => {
       await expect(rail(page).locator('button.note-row[aria-current="true"]')).toHaveText(/^Planners on Zapata\./);
-      await expect(rail(page).locator('li.highlight-row')).toHaveCount(1);
+      await expect(rail(page).locator('li.highlight-row')).toHaveCount(2);
     },
   },
   {
@@ -149,7 +178,7 @@ const kinds: Kind[] = [
     what: 'a smart collection, from its own page',
     at: `collections/${brought('38')}`,
     menu: button('Copy Every covert action'),
-    says: ['The copy took 1 saved search with it.'],
+    says: ['The copy took 1 saved search with it.', 'The tag “Cuba” was already in your own space.'],
     then: /\/collections\/[^/]+$/,
     shows: headed('Every covert action'),
   },
@@ -166,8 +195,9 @@ test('a team’s viewer copies each kind of its records to their own space, whic
       await settled(page);
       await command(page, await menu(page), 'Copy to…');
       const dialog = copying(page);
-      await expect(dialog.getByLabel('Copy to')).toContainText('Lima Desk');
-      await dialog.getByLabel('Copy to').selectOption(own);
+      const place = dialog.getByLabel('Copy to', { exact: true });
+      await expect(place.locator('option')).toHaveText(['Choose a space', own, 'Lima Desk']);
+      await place.selectOption(own);
       await expect(dialog.getByRole('switch')).toHaveCount(notes === undefined ? 0 : 1);
       if (notes) await dialog.getByRole('switch', { name: 'Include the team’s research notes' }).check();
       await dialog.getByRole('button', { name: 'Copy', exact: true }).click();
@@ -185,14 +215,17 @@ test('a team’s viewer copies each kind of its records to their own space, whic
   const theirs = new Set(idsIn(before));
   const mine = await records(page, 'api/v1/me');
   expect(idsIn(mine).filter((id) => theirs.has(id))).toEqual([]);
-  expect(Object.fromEntries(Object.entries(mine).map(([name, items]) => [name, items.length]))).toMatchObject({
+  // One of each that was copied, and no more: what a later copy found there it used.
+  expect(Object.fromEntries(Object.entries(mine).map(([name, items]) => [name, items.length]))).toEqual({
     tags: 1,
+    notes: 1,
     projects: 1,
     collections: 2,
     'working-corpora': 1,
     'volume-scopes': 1,
     visits: 1,
-    highlights: 1,
+    'saved-searches': 2,
+    highlights: 2,
   });
 });
 
@@ -212,7 +245,7 @@ test('the dialog says what a copy takes, refuses nothing it offers, and stays wi
   await command(page, menu, 'Copy to…');
   // Only a viewer in Saigon Desk, so their own space is the one place there is, and it is chosen.
   const dialog = copying(page);
-  await expect(dialog.getByLabel('Copy to')).toHaveValue('own');
+  await expect(dialog.getByLabel('Copy to', { exact: true })).toHaveValue('own');
   await expect(textIn(dialog, /^The copy takes the collection’s documents/)).toBeVisible();
   await axeCheck(page);
   expect(await reflow(page)).toEqual([]);
@@ -260,7 +293,7 @@ test('sends a teammate copies by keyboard, who is told, keeps one and dismisses 
       await expect(page.getByRole('menuitem', { name: 'Send a Copy to…' })).toBeFocused();
       await page.keyboard.press('Enter');
       const dialog = copying(page);
-      const person = dialog.getByLabel('Send to');
+      const person = dialog.getByLabel('Send to', { exact: true });
       await expect(person).toContainText('odile');
       await axeCheck(page);
       await tabTo(page, person);
