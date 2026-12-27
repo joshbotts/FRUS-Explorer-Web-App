@@ -2,11 +2,13 @@
 // the order in which its reader types, puts back and leaves, the server takes a save, refuses it or loses the answer, someone
 // else changes the record, and the page reads it again. Four fields each kept their own account of that, and each was wrong in
 // some order. So this takes these in random orders, the same for a seed each time, with a server that keeps the record and
-// refuses a change made from a version it has passed. Whatever the order, a field never shows what was typed as saved while the
-// record holds something else, as far as its reader's own saves and the page's reading go; never drops what was typed, and sends
-// it, though the field goes; never undoes someone else's change before its reader has been told of it; says that something is
-// unsaved for no longer than something is; and has the page say, once the field has gone, a refusal it hadn't said itself. A
-// seed that fails says what was done, to be made a test of its own in useSaver.test.tsx.
+// refuses a change made from a version it has passed. Whatever the order, a field never shows words as saved while the record
+// holds something else, or may, as far as its reader's own saves, their refusals and the page's reading go; never drops what was
+// typed, and sends it, though the field goes; never undoes someone else's change before its reader has been told of it, nor
+// is refused twice for one; says what the record reads now only once the page has read it; sends nothing the record holds, nor
+// what was refused just as it was; says that something is unsaved for no longer than something is; and has the page say, once
+// the field has gone, a refusal it hadn't said itself. A seed that fails says what was done, to be made a test of its own in
+// useSaver.test.tsx.
 import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { fromVersion, noteNamed } from '../api/recordVersions';
@@ -18,7 +20,7 @@ import { useSavedText } from './useSaver';
 const announced = vi.hoisted((): string[] => []);
 vi.mock('./announce', async (original) => ({ ...(await original<typeof import('./announce')>()), announce: (text: string) => void announced.push(text) }));
 
-const sequences = 1200;
+const sequences = 2400;
 const steps = 24;
 const pause = 500;
 
@@ -41,11 +43,31 @@ const words = ['A', 'B', 'C', 'B ', ''];
 const same = (one: string, other: string) => one.trim() === other.trim();
 
 /** What was met of the orders that matter, over all the sequences, so that a model that met none isn't taken for one that held. */
-const met = { taken: 0, busy: 0, tooLong: 0, stale: 0, lost: 0, unsent: 0, settledByOthers: 0, putBackOnItsWay: 0, putBackInDoubt: 0, others: 0, goneRefused: 0, goneSilent: 0 };
+const met = {
+  taken: 0,
+  busy: 0,
+  tooLong: 0,
+  failed: 0,
+  stale: 0,
+  lost: 0,
+  unsent: 0,
+  settledByOthers: 0,
+  putBackOnItsWay: 0,
+  putBackInDoubt: 0,
+  putBackBehind: 0,
+  againOnItsWay: 0,
+  leftEmptyInDoubt: 0,
+  others: 0,
+  goneRefused: 0,
+  goneSilent: 0,
+};
 
-/** How a save is answered: `lost`, the server took it and its answer never came; `unsent`, it never came to the server. */
-type How = 'taken' | 'busy' | 'tooLong' | 'lost' | 'unsent';
-const refusals = { busy: [503, 'STORE_BUSY', 'Busy.'], tooLong: [400, 'NAME_TOO_LONG', 'Too long.'] } as const;
+/**
+ * How a save is answered: `lost`, the server took it and its answer never came; `unsent`, it never came to the server; `failed`,
+ * the server didn't take it, and says only that something went wrong.
+ */
+type How = 'taken' | 'busy' | 'tooLong' | 'failed' | 'lost' | 'unsent';
+const refusals = { busy: [503, 'STORE_BUSY', 'Busy.'], tooLong: [400, 'NAME_TOO_LONG', 'Too long.'], failed: [500, 'INTERNAL_ERROR', 'Failed.'] } as const;
 /** Which typing was refused, and how and in what words. */
 interface Refused {
   typing: number;
@@ -67,32 +89,46 @@ async function play(seed: number, kind: 'typed' | 'left'): Promise<string | null
   /** The versions whose words the reader has seen, in the field or in what a refusal said. */
   const seen = new Set([1]);
   const answers: ((how: How) => void)[] = [];
-  /** What the record holds as far as its reader knows, or would had each answer come: what their last save left there, or what the page has read since. */
-  let theirs = { ...server };
+  /**
+   * What the record holds as far as its reader knows, or would had each answer come: what their last save left there, or what
+   * the page has read since; null once a refusal has told of someone else's change, until the page has read it.
+   */
+  let theirs: { held: string | null; version: number } = { ...server };
+  /** The latest version a refusal has named. */
+  let told = 0;
   /** What was typed last, how many times something was, and whether the field was left since. */
   let typed: string | null = null;
   let typings = 0;
   let leftSince = true;
-  /** Which typing the last save took, what came of it, and which was refused last, in what words. */
+  /** Whether the field has shown what was typed last to be saved, and whether its reader has typed or left it since the last answer. */
+  let concluded = true;
+  let acted = false;
+  /** Which typing the last save took, and its words, what came of it, and which was refused last, in what words. */
   let sent = 0;
+  let sending: string | null = null;
   let cameOfIt: How | 'stale' | null = null;
   let refused: Refused | null = null;
   /** The last of the typings that wait for their reader, who hadn't been told of someone else's change as they typed. */
   let waiting = 0;
   /** The saves with no clear answer since the last one taken, and the version each was made from: the page can't tell that one wasn't taken until it has a later one. */
   let unclear: { value: string; from: number }[] = [];
+  /** Whether one of those may have left the record with something other than `value`, for all that the page is drawn with. */
+  const doubted = (value: string | null) => unclear.some((each) => drawn.version <= each.from && (value === null || !same(each.value, value)));
   const id = `P${seed}${kind}`;
   announced.length = 0;
 
   function save(value: string, version: number | undefined): Promise<unknown> {
     if (answers.length > 0) fault('two saves were on their way at once');
-    if (value !== typed) fault(`it sent ${JSON.stringify(value)}, which wasn't typed last`);
+    if (typed === null || !same(value, typed)) fault(`it sent ${JSON.stringify(value)}, which wasn't typed last`);
+    if (theirs.held !== null && drawn.version >= theirs.version && same(value, theirs.held) && !doubted(value)) fault(`it sent ${JSON.stringify(value)}, which the record holds`);
+    if (!acted && (refused?.how === 'tooLong' || refused?.how === 'busy') && refused.typing === typings) fault(`it sent ${JSON.stringify(value)} again just as it was refused`);
     sent = typings;
+    sending = value;
     cameOfIt = null;
-    const told = (refuse: (error: Error) => void, how: How | 'stale', error: Error, from: number) => {
+    const refusedAs = (refuse: (error: Error) => void, how: How | 'stale', error: Error, from: number) => {
       cameOfIt = how;
       refused = { typing: sent, how, said: error.message };
-      if (how === 'busy' || how === 'lost' || how === 'unsent') unclear.push({ value, from });
+      if (how === 'failed' || how === 'lost' || how === 'unsent') unclear.push({ value, from });
       // As the page's own way of sending a change does.
       noteNamed(error, from);
       refuse(error);
@@ -106,28 +142,32 @@ async function play(seed: number, kind: 'typed' | 'left'): Promise<string | null
           const from = named!;
           answers.push((how) => {
             met[how] += 1;
-            if (how === 'busy' || how === 'tooLong') {
+            acted = false;
+            if (how === 'busy' || how === 'tooLong' || how === 'failed') {
               const [status, code, detail] = refusals[how];
-              told(refuse, how, new ApiError(status, { code, detail } as never), from);
+              refusedAs(refuse, how, new ApiError(status, { code, detail } as never), from);
               return;
             }
             if (how === 'unsent') {
-              told(refuse, how, new TypeError('No connection.'), from);
+              refusedAs(refuse, how, new TypeError('No connection.'), from);
               return;
             }
             if (from !== server.version) {
               met.stale += 1;
               // Lost, it says nothing of the change, and nothing is read again.
               if (how === 'lost') {
-                told(refuse, how, new TypeError('No answer.'), from);
+                refusedAs(refuse, how, new TypeError('No answer.'), from);
                 return;
               }
+              if (from < told) fault(`it was refused from version ${from}, when a refusal had named version ${told}`);
+              told = server.version;
+              if (server.version > theirs.version) theirs = { held: null, version: server.version };
               const record = { kind: 'visitPlan', id, version: { number: server.version, changedBy: null, changedAt: null, madeBy: null, madeAt: null } };
               // The refusal says who changed the record, and has it read again.
               seen.add(server.version);
               page = { ...server };
               waiting = typings;
-              told(refuse, 'stale', new ApiError(409, { code: 'RECORD_CHANGED', detail: 'Changed.', record } as never), from);
+              refusedAs(refuse, 'stale', new ApiError(409, { code: 'RECORD_CHANGED', detail: 'Changed.', record } as never), from);
               return;
             }
             if (version !== undefined && !seen.has(version)) fault(`${JSON.stringify(value)} was put over version ${version}, which its reader hadn't seen`);
@@ -136,7 +176,7 @@ async function play(seed: number, kind: 'typed' | 'left'): Promise<string | null
             seen.add(server.version);
             theirs = { ...server };
             if (how === 'lost') {
-              told(refuse, how, new TypeError('No answer.'), from);
+              refusedAs(refuse, how, new TypeError('No answer.'), from);
               return;
             }
             page = { ...server };
@@ -169,16 +209,24 @@ async function play(seed: number, kind: 'typed' | 'left'): Promise<string | null
       const value = words[below(words.length)]!;
       done.push(`type ${JSON.stringify(value)}`);
       if (answers.length > 0 && same(value, page.held)) met.putBackOnItsWay += 1;
-      if (answers.length === 0 && same(value, drawn.held) && !same(value, theirs.held)) met.putBackInDoubt += 1;
+      const again = answers.length > 0 && sending !== null && same(value, sending);
+      if (again && sent < typings) met.againOnItsWay += 1;
+      if (answers.length === 0 && same(value, drawn.held) && theirs.held !== null && !same(value, theirs.held)) met.putBackInDoubt += 1;
+      if (answers.length === 0 && same(value, drawn.held) && theirs.held === null) met.putBackBehind += 1;
       typed = value;
-      typings += 1;
+      // The same as is on its way is that typing again.
+      typings = again ? sent : typings + 1;
       leftSince = false;
+      concluded = false;
+      acted = true;
       act(() => field().type(value));
     }],
     [4, async () => {
       done.push('leave');
-      await act(async () => field().leave());
+      if (field().unsaved && blank(field().text) && (doubted(null) || theirs.held === null)) met.leftEmptyInDoubt += 1;
+      acted = true;
       leftSince = true;
+      await act(async () => field().leave());
     }],
     [3, async () => {
       done.push('pause');
@@ -186,7 +234,7 @@ async function play(seed: number, kind: 'typed' | 'left'): Promise<string | null
       if (kind === 'typed') leftSince = true;
     }],
     [5, async () => {
-      const how = (['taken', 'taken', 'taken', 'taken', 'busy', 'tooLong', 'lost', 'unsent'] as const)[below(8)]!;
+      const how = (['taken', 'taken', 'taken', 'taken', 'busy', 'tooLong', 'failed', 'lost', 'unsent'] as const)[below(9)]!;
       const answer = answers.shift();
       if (!answer) return;
       done.push(how);
@@ -218,13 +266,20 @@ async function play(seed: number, kind: 'typed' | 'left'): Promise<string | null
     const { text, unsaved, failure, nowReads } = field();
     // What the reader sees of the record: in the field, or beside it.
     if (same(text, drawn.held) || nowReads !== null) seen.add(drawn.version);
-    // The words typed stand until they are saved, or put back, and are shown as saved only where the record was left with them.
+    // The words typed stand until they are saved, or put back, and any are shown as saved only where the record was left with them.
     if (unsaved && typed !== null && text !== typed) fault(`the field shows ${JSON.stringify(text)} over the words typed, ${JSON.stringify(typed)}`);
-    if (!unsaved && text === typed && !blank(text) && !same(text, theirs.held)) fault(`it shows ${JSON.stringify(text)} as saved, and the record was left with ${JSON.stringify(theirs.held)}`);
+    if (!unsaved && cameOfIt === 'stale') cameOfIt = null;
+    if (!unsaved && !concluded) {
+      concluded = true;
+      if (typed !== null && !blank(typed) && !same(text, typed)) fault(`it dropped ${JSON.stringify(typed)} for ${JSON.stringify(text)}`);
+    }
+    if (!unsaved && (theirs.held === null || !same(text, theirs.held))) fault(`it shows ${JSON.stringify(text)} as saved, and the record was left with ${JSON.stringify(theirs.held)}`);
     // A field on the page says for itself why its words aren't saved.
     if (announced.length > 0) fault(`the page said ${JSON.stringify(announced)} for it`);
     if (!unsaved && failure !== null) fault('it says why nothing is unsaved');
     if (nowReads !== null && failure === null) fault('it says what the record reads, and not why');
+    if (nowReads !== null && (drawn.version < told || !same(nowReads, drawn.held))) fault(`it says the record now reads ${JSON.stringify(nowReads)}, which the page has yet to read`);
+    if (nowReads === null && unsaved && cameOfIt === 'stale' && drawn.version >= told && !same(text, drawn.held)) fault('it was refused as the record had changed, and doesn’t say what it now reads');
     if (!unsaved && wordsLeft().length > 0) fault(`it holds ${JSON.stringify(wordsLeft())}, with nothing unsaved`);
     if (unsaved && !blank(text) && !wordsLeft().includes(text)) fault(`it doesn't hold ${JSON.stringify(text)}, which is unsaved`);
   }
@@ -242,12 +297,13 @@ async function play(seed: number, kind: 'typed' | 'left'): Promise<string | null
   if (wrong === null && random() < 0.3) {
     done.push('gone');
     const last = field().unsaved && !blank(field().text) ? field().text : null;
+    acted = true;
     unmount();
     while (answers.length > 0) {
       const before = refused as Refused | null;
       // Often as the last was, which a server that is busy or out of reach goes on being.
       const again = before !== null && before.how !== 'stale' && random() < 0.5 ? before.how : null;
-      const how = again ?? (['taken', 'taken', 'busy', 'tooLong', 'lost', 'unsent'] as const)[below(6)]!;
+      const how = again ?? (['taken', 'taken', 'busy', 'tooLong', 'failed', 'lost', 'unsent'] as const)[below(7)]!;
       done.push(how);
       const answer = answers.shift()!;
       await act(async () => answer(how));
@@ -258,7 +314,7 @@ async function play(seed: number, kind: 'typed' | 'left'): Promise<string | null
       if (JSON.stringify(announced) !== JSON.stringify(news)) fault(`the page said ${JSON.stringify(announced)}, for ${JSON.stringify(news)}`);
       announced.length = 0;
     }
-    const saved = last === null || same(theirs.held, last);
+    const saved = last === null || (theirs.held !== null && same(theirs.held, last));
     if (!saved && sent < typings && waiting < typings) fault(`${JSON.stringify(last)} was never sent`);
     if (!saved && !wordsLeft().includes(last)) fault(`${JSON.stringify(last)} was neither saved nor held`);
     if (wordsLeft().length > 0 && (cameOfIt === 'taken' || (sent < typings && waiting < typings))) fault(`it holds ${JSON.stringify(wordsLeft())}, with nothing refused`);
@@ -270,8 +326,9 @@ async function play(seed: number, kind: 'typed' | 'left'): Promise<string | null
   const sinceTyped = () => typed !== null && !leftSince;
   if (wrong === null && random() < 0.5) {
     done.push('left at the end');
-    await act(async () => field().leave());
+    acted = true;
     leftSince = true;
+    await act(async () => field().leave());
   }
   for (let round = 0; round < 6 && wrong === null; round += 1) {
     await act(async () => void (await vi.advanceTimersByTimeAsync(pause)));
@@ -289,11 +346,12 @@ async function play(seed: number, kind: 'typed' | 'left'): Promise<string | null
   if (wrong === null) {
     const { text, unsaved, failure } = field();
     if (!unsaved && !same(text, server.held)) fault(`it shows ${JSON.stringify(text)} as saved, and the record holds ${JSON.stringify(server.held)}`);
-    const doubted = unclear.some(({ value, from }) => drawn.version <= from && !same(value, text));
-    if (unsaved && same(text, server.held) && !doubted) fault(`it says ${JSON.stringify(text)} is unsaved, which the record holds`);
+    if (unsaved && same(text, server.held) && !doubted(text)) fault(`it says ${JSON.stringify(text)} is unsaved, which the record holds`);
+    if (unsaved && blank(text) && leftSince && !doubted(null)) fault(`left empty, it doesn't show ${JSON.stringify(server.held)}, which the record holds`);
     if (unsaved && !sinceTyped() && failure === null) fault(`it says ${JSON.stringify(text)} is unsaved, and not why`);
     if (unsaved && !sinceTyped() && answers.length === 0 && failure === null) fault('nothing is on its way, and nothing was refused');
   }
+  acted = true;
   unmount();
   while (answers.length > 0) {
     const answer = answers.shift()!;

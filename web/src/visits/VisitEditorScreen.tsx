@@ -49,7 +49,7 @@ import { NotSaved } from '../shell/NotSaved';
 import { useEditorClient } from '../shell/role';
 import { whose } from '../shell/space';
 import { useDocumentTitle } from '../shell/useDocumentTitle';
-import { useSavedText } from '../shell/useSaver';
+import { sameTrimmed, useSavedText } from '../shell/useSaver';
 import { PacketSheet } from './PacketSheet';
 import { DeleteVisitDialog } from './VisitsScreen';
 import {
@@ -100,6 +100,11 @@ interface TargetEdits {
 
 export function VisitEditorScreen() {
   const { planId } = editorRoute.useParams();
+  // Made again for another plan, so that nothing typed or opened on one is the other's.
+  return <VisitEditor key={planId} planId={planId} />;
+}
+
+function VisitEditor({ planId }: { planId: string }) {
   const client = useQueryClient();
   const editor = useEditorClient();
   const navigate = useNavigate();
@@ -227,7 +232,8 @@ export function VisitEditorScreen() {
         <BackToList />
       </nav>
       <h1 tabIndex={-1}>{copy.visits.editorTitle}</h1>
-      {query.isError ? (
+      {/* A reading that fails once the plan is here leaves it, with what is typed on it. */}
+      {query.isError && !plan ? (
         <p className="error" role="alert">
           {errorMessage(query.error)}
         </p>
@@ -386,9 +392,6 @@ function BackToList() {
   );
 }
 
-/** A name is kept without the spaces at its ends (`ArchiveVisitPlan`'s name from a draft). */
-const sameName = (one: string, other: string) => one.trim() === other.trim();
-
 /** The name, edited as a draft: committed on Return or on leaving the field; an empty one puts the name back. */
 function NameField({ editor, plan }: { editor: EditorClient; plan: VisitPlan }) {
   const nowReadsId = useId();
@@ -397,7 +400,8 @@ function NameField({ editor, plan }: { editor: EditorClient; plan: VisitPlan }) 
     held: plan.name,
     version: plan.version?.number,
     save: (draft, version) => editVisit(editor, plan.id, { name: draft }, version),
-    same: sameName,
+    // As `ArchiveVisitPlan` keeps a name from a draft.
+    same: sameTrimmed,
     needless: (draft) => draft.trim() === '',
     pause: null,
   });

@@ -111,7 +111,8 @@ export function CollectionEditorScreen() {
       </h1>
       {gone ? (
         <p>{whose(copy.collectionEditor.unavailableDetail, copy.spaces.teams.collectionUnavailable)}</p>
-      ) : query.isError ? (
+      ) : query.isError && !detail ? (
+        // One that fails once the collection is here leaves it, with what is typed on it.
         <p className="error" role="alert">
           {errorMessage(query.error)}
         </p>

@@ -13,7 +13,7 @@ import { servedPath } from './base';
 import { counted, underWay } from './changes';
 import { ApiError, getJSON, sendFile, sendForFile } from './client';
 import type { CitationStyleName, NoteRun, RecordStamp, SummaryReading } from './types';
-import { noteOwnVersion, versionToSend } from './recordVersions';
+import { noteOwnVersion, putAnswer, versionToSend } from './recordVersions';
 import type { EditorClient } from './roles';
 import { change, recordChanged, searchesChanged, withToken } from './userData';
 
@@ -790,7 +790,7 @@ export async function exportCollection(
  * Home's tally of what a project files.
  */
 function collectionChanged(client: QueryClient, detail?: CollectionDetail) {
-  if (detail) client.setQueryData(collectionQuery(detail.id).queryKey, shown(detail.id, detail));
+  if (detail) putAnswer(client, collectionQuery(detail.id).queryKey, shown(detail.id, detail));
   void client.invalidateQueries({ queryKey: ['collections'] });
   void client.invalidateQueries({ queryKey: ['documentCollections'] });
   void client.invalidateQueries({ queryKey: ['collectionInspector'] });

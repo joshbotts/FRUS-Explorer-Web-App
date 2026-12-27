@@ -3,6 +3,7 @@
 // change. A page's own changes do not make what it shows stale: a change made before the page's earlier changes were
 // answered was made from the version they moved the record from, and is sent naming the version they moved it to.
 // A version another window or another member made is never noted here, so a change made from before theirs is refused.
+import type { QueryClient, QueryKey } from '@tanstack/react-query';
 
 /** The versions each record's own changes moved it from and to, as their answers gave them, by kind and id. */
 const ownVersions = new Map<string, Map<number, number>>();
@@ -66,6 +67,16 @@ export function noteNamed(error: unknown, version: number | undefined) {
 /** The version that the change which failed with `error` had named: one made from it moved the record past it. */
 export function versionNamed(error: unknown): number | undefined {
   return error instanceof Error ? namedBy.get(error) : undefined;
+}
+
+/**
+ * Puts a record where the page reads it, as a change's answer gives it: a reading still under way may have begun before the
+ * change, and would put it back as it was.
+ */
+export function putAnswer<Data>(client: QueryClient, queryKey: QueryKey, answer: Data) {
+  // In this order the cache keeps what is put there as the reading is called off.
+  client.setQueryData(queryKey, answer);
+  void client.cancelQueries({ queryKey, exact: true });
 }
 
 /** Each record's changes in turn: one is sent once the one before it is answered, so that it names what that one made. */

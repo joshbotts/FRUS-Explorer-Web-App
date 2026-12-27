@@ -5,7 +5,7 @@
 // two lists come with the plan by their first eight, and whole in a read of their own (PLAN's S38a).
 import { queryOptions, type QueryClient } from '@tanstack/react-query';
 import { getFile, getJSON } from './client';
-import { fromVersion, inTurnOf, versionToSend } from './recordVersions';
+import { fromVersion, inTurnOf, putAnswer, versionToSend } from './recordVersions';
 import type { EditorClient } from './roles';
 import type { RecordStamp } from './types';
 import { change, recordChanged } from './userData';
@@ -201,7 +201,7 @@ const seedsOf = (plan: VisitPlan) => plan.documents.map((seed) => `${seed.key} $
 function changed(client: QueryClient, plan: VisitPlan): VisitPlan {
   const { queryKey } = visitQuery(plan.id);
   const held = client.getQueryData(queryKey);
-  client.setQueryData(queryKey, plan);
+  putAnswer(client, queryKey, plan);
   void client.invalidateQueries({ queryKey: ['visits'] });
   void client.invalidateQueries({ queryKey: ['visitPacket', plan.id.toUpperCase()] });
   if (!held || seedsOf(held) !== seedsOf(plan)) void client.invalidateQueries({ queryKey: ['visitTarget', plan.id.toUpperCase()] });

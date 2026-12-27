@@ -194,7 +194,8 @@ const editRoute = getRouteApi('/browse/scopes/$scopeId/edit');
 export function ScopeEditorScreen() {
   const { scopeId } = editRoute.useParams();
   const editor = useEditorClient();
-  return editor ? <ScopeEditor editor={editor} scopeId={scopeId} /> : <Navigate to="/browse/scopes/$scopeId" params={{ scopeId }} replace />;
+  // Made again for another scope, so that nothing typed or opened on one is the other's.
+  return editor ? <ScopeEditor key={scopeId} editor={editor} scopeId={scopeId} /> : <Navigate to="/browse/scopes/$scopeId" params={{ scopeId }} replace />;
 }
 
 function ScopeEditor({ editor, scopeId }: { editor: EditorClient; scopeId: string }) {

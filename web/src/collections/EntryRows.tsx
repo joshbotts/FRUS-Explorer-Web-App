@@ -22,9 +22,10 @@ import type { NoteRun } from '../api/types';
 import { copy } from '../copy';
 import { readsAs, runsText } from '../editor/runs';
 import { MenuButton, type MenuEntry } from '../shell/MenuButton';
+import { NotSaved } from '../shell/NotSaved';
 import { handBack } from '../shell/focus';
 import { whose } from '../shell/space';
-import { useSaver } from '../shell/useSaver';
+import { useSavedText, useSaver } from '../shell/useSaver';
 import { ChosenSelect } from './chosen';
 import { bodyDepthChoices, entryChips, passagesSignature, type EntryChip } from './collectionRules';
 
@@ -283,20 +284,18 @@ export function HeadingRow({
   const bodyId = useId();
   // Summary only, which the server offers only where a document of the collection has a summary stored.
   const summaryOnlyRefused = !collection.bodyDepths.includes('summaryOnly') && entry.bodyDepthOverride !== 'summaryOnly';
-  const [text, setText] = useState(entry.text ?? '');
   const [focused, setFocused] = useState(false);
   const [bodyFailure, setBodyFailure] = useState<string | null>(null);
-  const saver = useSaver((value: string, read: number | undefined) => actions.onChange({ text: value }, read), {
+  const saved = useSavedText({
+    held: entry.text ?? '',
     version: actions.version,
-    shown: text === (entry.text ?? ''),
-    holds: (typed) => typed === (entry.text ?? ''),
+    save: (text, read) => actions.onChange({ text }, read),
+    focused,
   });
-  // The title the server holds, while the field is not being typed in.
-  if (!focused && !saver.pending && (entry.text ?? '') !== text) setText(entry.text ?? '');
   useEffect(() => {
     if (autoFocus) field.current?.focus();
   }, [autoFocus]);
-  const title = text.trim() === '' ? copy.collectionEditor.headingPlaceholder : text;
+  const title = saved.text.trim() === '' ? copy.collectionEditor.headingPlaceholder : saved.text;
   const level = Math.min(Math.max(entry.depth, 1), 3);
   // Rename, the menu's, puts focus in the title once the menu has gone.
   function rename() {
@@ -314,19 +313,17 @@ export function HeadingRow({
           ref={field}
           type="text"
           className="heading-title"
-          value={text}
-          data-unsaved={saver.pending}
+          value={saved.text}
+          data-unsaved={saved.unsaved}
           placeholder={copy.collectionEditor.headingPlaceholder}
           aria-label={copy.collectionEditor.headingPlaceholder}
+          aria-describedby={saved.nowReads !== null ? `${bodyId}-now` : undefined}
           onFocus={() => setFocused(true)}
           onBlur={() => {
             setFocused(false);
-            saver.flush();
+            saved.leave();
           }}
-          onChange={(event) => {
-            setText(event.target.value);
-            saver.change(event.target.value);
-          }}
+          onChange={(event) => saved.type(event.target.value)}
         />
         {collapsed && hiddenCount > 0 && <span className="hidden-count">{copy.collectionEditor.hidden(hiddenCount)}</span>}
         <button type="button" className="configure" title={copy.collectionEditor.sectionDefaultsHelp} onClick={onDefaults}>
@@ -376,11 +373,7 @@ export function HeadingRow({
           </span>
         )}
       </div>
-      {(saver.failure ?? bodyFailure) && (
-        <p className="error" role="alert">
-          {saver.failure ?? bodyFailure}
-        </p>
-      )}
+      <NotSaved id={`${bodyId}-now`} failure={saved.failure ?? bodyFailure} nowReads={saved.nowReads} />
     </div>
   );
 }
@@ -411,6 +404,13 @@ export function ProseReading({ entry }: { entry: CollectionEntry }) {
   );
 }
 
+/** A note block's words with their formatting. */
+interface ProseBody {
+  text: string;
+  runs: NoteRun[] | null;
+}
+const bodyOf = (entry: CollectionEntry): ProseBody => ({ text: entry.text ?? '', runs: entry.runs ?? null });
+
 /**
  * A note block's row (`CollectionProseRow`): its text at rest, at most six lines, and its editor in place. What was typed in it
  * is its text until the block has it, though it was refused, and what the editor opens on again.
@@ -420,28 +420,32 @@ export function ProseRow({ entry, actions, autoFocus }: { entry: CollectionEntry
   const [plain, setPlain] = useState<string | null>(null);
   const plainField = useRef<HTMLTextAreaElement>(null);
   const [editing, setEditing] = useState(autoFocus);
+  // The block as its editor took it, which it shows until something is typed in it.
+  const [opened, setOpened] = useState(entry);
+  const edit = () => {
+    setOpened(entry);
+    setEditing(true);
+  };
   // A note block just added opens its editor, as the app's opens in place.
   const [asked, setAsked] = useState(autoFocus);
   if (autoFocus !== asked) {
     setAsked(autoFocus);
-    if (autoFocus) setEditing(true);
+    if (autoFocus) edit();
   }
   const editorId = useId();
   const editButton = useRef<HTMLButtonElement>(null);
-  // What was typed last, over the block as the page then held it, until the block is read with it, or it is put back to that.
-  const [typed, setTyped] = useState<{ text: string; runs: NoteRun[] | null; over: CollectionEntry } | null>(null);
-  const reads = (body: { text: string; runs: NoteRun[] | null }) => readsAs(body, { text: entry.text ?? '', runs: entry.runs ?? null });
-  // The editor takes the block's text as it opens: its saves name the collection's version then (S38d).
-  const saver = useSaver(
-    (body: { text: string; runs: NoteRun[] | null }, read: number | undefined) => actions.onChange(body, read),
-    {
-      version: actions.version,
-      shown: !editing && typed === null,
-      holds: (body) => !entry.formattingKept && reads(body),
-    },
-  );
-  if (typed !== null && !editing && !saver.pending && (typed.over !== entry || reads(typed))) setTyped(null);
-  const save = (body: { text: string; runs: NoteRun[] | null }) => {
+  // What was typed last, over the block as the page then held it, until the page reads the block again.
+  const [typed, setTyped] = useState<(ProseBody & { over: CollectionEntry }) | null>(null);
+  const reads = (body: ProseBody) => readsAs(body, bodyOf(entry));
+  // The editor takes the block's text as it opens: its saves name the version of the collection that last held it (S38d).
+  const saver = useSaver((body: ProseBody, read: number | undefined) => actions.onChange(body, read), {
+    version: actions.version,
+    same: readsAs,
+    shown: reads(typed ?? bodyOf(editing ? opened : entry)),
+    holds: (body) => !entry.formattingKept && reads(body),
+  });
+  if (typed !== null && !editing && !saver.pending && typed.over !== entry) setTyped(null);
+  const save = (body: ProseBody) => {
     setTyped({ ...body, over: entry });
     saver.change(body);
   };
@@ -531,17 +535,13 @@ export function ProseRow({ entry, actions, autoFocus }: { entry: CollectionEntry
       )}
       <div className="entry-actions">
         {!editing && (
-          <button ref={editButton} type="button" aria-label={`${copy.collectionEditor.proseEdit}: ${copy.collectionEditor.proseLabel}`} onClick={() => setEditing(true)}>
+          <button ref={editButton} type="button" aria-label={`${copy.collectionEditor.proseEdit}: ${copy.collectionEditor.proseLabel}`} onClick={edit}>
             {copy.collectionEditor.proseEdit}
           </button>
         )}
         <RowMenu label={copy.collectionEditor.proseLabel} kind="prose" actions={rowActions} />
       </div>
-      {saver.failure && (
-        <p className="error" role="alert">
-          {saver.failure}
-        </p>
-      )}
+      <NotSaved id={`${editorId}-now`} failure={saver.failure} nowReads={saver.stale ? (entry.text ?? '') : null} />
     </div>
   );
 }

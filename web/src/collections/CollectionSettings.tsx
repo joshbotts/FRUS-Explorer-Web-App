@@ -47,10 +47,11 @@ import { copy } from '../copy';
 import { readsAs, runsText } from '../editor/runs';
 import { MenuButton } from '../shell/MenuButton';
 import { closeAtOnce, Modal } from '../shell/Modal';
+import { NotSaved } from '../shell/NotSaved';
 import { useActiveProjectId } from '../shell/ProjectPicker';
 import { focusIsAt, handBack, noteFocus, restoreFocus, useKeptFocus } from '../shell/focus';
 import { whose } from '../shell/space';
-import { useSaver } from '../shell/useSaver';
+import { sameTrimmed, useSavedText, useSaver } from '../shell/useSaver';
 import { ChosenCheckbox, ChosenSelect } from './chosen';
 import { bodyDepthChoices, printsASummary } from './collectionRules';
 
@@ -81,6 +82,7 @@ export function SavedText({
   multiline = false,
   hideLabel = false,
   focusOnShow = false,
+  same,
   onType,
   onSave,
 }: {
@@ -94,6 +96,8 @@ export function SavedText({
   hideLabel?: boolean;
   /** Whether the field takes focus when it is first drawn, as one a button has just shown does. */
   focusOnShow?: boolean;
+  /** Whether two texts are one to the record, where that isn't only the same text. */
+  same?: (one: string, other: string) => boolean;
   /** Told each text as it is typed, before it is saved, for what the page shows by it at once. */
   onType?: (value: string) => void;
   onSave: (value: string, version: number | undefined) => Promise<unknown>;
@@ -103,23 +107,23 @@ export function SavedText({
   useEffect(() => {
     if (focusOnShow) field.current?.focus();
   }, [focusOnShow]);
-  const [text, setText] = useState(value);
   const [focused, setFocused] = useState(false);
-  const saver = useSaver(onSave, { version, shown: text === value, holds: (typed: string) => typed === value });
-  if (!focused && !saver.pending && value !== text) setText(value);
-  // What the record now holds, said with the field while a change of it waits, refused (S38d).
-  const nowReads = saver.stale && value !== text;
+  const saved = useSavedText({ held: value, version, save: onSave, same, focused });
+  const type = (words: string) => {
+    onType?.(words);
+    saved.type(words);
+  };
   const shared = {
     ref: field,
     id,
-    value: text,
+    value: saved.text,
     placeholder,
-    'data-unsaved': saver.pending,
-    'aria-describedby': nowReads ? `${id}-now` : undefined,
+    'data-unsaved': saved.unsaved,
+    'aria-describedby': saved.nowReads !== null ? `${id}-now` : undefined,
     onFocus: () => setFocused(true),
     onBlur: () => {
       setFocused(false);
-      saver.flush();
+      saved.leave();
     },
   };
   return (
@@ -128,36 +132,11 @@ export function SavedText({
         {label}
       </label>
       {multiline ? (
-        <textarea
-          {...shared}
-          rows={3}
-          onChange={(event) => {
-            setText(event.target.value);
-            onType?.(event.target.value);
-            saver.change(event.target.value);
-          }}
-        />
+        <textarea {...shared} rows={3} onChange={(event) => type(event.target.value)} />
       ) : (
-        <input
-          {...shared}
-          type="text"
-          onChange={(event) => {
-            setText(event.target.value);
-            onType?.(event.target.value);
-            saver.change(event.target.value);
-          }}
-        />
+        <input {...shared} type="text" onChange={(event) => type(event.target.value)} />
       )}
-      {saver.failure && (
-        <p className="error" role="alert">
-          {saver.failure}
-        </p>
-      )}
-      {nowReads && (
-        <p id={`${id}-now`} className="note">
-          {copy.recordChanged.nowReads(value)}
-        </p>
-      )}
+      <NotSaved id={`${id}-now`} failure={saved.failure} nowReads={saved.nowReads} />
     </div>
   );
 }
@@ -220,16 +199,21 @@ export function CollectionSettings({ editor: client, detail, onClose }: { editor
   const [failure, setFailure] = useState<string | null>(null);
   // What the introduction's editor shows, which takes the text once, as the sheet opens: what it opened with, or what has
   // been typed in it since; its saves name the version of the collection it was read from (S38d).
-  const [introductionOpened] = useState(detail.introductionText ?? '');
-  const [introductionTyped, setIntroductionTyped] = useState<string | null>(null);
+  const introductionHeld = { text: detail.introductionText ?? '', runs: detail.introductionRuns ?? null };
+  const [introductionOpened] = useState(introductionHeld);
+  const [introductionTyped, setIntroductionTyped] = useState<typeof introductionHeld | null>(null);
+  const typeIntroduction = (body: typeof introductionHeld) => {
+    setIntroductionTyped(body);
+    introduction.change(body);
+  };
   const introduction = useSaver(
     (body: { text: string; runs: NoteRun[] | null }, version: number | undefined) =>
       updateCollection(client, detail.id, { introductionText: body.text, introductionRuns: body.runs }, version),
     {
       version: detail.version?.number,
-      shown: (introductionTyped ?? introductionOpened) === (detail.introductionText ?? ''),
-      holds: (body) =>
-        !detail.introductionFormattingKept && readsAs(body, { text: detail.introductionText ?? '', runs: detail.introductionRuns ?? null }),
+      same: readsAs,
+      shown: readsAs(introductionTyped ?? introductionOpened, introductionHeld),
+      holds: (body) => !detail.introductionFormattingKept && readsAs(body, introductionHeld),
     },
   );
   // The step open under the rows, one at a time, as the Mac's popover opens a step in place; none, as the app's starts.
@@ -329,6 +313,7 @@ export function CollectionSettings({ editor: client, detail, onClose }: { editor
           value={detail.name}
           version={detail.version?.number}
           placeholder={words.namePlaceholder}
+          same={sameTrimmed}
           onSave={(name, version) => updateCollection(client, detail.id, { name }, version)}
         />
       </section>
@@ -416,6 +401,7 @@ export function CollectionSettings({ editor: client, detail, onClose }: { editor
             value={detail.note ?? ''}
             version={detail.version?.number}
             placeholder={words.notePlaceholder}
+            same={sameTrimmed}
             onSave={(note, version) => updateCollection(client, detail.id, { note }, version)}
           />
         ) : (
@@ -433,6 +419,7 @@ export function CollectionSettings({ editor: client, detail, onClose }: { editor
           value={detail.subtitle ?? ''}
           version={detail.version?.number}
           placeholder={words.subtitlePlaceholder}
+          same={sameTrimmed}
           onSave={(subtitle, version) => updateCollection(client, detail.id, { subtitle }, version)}
         />
         {/* The project's name as a suggestion only, never saved unless typed. */}
@@ -442,6 +429,7 @@ export function CollectionSettings({ editor: client, detail, onClose }: { editor
           value={detail.authorLine ?? ''}
           version={detail.version?.number}
           placeholder={project && project.name !== '' ? project.name : words.authorPlaceholder}
+          same={sameTrimmed}
           onSave={(authorLine, version) => updateCollection(client, detail.id, { authorLine }, version)}
         />
         <div className="field">
@@ -462,8 +450,7 @@ export function CollectionSettings({ editor: client, detail, onClose }: { editor
                 onChange={(event) => {
                   const value = event.target.value.replace(/\0/g, ' ');
                   setPlainIntroduction(value);
-                  setIntroductionTyped(value);
-                  introduction.change({ text: value, runs: null });
+                  typeIntroduction({ text: value, runs: null });
                 }}
               />
             </>
@@ -479,10 +466,7 @@ export function CollectionSettings({ editor: client, detail, onClose }: { editor
                     text={detail.introductionText ?? ''}
                     unsaved={introduction.pending}
                     autoFocus={false}
-                    onChange={(runs) => {
-                      setIntroductionTyped(runsText(runs));
-                      introduction.change({ text: runsText(runs), runs });
-                    }}
+                    onChange={(runs) => typeIntroduction({ text: runsText(runs), runs })}
                     onDiscard={close}
                     onUnreadable={() => setPlainIntroduction(detail.introductionText ?? '')}
                   />
@@ -490,12 +474,7 @@ export function CollectionSettings({ editor: client, detail, onClose }: { editor
               </EditorBoundary>
             </>
           )}
-          {introduction.failure && (
-            <p className="error" role="alert">
-              {introduction.failure}
-            </p>
-          )}
-          {introduction.stale && <p className="note">{copy.recordChanged.nowReads(detail.introductionText ?? '')}</p>}
+          <NotSaved id={`${introductionId}-now`} failure={introduction.failure} nowReads={introduction.stale ? introductionHeld.text : null} />
         </div>
         {/* L44 (decision 170): the colophon, the project stamp and the query log are step 2's, under its blocks. */}
         <p className="note">{words.frontMatterFooter}</p>
@@ -1571,13 +1550,13 @@ function WordingField({
   label: CollectionDetail['wording'][number];
 }) {
   const id = useId();
-  const [text, setText] = useState(label.ownWord ?? '');
   const [focused, setFocused] = useState(false);
-  const saver = useSaver(
-    (value: string, read: number | undefined) => updateCollection(client, collectionId, { wording: { [label.label]: value } }, read),
-    { version, shown: text === (label.ownWord ?? ''), holds: (typed) => typed === (label.ownWord ?? '') },
-  );
-  if (!focused && !saver.pending && (label.ownWord ?? '') !== text) setText(label.ownWord ?? '');
+  const saved = useSavedText({
+    held: label.ownWord ?? '',
+    version,
+    save: (value, read) => updateCollection(client, collectionId, { wording: { [label.label]: value } }, read),
+    focused,
+  });
   const words = copy.collectionSettings;
   return (
     <div className="wording-field">
@@ -1585,31 +1564,19 @@ function WordingField({
       <input
         id={id}
         type="text"
-        value={text}
-        data-unsaved={saver.pending}
+        value={saved.text}
+        data-unsaved={saved.unsaved}
         placeholder={label.appWord}
         aria-label={words.wordingField(label.appWord)}
-        aria-describedby={saver.stale && (label.ownWord ?? '') !== text ? `${id}-now` : undefined}
+        aria-describedby={saved.nowReads !== null ? `${id}-now` : undefined}
         onFocus={() => setFocused(true)}
         onBlur={() => {
           setFocused(false);
-          saver.flush();
+          saved.leave();
         }}
-        onChange={(event) => {
-          setText(event.target.value);
-          saver.change(event.target.value);
-        }}
+        onChange={(event) => saved.type(event.target.value)}
       />
-      {saver.failure && (
-        <p className="error" role="alert">
-          {saver.failure}
-        </p>
-      )}
-      {saver.stale && (label.ownWord ?? '') !== text && (
-        <p id={`${id}-now`} className="note">
-          {copy.recordChanged.nowReads(label.ownWord ?? '')}
-        </p>
-      )}
+      <NotSaved id={`${id}-now`} failure={saved.failure} nowReads={saved.nowReads} />
     </div>
   );
 }

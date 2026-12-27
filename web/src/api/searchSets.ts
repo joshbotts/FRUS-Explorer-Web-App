@@ -5,7 +5,7 @@ import { queryOptions, type QueryClient, type QueryKey } from '@tanstack/react-q
 import { getJSON } from './client';
 import { formEncode } from './form';
 import type { Coverage, RecordStamp } from './types';
-import { fromVersion, versionToSend } from './recordVersions';
+import { fromVersion, putAnswer, versionToSend } from './recordVersions';
 import type { EditorClient } from './roles';
 import { ask, change, noteForReader, recordChanged } from './userData';
 import { filterFields, type SearchState } from '../search/searchState';
@@ -365,7 +365,7 @@ export function volumeScopeQuery(id: string) {
 
 /** Each change to a scope answers the scope as it then stands, which its page and editor show at once. */
 function scopeChanged(client: QueryClient, scope: VolumeScope) {
-  client.setQueryData(volumeScopeQuery(scope.id).queryKey, scope);
+  putAnswer(client, volumeScopeQuery(scope.id).queryKey, scope);
   void client.invalidateQueries({ queryKey: ['volumeScopes'] });
 }
 
