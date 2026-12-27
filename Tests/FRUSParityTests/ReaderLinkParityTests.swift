@@ -408,8 +408,8 @@ import Testing
     /// sentence of its first page's search for text that matches no volume, and the two of a subseries's page, whose
     /// filters let none through, or whose downloaded-only filter alone hides them all (L162). The browser app's one list
     /// has a box for the text, a menu of the subseries and a checkbox for the volumes the server indexes, which stands in
-    /// that filter's place and which its sentence names. The app offers Show All Volumes there; the checkbox is over the
-    /// browser app's list, so it has no button for it.
+    /// that filter's place and which its sentence names. Where it alone hides them, each offers Show All Volumes, which
+    /// turns it off and leaves the rest (PLAN's S42b).
     @Test func theEmptyListOfVolumesSaysWhatEmptiedItAsTheAppsDoes() throws {
         let sources = NoteViewParityTests.Sources()
         let (corpus, subseries) = (try sources.app("Browser/CorpusView.swift"), try sources.app("Browser/SubseriesView.swift"))
@@ -429,13 +429,39 @@ import Testing
         ], file: "BrowserViewModel.swift")
         NoteViewParityTests.expect(try NoteViewParityTests.block("browse", of: try NoteViewParityTests.read(NoteViewParityTests.web, "copy.ts")), holds: [
             "noMatches: '\(heading)',", "noMatchesDetail: '\(text)',", "noMatchesFilters: '\(filters)',",
-            "noneIndexed: 'This list shows indexed volumes only, and none of these is indexed on this server.',",
+            "noneIndexed: 'This list shows indexed volumes only, and none of these is indexed on this server.',", "showAll: 'Show All Volumes',",
         ], file: "copy.ts")
+        NoteViewParityTests.expect(subseries, holds: ["if reason == .noneDownloaded {"], file: "SubseriesView.swift")
         NoteViewParityTests.expect(try sources.web("browse/CatalogueScreen.tsx"), holds: [
+            "{matching.length > 0 && (<button type=\"button\" onClick={() => { indexedOnly.current?.focus(); update({ indexed: undefined }); }} > {copy.browse.showAll} </button>)}",
             "if (matching > 0) return copy.browse.noneIndexed; return subseries === undefined ? copy.browse.noMatchesDetail : copy.browse.noMatchesFilters;",
             "const shown = search.indexed ? matching.filter((volume) => volume.indexed) : matching;",
             "<h2>{copy.browse.noMatches}</h2> <p>{emptyListDetail(matching.length, search.subseries)}</p>",
         ], file: "CatalogueScreen.tsx")
+    }
+
+    /// What a volume's page and its sections' say once the volume, one added from a file, has been removed (L162, PLAN's
+    /// S42b): the app's title, and a sentence of the web's own, since an admin adds a volume here and the reader can't.
+    @Test func aRemovedVolumesPageSaysSoAsTheAppsDoes() throws {
+        let sources = NoteViewParityTests.Sources()
+        let presence = try sources.app("Browser/CorpusVolumePresence.swift")
+        #expect(NoteViewParityTests.writes(presence, "browser.volume.removed", "Volume Removed"))
+        #expect(NoteViewParityTests.writes(presence, "browser.volume.removed.detail",
+                                           "You added this volume from your own file, so the app can’t download it. To read it again, add that file in Settings → Volumes & Storage."))
+        NoteViewParityTests.expect(try sources.app("Browser/VolumeView.swift"), holds: [
+            "Label(VolumeRemovedCopy.title, systemImage: VolumeRemovedCopy.symbol)", "Text(VolumeRemovedCopy.detail)",
+        ], file: "VolumeView.swift")
+        NoteViewParityTests.expect(try NoteViewParityTests.block("browse", of: try NoteViewParityTests.read(NoteViewParityTests.web, "copy.ts")), holds: [
+            "removed: 'Volume Removed',",
+            "removedDetail: 'An admin added this volume to this server from a file, and has since removed it. To read it again, ask the person who runs this server to add that file.',",
+        ], file: "copy.ts")
+        NoteViewParityTests.expect(try sources.web("browse/VolumeRemoved.tsx"), holds: [
+            "<h2>{copy.browse.removed}</h2> <p>{copy.browse.removedDetail}</p>",
+            "return query.data !== undefined && query.error instanceof ApiError && query.error.code === 'VOLUME_NOT_FOUND';",
+        ], file: "VolumeRemoved.tsx")
+        for screen in ["browse/VolumeScreen.tsx", "browse/SectionScreen.tsx", "graph/VolumeGraphScreen.tsx"] {
+            NoteViewParityTests.expect(try sources.web(screen), holds: ["<VolumeRemoved />"], file: screen)
+        }
     }
 
     /// Every link in the fixture volumes' pages to a printed page of another volume, read through the

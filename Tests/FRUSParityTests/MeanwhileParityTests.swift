@@ -61,7 +61,7 @@ import Testing
         #expect(rail.contains("[cite, wordCloud, sources, graph, related, semanticMap, week, share]"))
         let reader = try SearchSetParityTests.web("reader/ReaderScreen.tsx")
         let tiles = ["{copy.reader.cite}", "{copy.wordCloud.tile}", "{copy.sources.tile}", "{copy.graph.tile}", "{copy.related.tile}",
-                     "copy.semanticAnalytics.tile}", "<WeekTile "].compactMap { reader.range(of: $0)?.lowerBound }
+                     "<OnTheMap ", "<WeekTile "].compactMap { reader.range(of: $0)?.lowerBound }
         #expect(tiles.count == 7 && tiles == tiles.sorted())
     }
 
