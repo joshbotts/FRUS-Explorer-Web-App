@@ -2,9 +2,10 @@
 // editor also adds, changes and deletes, and a manager also runs the team. The server holds each of its routes to a role
 // (`SpaceCensus`), and a screen offers a reader only what theirs lets them do. A function of api/ that changes the space's
 // research takes an `EditorClient`, and one that runs the team a `ManagerClient`, which a screen has from `useEditorClient` and
-// `useManagerClient` (shell/role.ts) where the reader may, and has not where they may not: so a control that hasn't asked doesn't
-// compile. What anyone may send, whatever their role, is listed by its path, and `change` sends nothing else with a plain
-// client. SpaceCheckTests holds the two lists below to the census, both ways, so a new route is in one of them or an editor's.
+// `useManagerClient` (shell/role.ts) where the reader may, and has not where they may not: so a change sent without asking
+// doesn't compile. A control that only opens something would, and has to be drawn by the same answer. What anyone may send,
+// whatever their role, is listed by its path, and `change` sends nothing else with a plain client. SpaceCheckTests holds the two
+// lists below to the census, both ways, so a new route is in one of them or an editor's.
 import type { QueryClient } from '@tanstack/react-query';
 import type { personal } from './base';
 

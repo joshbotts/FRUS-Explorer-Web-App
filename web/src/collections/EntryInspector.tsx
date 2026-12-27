@@ -278,7 +278,11 @@ export function EntryInspector({
                   placeholder={words.dateLinePlaceholder}
                   onSave={(dateLine, version) => updateEntry(client, detail.id, entryId, { dateLine }, version)}
                 />
-                <p className="note">{hasTitle ? words.dateLineCaption : words.dateLineWithoutTitle}</p>
+                <p className="note">
+                  {hasTitle
+                    ? whose(words.dateLineCaption, copy.spaces.teams.dateLineCaption)
+                    : whose(words.dateLineWithoutTitle, copy.spaces.teams.dateLineWithoutTitle)}
+                </p>
               </>
             )}
           </section>

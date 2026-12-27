@@ -14,14 +14,14 @@ import { spacesQuery } from '../api/spaces';
 import type { Me, Problem } from '../api/types';
 import { CiteZoteroSend } from '../cite/ZoteroSend';
 import { CollectionExportSheet } from '../collections/CollectionExportSheet';
-import { headnoteChipText } from '../collections/EntryInspector';
+import { EntryInspector, headnoteChipText } from '../collections/EntryInspector';
 import { copy } from '../copy';
 import { summaryLabel } from '../research/SummarySection';
 import { checklistStore } from '../search/checklist';
 import { heldList, holdList } from '../search/heldLists';
 import { hearing, said } from '../test/access';
 import { gate } from '../test/held';
-import { exportContents, me, renderWithClient } from '../test/notes';
+import { asEditor, exportContents, me, renderWithClient } from '../test/notes';
 import { preferences } from '../test/research';
 import { coverage, ProblemAnswer, ready, renderAt, stubServer } from '../test/renderRoute';
 import { announce } from './announce';
@@ -1159,6 +1159,24 @@ describe('what is every member’s, in a team’s space', () => {
     expect(await screen.findByText('Over the Zotero web API — carries the team’s tags & research notes.')).toBeTruthy();
     expect(await screen.findByText('Adds this document — with the team’s tags and research notes — straight to your Zotero library.')).toBeTruthy();
     expect(screen.queryByText(/my research notes|your (tags|research notes)/i)).toBeNull();
+  });
+
+  it('is called the team’s where a document’s date line in a collection prints under its title', async () => {
+    const Inspector = asEditor(EntryInspector);
+    const entry = { id: 'E2', kind: 'document', documentId: 'd1', volumeId: 'frus1961-63v06', dateLine: 'Moscow' };
+    const collection = (titleOverride?: string) =>
+      ({ id: 'C1', name: 'Berlin', bodyDepths: [], prompts: [], entries: [{ ...entry, titleOverride }] }) as unknown as CollectionDetail;
+    stubServer({
+      ...answers,
+      [`${space}/collections/C1/entries/E2/inspector`]: { entryId: 'E2', kind: 'document', documentId: 'd1', volumeId: 'frus1961-63v06', notes: [], highlights: [], tags: [], follows: {}, followsHeadnote: false, excerpts: [] },
+    });
+    renderWithClient(<Inspector detail={collection('The first letter')} entryId="E2" onClose={() => {}} />);
+    expect(await screen.findByText('Prints under the team’s title, above the words As published: and the volume’s own heading and dateline.')).toBeTruthy();
+    cleanup();
+    renderWithClient(<Inspector detail={collection()} entryId="E2" onClose={() => {}} />);
+    expect(
+      await screen.findByText('Not printed: a date line that the team sets prints only under a title of the team’s. Give the document a title to print it.'),
+    ).toBeTruthy();
   });
 
   it('is deleted for everyone, as a saved search’s question says (S42a)', async () => {

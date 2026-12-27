@@ -334,6 +334,9 @@ export const copy = {
       entryDeleteHeadnote:
         'Its headnote and its settings in this collection go with it. The document, and the team’s notes and highlights on it, stay.',
       entryDeleteSettings: 'Its settings in this collection go with it. The document, and the team’s notes and highlights on it, stay.',
+      dateLineCaption: 'Prints under the team’s title, above the words As published: and the volume’s own heading and dateline.',
+      dateLineWithoutTitle:
+        'Not printed: a date line that the team sets prints only under a title of the team’s. Give the document a title to print it.',
       generatedNoteCaption:
         'Written from the team’s overrides on what the collection’s documents print: the team’s titles, dates and headnotes, and what is left out. Prints nothing where there is nothing to say.',
       noteOnTheTextLine:
